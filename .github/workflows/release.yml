@@ -1,0 +1,166 @@
+name: Release
+
+# A v* tag becomes a GitHub release with SCR01Tray.app in a notarized disk image.
+# A pull request touching the build only builds.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml, scripts/**, Makefile, project.yml, SCR01Tray.xcodeproj/**]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  # Secrets, all optional (without them, as on a fork's pull request, the app is signed ad hoc and not notarized):
+  #   MACOS_CERT_P12       the Developer ID Application certificate of project.yml's DEVELOPMENT_TEAM and its key, a .p12 in base64
+  #   MACOS_CERT_PASSWORD  the .p12's password
+  #   NOTARY_KEY           an App Store Connect API key (.p8) of that team, in base64, for notarytool
+  #   NOTARY_KEY_ID        that key's id
+  #   NOTARY_ISSUER        that key's issuer id
+  app:
+    name: SCR01Tray.app
+    # Icon Composer's .icon needs the macOS 26 image's actool.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then label=$GITHUB_REF_NAME; else label=test; fi
+          # CFBundleShortVersionString takes numbers only: v1.2.0-beta.1 is 1.2.0 there, and in full in the file name.
+          version=${GITHUB_REF_NAME#v}; version=${version%%-*}
+          [ "$GITHUB_REF_TYPE" = tag ] || version=0.0.0
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "NAME=SCR01Tray_${label}" >> "$GITHUB_ENV"
+      # The newest Xcode 26 the runner has, not its default.
+      - name: xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      # The Developer ID into a keychain of this run's own, which make-app.sh signs with.
+      - name: certificate
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then echo "no certificate: signing ad hoc"; echo "SIGN_IDENTITY=-" >> "$GITHUB_ENV"; exit 0; fi
+          kc="$RUNNER_TEMP/sign.keychain-db" pass=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$pass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$pass" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          id=$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          test -n "$id"
+          echo "SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+      - name: build
+        run: make app
+      - name: check what was built
+        run: |
+          app=build/SCR01Tray.app
+          test "$(plutil -extract CFBundleShortVersionString raw $app/Contents/Info.plist)" = "$VERSION"
+          test "$(plutil -extract LSUIElement raw $app/Contents/Info.plist)" = true
+          lipo "$app/Contents/MacOS/SCR01Tray" -verify_arch arm64 x86_64
+          # Signed by project.yml's team, when a certificate was given.
+          if [ "$SIGN_IDENTITY" != "-" ]; then
+            team=$(sed -n 's/^ *DEVELOPMENT_TEAM: *//p' project.yml | head -1)
+            codesign -dvv "$app" 2>&1 | grep -qx "TeamIdentifier=$team"
+          fi
+          # Signed with the sandbox, and without get-task-allow, which notarization refuses.
+          ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
+          grep -q com.apple.security.app-sandbox <<< "$ents"
+          if grep -q get-task-allow <<< "$ents"; then echo "::error::signed with get-task-allow"; exit 1; fi
+      - name: package
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          mkdir -p out
+          # dmgbuild writes the disk image's window layout itself: a runner has no Finder to script.
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet dmgbuild==1.6.5
+          export PATH="$RUNNER_TEMP/dmgbuild/bin:$PATH"
+          if [ "$SIGN_IDENTITY" = "-" ] || [ -z "$NOTARY_KEY" ]; then
+            echo "::warning::no certificate or no notary key: the app and its disk image are not notarized"
+            make dmg
+            mv build/SCR01Tray.dmg "out/$NAME.dmg"
+            exit 0
+          fi
+          # Notarized and stapled, the app and its disk image open without Gatekeeper's warning, offline too:
+          # the app first, so the image carries it stapled, then the image.
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          auth=(--key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+          field() { python3 -c 'import json,sys; print(json.loads(sys.stdin.read().strip() or "{}").get(sys.argv[1], ""))' "$1" || true; }
+          # notarize SUBMITTED STAPLED: sends SUBMITTED to Apple and staples STAPLED once it is accepted.
+          # A team's first submissions can take Apple hours: past 20 minutes it ships signed, and Gatekeeper
+          # finds the ticket online later.
+          notarize() {
+            local id status= res
+            # Submitted first, then waited on, so the log has the submission's id even when the wait runs out.
+            id=$(xcrun notarytool submit "$1" "${auth[@]}" --output-format json | field id)
+            echo "submission of $1: ${id:-none}"
+            for _ in $(seq 40); do
+              [ -n "$id" ] || break
+              res=$(xcrun notarytool info "$id" "${auth[@]}" --output-format json || true)
+              status=$(field status <<< "$res")
+              echo "$(date +%T) ${status:-no answer}"
+              case $status in Accepted | Invalid | Rejected) break ;; esac
+              sleep 30
+            done
+            case $status in
+            Accepted)
+              xcrun stapler staple "$2"
+              xcrun stapler validate "$2" ;;
+            Invalid | Rejected)
+              xcrun notarytool log "$id" "${auth[@]}"
+              exit 1 ;;
+            *) echo "::warning::$2 is not notarized yet (${status:-no answer}): shipping it signed, not stapled" ;;
+            esac
+          }
+          ditto -c -k --keepParent build/SCR01Tray.app "$RUNNER_TEMP/SCR01Tray.zip"
+          notarize "$RUNNER_TEMP/SCR01Tray.zip" build/SCR01Tray.app
+          make dmg
+          mv build/SCR01Tray.dmg "out/$NAME.dmg"
+          notarize "out/$NAME.dmg" "out/$NAME.dmg"
+          rm "$RUNNER_TEMP/notary.p8"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: out/*.dmg
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: app
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: SCR01Tray_*
+          merge-multiple: true
+          path: files
+      - name: checksums
+        run: |
+          cd files
+          test "$(ls | wc -l)" -eq 1
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - name: release
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes $pre

@@ -1,0 +1,58 @@
+name: SCR01Tray
+options:
+  bundleIdPrefix: me.alex4386.utils
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SCR01Tray:
+    type: application
+    platform: [macOS, iOS]
+    sources:
+      - path: SCR01Tray
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.alex4386.utils.scr01tray
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: SCR01 Tray
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: SCR01 Tray reaches your SCR01 on the local network.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+        CODE_SIGN_ENTITLEMENTS: SCR01Tray/SCR01Tray.entitlements
+        INFOPLIST_KEY_LSUIElement[sdk=macosx*]: YES
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+        DEVELOPMENT_TEAM: L645MNBLA5
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: Apple Development
+    info:
+      path: SCR01Tray/Info.plist
+      properties:
+        CFBundleDisplayName: SCR01 Tray
+        NSLocalNetworkUsageDescription: SCR01 Tray reaches your SCR01 on the local network.
+        NSLocationWhenInUseUsageDescription: SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            192.168.1.1:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSExceptionRequiresForwardSecrecy: false
+              NSIncludesSubdomains: false
+        UILaunchScreen: {}
+    entitlements:
+      path: SCR01Tray/SCR01Tray.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.personal-information.location: true
+    scheme:
+      testTargets: []

@@ -1,0 +1,525 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00A0B823E3E10F4C5A20DB6B /* DeviceStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = B99CD8FA365971C188F4B2E1 /* DeviceStatus.swift */; };
+		041DDB8249A08C7FC44119E4 /* DashboardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD8D38C211B0FA76EE32C3A /* DashboardComponents.swift */; };
+		1B6ADBF17A764923E9212209 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B125042B2372CC9475D1EA /* ContentView.swift */; };
+		25E1255311BF71ABEED11492 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40F6251824FD14353B975233 /* AppDelegate.swift */; };
+		291E6FDB75011A68D6D987D0 /* DashboardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD8D38C211B0FA76EE32C3A /* DashboardComponents.swift */; };
+		2BE4714BFE17B91B54ABDD63 /* DeviceStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = B99CD8FA365971C188F4B2E1 /* DeviceStatus.swift */; };
+		3B9FFEC2A0B03D4F6B84BAA8 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 65D1BAE52486014EE38025FB /* Localizable.xcstrings */; };
+		3CEF430B5F65A846ED8E2F28 /* SCR01TrayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BDF8DAF34D6DB576AAD2B81 /* SCR01TrayApp.swift */; };
+		3CF4AAF92B54726EA30D2D34 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B125042B2372CC9475D1EA /* ContentView.swift */; };
+		6F08607E93D4D4ADD34576EC /* SCR01TrayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BDF8DAF34D6DB576AAD2B81 /* SCR01TrayApp.swift */; };
+		73DC631C548BA4F611BCDD2A /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7FF30082F78315FBE0980009 /* AppIcon.icon */; };
+		87DF55548560258C6ADC0C8B /* MHSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94FE8A5D65B380844C3852FB /* MHSClient.swift */; };
+		8938861BDDFD614ECDE96D9D /* MHSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94FE8A5D65B380844C3852FB /* MHSClient.swift */; };
+		8AC0EEF733DFB6A29D801C00 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */; };
+		9F96A517C34F0E6D7491687E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66C243AAF8ACAFF621302E0 /* SettingsView.swift */; };
+		9FC1F14F32202158E4461D97 /* WiFiNetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */; };
+		B0F33E31AD9A92F168DAA010 /* WiFiNetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */; };
+		C43733F15D53FAB001AE2CB4 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 65D1BAE52486014EE38025FB /* Localizable.xcstrings */; };
+		C5194507E838DE3F7696CEC7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66C243AAF8ACAFF621302E0 /* SettingsView.swift */; };
+		D63E65EF5E3F7D1FAC884A96 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7FF30082F78315FBE0980009 /* AppIcon.icon */; };
+		DECA12F367BA0D34C3C79C52 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */; };
+		EA4F7DAD20716E3ACC38A79B /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40F6251824FD14353B975233 /* AppDelegate.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0BDF8DAF34D6DB576AAD2B81 /* SCR01TrayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SCR01TrayApp.swift; sourceTree = "<group>"; };
+		3FFBED44B661DB971774923B /* SCR01Tray.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SCR01Tray.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		40F6251824FD14353B975233 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiNetworkMonitor.swift; sourceTree = "<group>"; };
+		5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
+		65D1BAE52486014EE38025FB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		688DBC49F045C509138B450E /* SCR01Tray.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SCR01Tray.entitlements; sourceTree = "<group>"; };
+		7FF30082F78315FBE0980009 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		8FD8D38C211B0FA76EE32C3A /* DashboardComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardComponents.swift; sourceTree = "<group>"; };
+		94FE8A5D65B380844C3852FB /* MHSClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MHSClient.swift; sourceTree = "<group>"; };
+		A0B125042B2372CC9475D1EA /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		B99CD8FA365971C188F4B2E1 /* DeviceStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStatus.swift; sourceTree = "<group>"; };
+		BFEECEF65C7505B5F068C752 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		C66C243AAF8ACAFF621302E0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		FCBEB4CE2E0EBFFC7B06150C /* SCR01Tray.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SCR01Tray.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		13B58ED8C5806B2A2E58BA32 = {
+			isa = PBXGroup;
+			children = (
+				2A5E485D2A2F5D73752688AF /* SCR01Tray */,
+				308F3EC89DB80BA98C38E893 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2A5E485D2A2F5D73752688AF /* SCR01Tray */ = {
+			isa = PBXGroup;
+			children = (
+				C35E6EDFDE6FD8A8A4656CE2 /* Models */,
+				C35F971F80BA1F7E2F70A04C /* Services */,
+				64E99B530AC23FFD62BBE161 /* Views */,
+				40F6251824FD14353B975233 /* AppDelegate.swift */,
+				7FF30082F78315FBE0980009 /* AppIcon.icon */,
+				BFEECEF65C7505B5F068C752 /* Info.plist */,
+				65D1BAE52486014EE38025FB /* Localizable.xcstrings */,
+				688DBC49F045C509138B450E /* SCR01Tray.entitlements */,
+				0BDF8DAF34D6DB576AAD2B81 /* SCR01TrayApp.swift */,
+			);
+			path = SCR01Tray;
+			sourceTree = "<group>";
+		};
+		308F3EC89DB80BA98C38E893 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FCBEB4CE2E0EBFFC7B06150C /* SCR01Tray.app */,
+				3FFBED44B661DB971774923B /* SCR01Tray.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		64E99B530AC23FFD62BBE161 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				A0B125042B2372CC9475D1EA /* ContentView.swift */,
+				8FD8D38C211B0FA76EE32C3A /* DashboardComponents.swift */,
+				C66C243AAF8ACAFF621302E0 /* SettingsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		C35E6EDFDE6FD8A8A4656CE2 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				B99CD8FA365971C188F4B2E1 /* DeviceStatus.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		C35F971F80BA1F7E2F70A04C /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */,
+				94FE8A5D65B380844C3852FB /* MHSClient.swift */,
+				4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4421F1F28BC0BE4559BBC8B1 /* SCR01Tray_iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AE2F62002BC6076F3B8617BB /* Build configuration list for PBXNativeTarget "SCR01Tray_iOS" */;
+			buildPhases = (
+				225C972DAB6208A1D0257297 /* Sources */,
+				58A030514EC58A971426BCFE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SCR01Tray_iOS;
+			packageProductDependencies = (
+			);
+			productName = SCR01Tray_iOS;
+			productReference = FCBEB4CE2E0EBFFC7B06150C /* SCR01Tray.app */;
+			productType = "com.apple.product-type.application";
+		};
+		CA91E509E1B3D4376C67F54C /* SCR01Tray_macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B3729AD099424A96C8DCB8E5 /* Build configuration list for PBXNativeTarget "SCR01Tray_macOS" */;
+			buildPhases = (
+				298F50E4489BC4B92A12EE53 /* Sources */,
+				F6C1D7389B13F2D228271644 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SCR01Tray_macOS;
+			packageProductDependencies = (
+			);
+			productName = SCR01Tray_macOS;
+			productReference = 3FFBED44B661DB971774923B /* SCR01Tray.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C370595A2171115F2BC64BD9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					4421F1F28BC0BE4559BBC8B1 = {
+						DevelopmentTeam = L645MNBLA5;
+						ProvisioningStyle = Automatic;
+					};
+					CA91E509E1B3D4376C67F54C = {
+						DevelopmentTeam = L645MNBLA5;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D45E7C50960912812C503A53 /* Build configuration list for PBXProject "SCR01Tray" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 13B58ED8C5806B2A2E58BA32;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 308F3EC89DB80BA98C38E893 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4421F1F28BC0BE4559BBC8B1 /* SCR01Tray_iOS */,
+				CA91E509E1B3D4376C67F54C /* SCR01Tray_macOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		58A030514EC58A971426BCFE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				73DC631C548BA4F611BCDD2A /* AppIcon.icon in Resources */,
+				3B9FFEC2A0B03D4F6B84BAA8 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F6C1D7389B13F2D228271644 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D63E65EF5E3F7D1FAC884A96 /* AppIcon.icon in Resources */,
+				C43733F15D53FAB001AE2CB4 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		225C972DAB6208A1D0257297 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				25E1255311BF71ABEED11492 /* AppDelegate.swift in Sources */,
+				3CF4AAF92B54726EA30D2D34 /* ContentView.swift in Sources */,
+				041DDB8249A08C7FC44119E4 /* DashboardComponents.swift in Sources */,
+				2BE4714BFE17B91B54ABDD63 /* DeviceStatus.swift in Sources */,
+				DECA12F367BA0D34C3C79C52 /* DeviceStore.swift in Sources */,
+				8938861BDDFD614ECDE96D9D /* MHSClient.swift in Sources */,
+				3CEF430B5F65A846ED8E2F28 /* SCR01TrayApp.swift in Sources */,
+				C5194507E838DE3F7696CEC7 /* SettingsView.swift in Sources */,
+				B0F33E31AD9A92F168DAA010 /* WiFiNetworkMonitor.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		298F50E4489BC4B92A12EE53 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EA4F7DAD20716E3ACC38A79B /* AppDelegate.swift in Sources */,
+				1B6ADBF17A764923E9212209 /* ContentView.swift in Sources */,
+				291E6FDB75011A68D6D987D0 /* DashboardComponents.swift in Sources */,
+				00A0B823E3E10F4C5A20DB6B /* DeviceStatus.swift in Sources */,
+				8AC0EEF733DFB6A29D801C00 /* DeviceStore.swift in Sources */,
+				87DF55548560258C6ADC0C8B /* MHSClient.swift in Sources */,
+				6F08607E93D4D4ADD34576EC /* SCR01TrayApp.swift in Sources */,
+				9F96A517C34F0E6D7491687E /* SettingsView.swift in Sources */,
+				9FC1F14F32202158E4461D97 /* WiFiNetworkMonitor.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0093EA5B9FDD0192E9F73E1A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = SCR01Tray/SCR01Tray.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = L645MNBLA5;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SCR01Tray/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "SCR01 Tray";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				"INFOPLIST_KEY_LSUIElement[sdk=macosx*]" = YES;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "SCR01 Tray reaches your SCR01 on the local network.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
+				PRODUCT_NAME = SCR01Tray;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = complete;
+			};
+			name = Debug;
+		};
+		2E577B57CEB9392EE973DD8C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = SCR01Tray/SCR01Tray.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = L645MNBLA5;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SCR01Tray/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "SCR01 Tray";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				"INFOPLIST_KEY_LSUIElement[sdk=macosx*]" = YES;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "SCR01 Tray reaches your SCR01 on the local network.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
+				PRODUCT_NAME = SCR01Tray;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = complete;
+			};
+			name = Release;
+		};
+		63B9A8FC226D81C73E3AF8BD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = SCR01Tray/SCR01Tray.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = L645MNBLA5;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SCR01Tray/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "SCR01 Tray";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				"INFOPLIST_KEY_LSUIElement[sdk=macosx*]" = YES;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "SCR01 Tray reaches your SCR01 on the local network.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
+				PRODUCT_NAME = SCR01Tray;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		897DA237A25F465136F8779F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E1519A41018439B5A03059D6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = SCR01Tray/SCR01Tray.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = L645MNBLA5;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SCR01Tray/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "SCR01 Tray";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				"INFOPLIST_KEY_LSUIElement[sdk=macosx*]" = YES;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "SCR01 Tray reaches your SCR01 on the local network.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
+				PRODUCT_NAME = SCR01Tray;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F95E4DE42A4F2FCC032A9F00 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AE2F62002BC6076F3B8617BB /* Build configuration list for PBXNativeTarget "SCR01Tray_iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E1519A41018439B5A03059D6 /* Debug */,
+				63B9A8FC226D81C73E3AF8BD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B3729AD099424A96C8DCB8E5 /* Build configuration list for PBXNativeTarget "SCR01Tray_macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0093EA5B9FDD0192E9F73E1A /* Debug */,
+				2E577B57CEB9392EE973DD8C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D45E7C50960912812C503A53 /* Build configuration list for PBXProject "SCR01Tray" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				897DA237A25F465136F8779F /* Debug */,
+				F95E4DE42A4F2FCC032A9F00 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = C370595A2171115F2BC64BD9 /* Project object */;
+}
