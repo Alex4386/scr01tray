@@ -1,0 +1,188 @@
+import SwiftUI
+
+/// The SCR01's network mode and what the radio is on now, set through the companion
+/// with root.
+struct CellularNetworkSection: View {
+    @Environment(ADBMonitor.self) private var adb
+    /// Whether the companion can set the mode at all (Capabilities.network_mode).
+    var available: Bool
+    /// Why not, when it can't.
+    var unavailableDetail: String
+
+    @State private var confirmsNROnly = false
+    @State private var isSaving = false
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Now") {
+                if let network = adb.network {
+                    Text(nowLabel(network))
+                } else if let error = adb.callSettingsError {
+                    Text(error)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            if let network = adb.network {
+                picker(network)
+                switch network.hold {
+                case .lteForCall:
+                    Label("Held on LTE for a call", systemImage: "pause.circle")
+                        .foregroundStyle(.secondary)
+                case .nrNudge:
+                    Label("Returning to 5G SA", systemImage: "arrow.uturn.backward.circle")
+                        .foregroundStyle(.secondary)
+                default:
+                    EmptyView()
+                }
+            }
+            if let error {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(SCRTheme.critical)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("Cellular Network")
+        } footer: {
+            Text(footer)
+        }
+        .confirmationDialog("Use 5G Only?", isPresented: $confirmsNROnly, titleVisibility: .visible) {
+            Button("Use 5G Only", role: .destructive) { save(.nrOnly, confirm: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("On 5G only, the SCR01 can't fall back to LTE, so calls can fail.")
+        }
+        .task { await adb.refreshNetwork() }
+    }
+
+    private func picker(_ network: Scr01_V1_CellularNetwork) -> some View {
+        Picker("Network", selection: Binding(get: { network.mode }, set: { choose($0) })) {
+            Text("5G and LTE (Recommended)").tag(Scr01_V1_NetworkMode.nrLte)
+            Text("LTE Only").tag(Scr01_V1_NetworkMode.lteOnly)
+            Text("5G Only").tag(Scr01_V1_NetworkMode.nrOnly)
+            switch network.mode {
+            case .other:
+                Text("Other (mode \(network.hasRilMode ? String(network.rilMode) : "?"))").tag(Scr01_V1_NetworkMode.other)
+            case .unspecified:
+                Text("Unknown").tag(Scr01_V1_NetworkMode.unspecified)
+            default:
+                EmptyView()
+            }
+        }
+        .disabled(!available || !network.canSet || isSaving)
+    }
+
+    private func nowLabel(_ network: Scr01_V1_CellularNetwork) -> String {
+        let access = network.access.label
+        return network.imsRegistered ? "\(access) · VoLTE" : access
+    }
+
+    private var footer: String {
+        if !available, !unavailableDetail.isEmpty { return unavailableDetail }
+        if let detail = adb.network?.detail, !detail.isEmpty { return detail }
+        return String(localized: "Saved on the SCR01. Changes take effect within seconds.")
+    }
+
+    private func choose(_ mode: Scr01_V1_NetworkMode) {
+        guard mode != adb.network?.mode else { return }
+        if mode == .nrOnly {
+            confirmsNROnly = true
+        } else {
+            save(mode, confirm: false)
+        }
+    }
+
+    private func save(_ mode: Scr01_V1_NetworkMode, confirm: Bool) {
+        isSaving = true
+        error = nil
+        Task {
+            error = await adb.setNetworkMode(mode, confirmNROnly: confirm)
+            isSaving = false
+        }
+    }
+}
+
+/// What the companion does around calls: LTE for outgoing calls on 5G SA, back to 5G
+/// SA afterwards, and answering by itself.
+struct CallPolicySection: View {
+    @Environment(ADBMonitor.self) private var adb
+    #if os(iOS)
+    @AppStorage(AlertPreferences.Key.callNotifications.rawValue) private var notifiesCalls = true
+    #endif
+
+    @State private var error: String?
+
+    private static let delays: [Int32] = [0, 1000, 3000, 5000, 10000]
+
+    var body: some View {
+        Section {
+            if let policy = adb.callPolicy {
+                Toggle(isOn: binding(\.lteForOutgoingCalls)) {
+                    Text("Use LTE for Outgoing Calls")
+                    Text("On 5G SA the SCR01 moves to LTE before dialing, as calls on 5G SA drop.")
+                }
+                Toggle("Return to 5G SA After a Call", isOn: binding(\.backToSaAfterCall))
+                Toggle(isOn: binding(\.autoAnswer)) {
+                    Text("Answer Automatically")
+                    Text("Only while a Mac, iPhone or iPad that can play call audio is connected. That device starts its audio while the call rings.")
+                }
+                Picker("After", selection: binding(\.autoAnswerAfterMs)) {
+                    ForEach(delayChoices(policy.autoAnswerAfterMs), id: \.self) { ms in
+                        Text(delayLabel(ms)).tag(ms)
+                    }
+                }
+                .disabled(!policy.autoAnswer)
+            } else if let error = adb.callSettingsError {
+                Text(error)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+            #if os(iOS)
+            Toggle(isOn: $notifiesCalls) {
+                Text("Show Incoming Calls in Notifications")
+                Text("While SCR01 Tray is open or in a call. Answer or decline from the notification.")
+            }
+            .onChange(of: notifiesCalls) { _, on in
+                if on { Task { await CallNotifications.shared.requestAuthorizationIfNeeded() } }
+            }
+            #endif
+            if let error {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(SCRTheme.critical)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("Calls")
+        }
+        .task { await adb.refreshCallPolicy() }
+    }
+
+    private func binding<Value>(_ keyPath: WritableKeyPath<Scr01_V1_CallPolicy, Value>) -> Binding<Value> {
+        Binding(
+            get: { (adb.callPolicy ?? Scr01_V1_CallPolicy())[keyPath: keyPath] },
+            set: { value in
+                guard var policy = adb.callPolicy else { return }
+                policy[keyPath: keyPath] = value
+                error = nil
+                Task { error = await adb.setCallPolicy(policy) }
+            }
+        )
+    }
+
+    /// The usual choices, and the saved one when it is another.
+    private func delayChoices(_ current: Int32) -> [Int32] {
+        Self.delays.contains(current) ? Self.delays : (Self.delays + [current]).sorted()
+    }
+
+    private func delayLabel(_ ms: Int32) -> String {
+        if ms == 0 { return String(localized: "Immediately") }
+        let seconds = Double(ms) / 1000
+        return String(localized: "\(seconds.formatted(.number.precision(.fractionLength(0...1)))) s")
+    }
+}

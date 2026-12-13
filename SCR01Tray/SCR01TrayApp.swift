@@ -6,51 +6,146 @@ struct SCR01TrayApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     #endif
     @State private var store = DeviceStore()
+    @State private var adb = ADBMonitor()
+    #if os(macOS)
+    @State private var callBanner: CallBannerController?
+    #endif
+
+    #if os(iOS)
+    init() {
+        // Before any notification is delivered: a call's Answer and Decline.
+        CallNotifications.shared.install()
+    }
+    #endif
 
     var body: some Scene {
         #if os(macOS)
         Window("SCR01", id: "dashboard") {
             ContentView()
                 .environment(store)
+                .environment(adb)
                 .background(DashboardWindowMarker())
                 .task {
-                    store.start()
+                    startMonitoring()
                 }
         }
-        .defaultSize(width: 720, height: 460)
-        .windowResizability(.contentSize)
+        .defaultSize(width: 940, height: 820)
         #else
         WindowGroup(id: "dashboard") {
             ContentView()
                 .environment(store)
+                .environment(adb)
                 .task {
-                    store.start()
+                    startMonitoring()
+                }
+                .task(id: adb.canCall) {
+                    if adb.canCall { await CallNotifications.shared.requestAuthorizationIfNeeded() }
                 }
         }
         #endif
 
         #if os(macOS)
+        Window("Call", id: "dial") {
+            DialView()
+                .environment(adb)
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
+        Window("SCR01 Terminal", id: "terminal") {
+            TerminalScreen()
+                .environment(adb)
+        }
+        .defaultSize(width: 760, height: 480)
+
         Settings {
             SettingsView()
                 .environment(store)
+                .environment(adb)
         }
 
         MenuBarExtra {
             MenuBarStatusView()
                 .environment(store)
+                .environment(adb)
         } label: {
             MenuBarLabelView()
                 .environment(store)
+                .background(DashboardOpener())
                 .task {
-                    store.start()
+                    appDelegate.store = store
+                    startMonitoring()
                 }
         }
         .menuBarExtraStyle(.window)
         #endif
     }
+
+    private func startMonitoring() {
+        CallNotifications.shared.adb = adb
+        #if os(iOS)
+        adb.onCallChanged = { CallNotifications.shared.update($0) }
+        #endif
+        #if os(macOS)
+        if callBanner == nil {
+            let banner = CallBannerController(adb: adb)
+            adb.onCallChanged = {
+                banner.update($0)
+                CallNotifications.shared.update($0)
+            }
+            callBanner = banner
+            #if DEBUG
+            // Debug builds: `-SimulateCall` shows the banner with a ringing call, to look at.
+            if ProcessInfo.processInfo.arguments.contains("-SimulateCall") {
+                var call = Scr01_V1_Call()
+                call.state = .ringing
+                call.incoming = true
+                call.number = "01012345678"
+                call.displayNumber = "010-1234-5678"
+                call.sinceMs = Int64(Date().timeIntervalSince1970 * 1000)
+                banner.update(call)
+            }
+            // `-SimulateActiveCall`: a connected call, with the in-call controls but no audio.
+            if ProcessInfo.processInfo.arguments.contains("-SimulateActiveCall") {
+                var call = Scr01_V1_Call()
+                call.state = .active
+                call.number = "01012345678"
+                call.displayNumber = "010-1234-5678"
+                call.sinceMs = Int64(Date().timeIntervalSince1970 * 1000)
+                adb.simulatesCallAudio = true
+                banner.update(call)
+            }
+            #endif
+        }
+        #endif
+        store.adb = adb
+        adb.onDeviceReading = { [weak store] in store?.applyFromCompanion($0) }
+        adb.onDeviceReadingsEnded = { [weak store] in store?.companionReadingsEnded() }
+        store.start()
+        adb.start()
+    }
 }
 
 #if os(macOS)
+/// Hands the app delegate a way to open the dashboard, for a reopen.
+private struct DashboardOpener: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .task {
+                AppDelegate.shared?.openDashboard = { openWindow(id: "dashboard") }
+                #if DEBUG
+                // Debug builds: `-OpenCallWindow` opens the Call window, to look at.
+                if ProcessInfo.processInfo.arguments.contains("-OpenCallWindow") {
+                    openWindow(id: "dial")
+                }
+                #endif
+            }
+    }
+}
+
 private struct DashboardWindowMarker: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
@@ -78,8 +173,8 @@ private struct MenuBarLabelView: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            if store.errorMessage != nil, store.status.radioAccessTechnology == .unknown {
-                Image(systemName: "exclamationmark.triangle.fill")
+            if let symbol = store.menuBarSymbol {
+                Image(systemName: symbol)
             } else {
                 Image(systemName: "cellularbars", variableValue: store.menuBarSignalValue)
                     .symbolRenderingMode(.hierarchical)

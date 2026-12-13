@@ -1,0 +1,1 @@
+Serves your Galaxy 5G Mobile Wi-Fi's signal, battery and messages to SCR01 Tray

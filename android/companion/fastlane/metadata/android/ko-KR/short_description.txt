@@ -1,0 +1,1 @@
+Galaxy 5G Mobile Wi-Fi의 신호, 배터리, 문자를 SCR01 Tray로 보내 줍니다

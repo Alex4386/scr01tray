@@ -8,7 +8,7 @@ Written 2026-12-11, after a review of whether the macOS app can ship.
 
 - **URLSession leak.** `DeviceStore` used to build a new `MHSClient` on every poll.
   Each one owned a `URLSession` that was never invalidated.
-  Now one client is kept per address, and the old one is invalidated when the address changes.
+  The Swift client is gone now: the Go core keeps one HTTP client per address (`internal/mhs/sessions.go`).
 - **Requests to routers that are not an SCR01.**
   - The self-signed certificate is accepted only for the configured host, and only on a local address.
   - `fetchStatus` calls `/_get/mhs/public` first. If the reply has no `sys:` keys, it stops there.
@@ -19,11 +19,11 @@ Written 2026-12-11, after a review of whether the macOS app can ship.
 - **Cancellation** is detected from `URLError.cancelled`, not by matching error text.
 - `project.yml` now holds the signing settings. The team moved from Stella IT (8KP77WKZU8) to Sanghui Park (L645MNBLA5).
 
-## Not checked on a real device
+## Checked on a real device (2026-12-12)
 
-- The `sys:` key check assumes the public endpoint echoes the keys it was asked for.
-- Whether polling every 5 s locks the web admin out with `400.002` ("Device In Use").
-  If it does, poll slower while the menu and window are closed.
+- The public endpoint answers with `sys:` keys, so the SCR01 check works.
+- `400.002` means the SCR01's own screen is on, not another admin session. See `mhs-api.md`.
+- Polling is 5 s while the menu or window is open, 30 s otherwise. The app signs out on quit.
 
 ## Signing and notarization
 

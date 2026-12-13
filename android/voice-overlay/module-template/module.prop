@@ -1,0 +1,6 @@
+id=scr01_voice
+name=SCR01 Voice
+version=1
+versionCode=1
+author=SCR01 Tray
+description=Lets Android on the SCR01 make and take calls: config_voice_capable and config_device_volte_available on.

@@ -1,0 +1,10 @@
+<!-- SCR01 Tray: the source of the companion's assets/voice-cinnamon.apk. The companion, with
+     root, bind-mounts it at runtime over the stock Cinnamon accent overlay, so it needs no
+     module and goes away on reboot. Its resources are ../res (config_voice_capable and
+     config_device_volte_available true). The shipped asset is this built with aapt2 and
+     signed; rebuilding it changes its SHA, which internal/voice/setup.go pins. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.android.theme.color.cinnamon">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+    <overlay android:targetPackage="android" android:priority="1" android:category="android.theme.customization.accent_color" />
+    <application android:hasCode="false" android:label="SCR01 Tray voice" />
+</manifest>

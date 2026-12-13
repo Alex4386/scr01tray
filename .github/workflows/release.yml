@@ -1,12 +1,14 @@
 name: Release
 
-# A v* tag becomes a GitHub release with SCR01Tray.app in a notarized disk image.
-# A pull request touching the build only builds.
+# A v* tag becomes a GitHub release with SCR01Tray.app in a notarized disk image, and
+# the companion APK (scr01tray-companion-<tag>.apk), which the app offers as an update. A tag
+# with a hyphen (v1.2.0-beta.1) becomes a pre-release. A pull request touching the
+# build only builds.
 on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [.github/workflows/release.yml, scripts/**, Makefile, project.yml, SCR01Tray.xcodeproj/**]
+    paths: [.github/workflows/release.yml, scripts/**, Makefile, project.yml, SCR01Tray.xcodeproj/**, android/**, VERSION]
 
 permissions:
   contents: read
@@ -15,6 +17,66 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
+  # The companion for Android (android/companion), with libscr01tray.so built by Gradle for the SCR01.
+  # Secrets (without them, as on a fork, it is signed with a throwaway debug key, bundled in the app only,
+  # and not attached to the release):
+  #   SCR01_ANDROID_KEYSTORE       the companion's key (alias scr01tray), a .jks in base64. Keep it for good:
+  #                                an APK signed with another cannot update the installed companion
+  #   SCR01_ANDROID_KEYSTORE_PASS  its password, the store's and the key's
+  # A release carries it as scr01tray-companion-<tag>.apk: SCR01 Tray offers it as an update, and
+  # Alex4386/fdroid-repo takes it from there within the hour, for https://fdroid.alex4386.me.
+  companion:
+    name: SCR01TrayCompanion.apk
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.keystore.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: version
+        run: |
+          # The tag's version in full, pre-release suffix too: the app compares them.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME#v}; else version=$(cat VERSION); fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: android ndk
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370" "platforms;android-36" > /dev/null
+      - name: keystore
+        id: keystore
+        env:
+          KEYSTORE: ${{ secrets.SCR01_ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::warning::no SCR01_ANDROID_KEYSTORE: the APK is signed with a debug key"; exit 0; fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "SCR01_ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: build
+        env:
+          SCR01_ANDROID_KEYSTORE_PASS: ${{ secrets.SCR01_ANDROID_KEYSTORE_PASS }}
+        run: |
+          make companion VERSION="$VERSION" ANDROID_HOME="$ANDROID_HOME"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - name: check what was built
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          badging=$("$tools/aapt2" dump badging build/SCR01TrayCompanion.apk)
+          grep -q "package: name='me.alex4386.utils.scr01tray.companion'" <<< "$badging"
+          grep -q "versionName='$VERSION'" <<< "$badging"
+          grep -q "native-code: 'arm64-v8a'" <<< "$badging"
+          "$tools/apksigner" verify --print-certs build/SCR01TrayCompanion.apk | grep SHA-256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companion
+          path: |
+            build/SCR01TrayCompanion.apk
+            build/SCR01TrayCompanion.version
+          if-no-files-found: error
+
   # Secrets, all optional (without them, as on a fork's pull request, the app is signed ad hoc and not notarized):
   #   MACOS_CERT_P12       the Developer ID Application certificate of project.yml's DEVELOPMENT_TEAM and its key, a .p12 in base64
   #   MACOS_CERT_PASSWORD  the .p12's password
@@ -23,10 +85,22 @@ jobs:
   #   NOTARY_ISSUER        that key's issuer id
   app:
     name: SCR01Tray.app
+    needs: companion
     # Icon Composer's .icon needs the macOS 26 image's actool.
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      # The disk image build bundles the companion, to install over ADB.
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion
+          path: build
+      # The Go core, libscr01tray, which Xcode builds and links (scripts/build-core.sh).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: core tests
+        run: make test
       - name: version
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then label=$GITHUB_REF_NAME; else label=test; fi
@@ -74,9 +148,12 @@ jobs:
             team=$(sed -n 's/^ *DEVELOPMENT_TEAM: *//p' project.yml | head -1)
             codesign -dvv "$app" 2>&1 | grep -qx "TeamIdentifier=$team"
           fi
-          # Signed with the sandbox, and without get-task-allow, which notarization refuses.
+          # The direct build: no sandbox, so it can run adb. Without get-task-allow, which
+          # notarization refuses.
           ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
-          grep -q com.apple.security.app-sandbox <<< "$ents"
+          grep -q com.apple.security.personal-information.location <<< "$ents"
+          test -f "$app/Contents/Resources/SCR01TrayCompanion.apk"
+          if grep -q com.apple.security.app-sandbox <<< "$ents"; then echo "::error::signed with the App Store entitlements"; exit 1; fi
           if grep -q get-task-allow <<< "$ents"; then echo "::error::signed with get-task-allow"; exit 1; fi
       - name: package
         env:
@@ -140,7 +217,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: app
+    needs: [app, companion]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -154,13 +231,170 @@ jobs:
           pattern: SCR01Tray_*
           merge-multiple: true
           path: files
+      # SCR01 Tray and fdroid-repo find the companion in a release by this name (internal/releases).
+      # Only signed with its key: a debug-signed one could not update an installed companion.
+      - uses: actions/download-artifact@v4
+        if: needs.companion.outputs.signed == 'true'
+        with:
+          name: companion
+          path: companion
       - name: checksums
         run: |
+          if [ -f companion/SCR01TrayCompanion.apk ]; then
+            mv companion/SCR01TrayCompanion.apk "files/scr01tray-companion-$GITHUB_REF_NAME.apk"
+          fi
           cd files
-          test "$(ls | wc -l)" -eq 1
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
       - name: release
         run: |
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
           gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes $pre
+
+  # SCR01 Tray to TestFlight, for every tag: iOS, and the Mac App Store build (the AppStore
+  # configuration: sandboxed, without ADB). A pre-release to try, a release to submit for
+  # review from, by hand. Signed with the Apple Distribution certificate and the App Store
+  # profiles kept as secrets, so the App Store Connect key (NOTARY_*) only uploads, which
+  # its Developer role may. Without them (a fork) it is skipped. The profiles last a year:
+  # make new ones in the developer portal and replace IOS_PROFILE and MAC_PROFILE.
+  #   APPLE_DISTRIBUTION_CERT_P12, APPLE_DISTRIBUTION_CERT_PASSWORD  signs both apps
+  #   MAC_INSTALLER_CERT_P12, MAC_INSTALLER_CERT_PASSWORD            signs the Mac package
+  #   IOS_PROFILE, MAC_PROFILE                                       App Store profiles, base64
+  testflight:
+    name: TestFlight
+    if: github.ref_type == 'tag'
+    # Icon Composer's .icon needs the macOS 26 image's actool.
+    runs-on: macos-26
+    # A signing step waiting on a prompt nobody answers would hold the runner for hours.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # The Go core, libscr01tray, which Xcode builds for each platform (scripts/build-core.sh).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: archive and upload
+        env:
+          P12: ${{ secrets.APPLE_DISTRIBUTION_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          INSTALLER_P12: ${{ secrets.MAC_INSTALLER_CERT_P12 }}
+          INSTALLER_P12_PASSWORD: ${{ secrets.MAC_INSTALLER_CERT_PASSWORD }}
+          IOS_PROFILE: ${{ secrets.IOS_PROFILE }}
+          MAC_PROFILE: ${{ secrets.MAC_PROFILE }}
+          KEY: ${{ secrets.NOTARY_KEY }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_ISSUER }}
+          # The App Store takes up to three numbers: v1.2.3-rc.1 is 1.2.3, build N. Each upload needs a higher build.
+          BUILD: ${{ github.run_number }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$IOS_PROFILE" ] || [ -z "$KEY" ]; then
+            echo "::notice::no APPLE_DISTRIBUTION_CERT_P12, IOS_PROFILE or App Store Connect key: not uploading to TestFlight"; exit 0
+          fi
+          version=${GITHUB_REF_NAME#v}
+          version=${version%%-*}
+          echo "SCR01 Tray $version ($BUILD)"
+          # The certificates into a keychain of this run's own.
+          kc="$RUNNER_TEMP/testflight.keychain-db" pass=$(uuidgen)
+          security create-keychain -p "$pass" "$kc"
+          # Never locked by itself while the job runs: a locked keychain asks for its password on a screen no one sees.
+          security set-keychain-settings "$kc"
+          security unlock-keychain -p "$pass" "$kc"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/productsign
+          rm "$RUNNER_TEMP/dist.p12"
+          if [ -n "$INSTALLER_P12" ]; then
+            echo "$INSTALLER_P12" | base64 --decode > "$RUNNER_TEMP/installer.p12"
+            # -A: any tool may use the key, in this keychain of the run's own (inaba's export waited an
+            # hour on a prompt for it with productbuild and codesign only).
+            security import "$RUNNER_TEMP/installer.p12" -k "$kc" -P "$INSTALLER_P12_PASSWORD" -A -T /usr/bin/productbuild -T /usr/bin/productsign
+            rm "$RUNNER_TEMP/installer.p12"
+          fi
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$kc" > /dev/null
+          # This keychain alone, and as the default: productbuild otherwise looks through the runner's
+          # locked login keychain and waits on a prompt for it.
+          security list-keychains -d user -s "$kc"
+          security default-keychain -d user -s "$kc"
+          # The profiles where Xcode looks; each one's UUID picks it. A Mac profile is a .provisionprofile.
+          install_profile() {
+            echo "$1" | base64 --decode > "$RUNNER_TEMP/p.profile"
+            security cms -D -i "$RUNNER_TEMP/p.profile" > "$RUNNER_TEMP/p.plist"
+            local id dir
+            id=$(plutil -extract UUID raw "$RUNNER_TEMP/p.plist")
+            for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+              mkdir -p "$dir"
+              cp "$RUNNER_TEMP/p.profile" "$dir/$id.${2:-mobileprovision}"
+            done
+            echo "$id"
+          }
+          key="$RUNNER_TEMP/asc.p8"
+          echo "$KEY" | base64 --decode > "$key"
+          auth=(-authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          # export_plist PROFILE [INSTALLER]: the options for an App Store Connect upload.
+          export_plist() {
+            cat <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$team</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            ${2:+<key>installerSigningCertificate</key><string>3rd Party Mac Developer Installer</string>}
+            <key>provisioningProfiles</key><dict>
+              <key>me.alex4386.utils.scr01tray</key><string>$1</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          }
+          # SCR01TRAY_PROFILE reaches the app target's PROVISIONING_PROFILE_SPECIFIER only (project.yml),
+          # not the Swift packages', which take no profile.
+          archive() {
+            xcodebuild archive -skipPackagePluginValidation -project SCR01Tray.xcodeproj "$@" \
+              CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$team" \
+              MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$BUILD"
+          }
+
+          ios=$(install_profile "$IOS_PROFILE")
+          team=$(plutil -extract TeamIdentifier.0 raw "$RUNNER_TEMP/p.plist")
+          archive -scheme SCR01Tray_iOS -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/ios.xcarchive" SCR01TRAY_PROFILE="$ios"
+          export_plist "$ios" > "$RUNNER_TEMP/export-ios.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ios.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export-ios.plist" \
+            -exportPath "$RUNNER_TEMP/export-ios" "${auth[@]}"
+
+          # The Mac App Store build, uploaded as an installer package.
+          if [ -z "$MAC_PROFILE" ] || [ -z "$INSTALLER_P12" ]; then
+            echo "::notice::no MAC_PROFILE or MAC_INSTALLER_CERT_P12: not uploading the Mac build"
+          else
+            mac=$(install_profile "$MAC_PROFILE" provisionprofile)
+            archive -scheme SCR01Tray_AppStore -configuration AppStore -destination 'generic/platform=macOS' \
+              -archivePath "$RUNNER_TEMP/mac.xcarchive" SCR01TRAY_PROFILE="$mac"
+            # The App Store build: sandboxed, and without the companion APK, which only ADB installs.
+            app=$(ls -d "$RUNNER_TEMP/mac.xcarchive/Products/Applications/"*.app | head -1)
+            codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q com.apple.security.app-sandbox
+            test ! -e "$app/Contents/Resources/SCR01TrayCompanion.apk"
+            lipo "$app/Contents/MacOS/SCR01Tray" -verify_arch arm64 x86_64
+            export_plist "$mac" installer > "$RUNNER_TEMP/export-mac.plist"
+            # Given up after 20 minutes (perl's alarm, as macOS has no timeout), so a stuck export fails with its logs.
+            perl -e 'alarm shift; exec @ARGV' 1200 \
+            xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/mac.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export-mac.plist" \
+              -exportPath "$RUNNER_TEMP/export-mac" "${auth[@]}"
+          fi
+          rm "$key"
+      # What the exports wrote on the way (xcodebuild leaves it in TMPDIR), for one that failed.
+      - name: distribution logs
+        if: failure()
+        run: mkdir -p "$RUNNER_TEMP/distribution" && cp -R "$TMPDIR"/*.xcdistributionlogs "$RUNNER_TEMP/distribution/" || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: testflight-distribution-logs
+          path: ${{ runner.temp }}/distribution
+          if-no-files-found: ignore

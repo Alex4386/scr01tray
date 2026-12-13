@@ -7,7 +7,9 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/build/SCR01Tray.app"
-entitlements="$root/SCR01Tray/SCR01Tray.entitlements"
+# The disk image build runs adb, so it is not sandboxed. The App Store build is archived from
+# the SCR01Tray_AppStore scheme in Xcode instead, with SCR01Tray.entitlements.
+entitlements="$root/SCR01Tray/SCR01Tray-Direct.entitlements"
 
 set --
 [ -n "${VERSION:-}" ] && set -- "$@" MARKETING_VERSION="$VERSION"
@@ -16,7 +18,7 @@ set --
 # Unsigned from Xcode; signed below, so the same build signs with whichever certificate is at hand.
 xcodebuild -project "$root/SCR01Tray.xcodeproj" -scheme SCR01Tray_macOS -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath "$root/build/xcode" -quiet \
-  ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" CODE_SIGNING_ALLOWED=NO "$@" build
+  -skipPackagePluginValidation ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" CODE_SIGNING_ALLOWED=NO "$@" build
 
 rm -rf "$app"
 ditto "$root/build/xcode/Build/Products/Release/SCR01Tray.app" "$app"
@@ -36,8 +38,8 @@ identity=${identity:-$(of_team "Apple Development")}
 identity=${identity:--}
 echo "signing as: $identity"
 
-# Notarization wants the hardened runtime and a secure timestamp. The entitlements carry the
-# sandbox, network and Location access, which an unsigned build does not have.
+# Notarization wants the hardened runtime and a secure timestamp. The entitlements carry
+# Location access, which an unsigned build does not have.
 set -- --force --options runtime --entitlements "$entitlements"
 case $identity in
 "Developer ID Application:"*) set -- "$@" --timestamp ;;

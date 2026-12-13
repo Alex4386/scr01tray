@@ -1,0 +1,97 @@
+// alerts.check: which notifications two readings in a row call for. The rules live in
+// the core so every app notifies alike; each app words and posts them.
+syntax = "proto3";
+
+package scr01.v1;
+
+import "scr01/v1/android.proto";
+import "scr01/v1/status.proto";
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+// Which notifications are on.
+message AlertSettings {
+  bool battery_low = 1;
+  // Low at or below this; 20 when unset.
+  int32 battery_low_percent = 2;
+  bool charging_started = 3;
+  bool charging_stopped = 4;
+  bool fully_charged = 5;
+  bool device_connected = 6;
+  bool device_disconnected = 7;
+  // The mobile connection drops or comes back.
+  bool connection = 8;
+  // The signal turns poor, or good again.
+  bool signal = 9;
+  bool sim = 10;
+  // Data usage reaches its warning level or limit.
+  bool usage = 11;
+}
+
+// One reading: the web API's, and the battery from ADB or the companion, which alone
+// say whether it is charging.
+message AlertReading {
+  DeviceStatus status = 1;
+  optional Battery battery = 2;
+}
+
+// What the rules remember between checks: the app keeps it and sends it back.
+message AlertState {
+  // Low battery was told, and is not told again until it charges or rises past it.
+  bool battery_low_told = 1;
+  // The signal was told poor: good again is told once it recovers.
+  bool signal_poor = 2;
+}
+
+message CheckAlertsRequest {
+  AlertReading previous = 1;
+  AlertReading current = 2;
+  AlertSettings settings = 3;
+  AlertState state = 4;
+}
+
+message CheckAlertsResponse {
+  repeated Alert alerts = 1;
+  AlertState state = 2;
+}
+
+enum AlertKind {
+  ALERT_KIND_UNSPECIFIED = 0;
+  ALERT_KIND_BATTERY_LOW = 1;
+  ALERT_KIND_CHARGING_STARTED = 2;
+  ALERT_KIND_CHARGING_STOPPED = 3;
+  ALERT_KIND_FULLY_CHARGED = 4;
+  ALERT_KIND_DEVICE_CONNECTED = 5;
+  ALERT_KIND_DEVICE_DISCONNECTED = 6;
+  ALERT_KIND_CONNECTION_LOST = 7;
+  ALERT_KIND_CONNECTION_RESTORED = 8;
+  ALERT_KIND_SIGNAL_POOR = 9;
+  ALERT_KIND_SIGNAL_GOOD = 10;
+  ALERT_KIND_SIM_REMOVED = 11;
+  ALERT_KIND_SIM_INSERTED = 12;
+  ALERT_KIND_USAGE_WARNING = 13;
+  ALERT_KIND_USAGE_LIMIT = 14;
+}
+
+enum UsageWindow {
+  USAGE_WINDOW_UNSPECIFIED = 0;
+  USAGE_WINDOW_MONTH = 1;
+  USAGE_WINDOW_THREE_DAYS = 2;
+}
+
+message Alert {
+  AlertKind kind = 1;
+  // Alerts with the same group replace each other: one for the battery, one per device.
+  string group = 2;
+  optional int32 battery_percent = 3;
+  // Unplugged, rather than plugged in and not charging.
+  bool unplugged = 4;
+  optional ConnectedDevice device = 5;
+  string carrier = 6;
+  RadioTechnology technology = 7;
+  int32 signal_bars = 8;
+  UsageWindow window = 9;
+  optional UsagePeriod usage = 10;
+}

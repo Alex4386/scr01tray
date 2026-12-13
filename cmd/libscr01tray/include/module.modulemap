@@ -1,0 +1,5 @@
+module SCR01TrayCore {
+    header "scr01tray.h"
+    link "scr01tray"
+    export *
+}

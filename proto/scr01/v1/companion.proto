@@ -1,0 +1,388 @@
+syntax = "proto3";
+
+// The companion: an Android app on the SCR01 that serves this in the background.
+// It works without root; when KernelSU grants it su, it offers more, and says so in
+// Capabilities.
+package scr01.v1;
+
+import "scr01/v1/android.proto";
+import "scr01/v1/status.proto";
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+service CompanionService {
+  // The only call without a session. The password is the SCR01's admin password, the
+  // one its web page asks for: the companion checks it with that page.
+  rpc SignIn(SignInRequest) returns (SignInResponse);
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  // A status now, then one whenever it changes.
+  rpc WatchStatus(WatchStatusRequest) returns (stream WatchStatusResponse);
+  // The SCR01's web page, read by the companion on the device itself every second, as
+  // a client would read it: signal, usage, devices. Sent when it changes.
+  rpc WatchDevice(WatchDeviceRequest) returns (stream WatchDeviceResponse);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // Each message as it arrives.
+  rpc WatchMessages(WatchMessagesRequest) returns (stream WatchMessagesResponse);
+  // A shell: root when the capabilities say so. Send a size first.
+  rpc OpenTerminal(stream OpenTerminalRequest) returns (stream OpenTerminalResponse);
+  // A new companion APK, in parts. Installed with su when root is granted, or
+  // through Android's package installer on the SCR01's screen.
+  rpc InstallUpdate(stream InstallUpdateRequest) returns (InstallUpdateResponse);
+  // The SCR01's phone call: now, then on every change (ringing, connected, ended).
+  rpc WatchCalls(WatchCallsRequest) returns (stream WatchCallsResponse);
+  // Declines a ringing call or hangs up the connected one.
+  rpc EndCall(EndCallRequest) returns (EndCallResponse);
+  // Dials a number from the SCR01.
+  rpc PlaceCall(PlaceCallRequest) returns (PlaceCallResponse);
+  // The SCR01's recent calls, newest first (needs READ_CALL_LOG).
+  rpc ListCalls(ListCallsRequest) returns (ListCallsResponse);
+  // Answers the ringing call (ANSWER_PHONE_CALLS). answered is false when none rang.
+  rpc AnswerCall(AnswerCallRequest) returns (AnswerCallResponse);
+  // The call's audio while a call is active and Capabilities.call_audio is true: the far
+  // side as 16 kHz PCM every 20 ms, and the client's microphone back. Ends OK when the call
+  // ends. FAILED_PRECONDITION when call audio is not ready, or no call becomes active
+  // within 10 s, or the call started before call audio was armed. Several clients may
+  // join: each hears the far side, and their microphones are mixed.
+  rpc CallAudio(stream CallAudioRequest) returns (stream CallAudioResponse);
+  // The saved network mode, what the radio is on, and any hold for a call. Setting needs root.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetNetworkMode(GetNetworkModeRequest) returns (NetworkModeResponse);
+  // Saves a network mode (root). FAILED_PRECONDITION during a call or a hold, and for NR_ONLY
+  // without confirm_nr_only.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc SetNetworkMode(SetNetworkModeRequest) returns (NetworkModeResponse);
+  // Both answer with the policy now in force.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetCallPolicy(GetCallPolicyRequest) returns (CallPolicyResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc SetCallPolicy(SetCallPolicyRequest) returns (CallPolicyResponse);
+}
+
+// One call in the SCR01's call log.
+message CallLogEntry {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_INCOMING = 1;
+    KIND_OUTGOING = 2;
+    KIND_MISSED = 3;
+    KIND_REJECTED = 4;
+    KIND_BLOCKED = 5;
+  }
+  int64 id = 1;
+  string number = 2;
+  // As people write it (010-1234-5678).
+  string display_number = 3;
+  Kind kind = 4;
+  int64 date_ms = 5;
+  int64 duration_seconds = 6;
+}
+
+message ListCallsRequest {
+  int32 limit = 1;
+}
+
+message ListCallsResponse {
+  repeated CallLogEntry calls = 1;
+}
+
+// The SCR01's phone call, as Android tells it.
+message Call {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_IDLE = 1;
+    // An incoming call rings.
+    STATE_RINGING = 2;
+    // A call is dialing or connected.
+    STATE_ACTIVE = 3;
+    // An outgoing call waits for the SCR01 to move to LTE before dialing.
+    STATE_PREPARING = 4;
+  }
+  State state = 1;
+  // The other side's number; empty when hidden or unknown.
+  string number = 2;
+  bool incoming = 3;
+  // When this state began.
+  int64 since_ms = 4;
+  // The number as people write it (010-1234-5678), for display.
+  string display_number = 5;
+  // The companion carries this call's audio (armed when it began).
+  bool call_audio = 6;
+  // When the companion will answer by itself; 0 when it will not.
+  int64 auto_answer_at_ms = 7;
+  // The client_id (WatchCallsRequest) that should join the audio now; the companion answers
+  // only while a CallAudio stream waits for this call.
+  string auto_answer_client = 8;
+}
+
+message WatchCallsRequest {
+  // This client plays call audio now (on iOS: only while the app is active).
+  bool call_audio = 1;
+  // Random per install.
+  string client_id = 2;
+}
+
+message WatchCallsResponse {
+  Call call = 1;
+}
+
+message EndCallRequest {}
+
+message EndCallResponse {
+  // False when there was no call to end.
+  bool ended = 1;
+}
+
+message PlaceCallRequest {
+  string number = 1;
+}
+
+message PlaceCallResponse {
+  // The SCR01 was held on LTE for this call (released after it).
+  bool lte_hold = 1;
+}
+
+message AnswerCallRequest {}
+
+message AnswerCallResponse {
+  // False when no call was ringing.
+  bool answered = 1;
+}
+
+message CallAudioRequest {
+  // The client's microphone: 16 kHz mono signed 16-bit little-endian PCM, whole samples,
+  // best in 20 ms pieces (640 bytes). Nothing is sent while muted.
+  bytes pcm = 1;
+}
+
+message CallAudioResponse {
+  oneof event {
+    // The far side: 16 kHz mono signed 16-bit little-endian PCM, 640 bytes per 20 ms.
+    bytes pcm = 1;
+    // First on opening, then on every change.
+    CallAudioStatus status = 2;
+  }
+}
+
+message CallAudioStatus {
+  // The far side's RTP arrives.
+  bool media = 1;
+  // As people read it, e.g. "AMR-WB 23.85 kbit/s"; "AMR-WB" before speech; empty before media.
+  string codec = 2;
+}
+
+message GetCapabilitiesRequest {
+  // Ask su again now rather than use the last answer: after granting the companion in
+  // KernelSU (Reprobe Root).
+  bool recheck_root = 1;
+}
+
+message GetCapabilitiesResponse {
+  Capabilities capabilities = 1;
+}
+
+message Capabilities {
+  string version = 1;
+  // The build tags: companion, terminal, root.
+  repeated string features = 2;
+  // Whether su works now (KernelSU granted it), not only whether the build can use it.
+  bool root = 3;
+  bool terminal = 4;
+  bool messages = 5;
+  // Whether the companion app's Start at Boot is on.
+  bool auto_start = 6;
+  // Whether it has started by itself after a restart at least once: then the SCR01
+  // needs nothing more from ADB.
+  bool boot_verified = 7;
+  // Whether this companion serves WatchDevice.
+  bool device_readings = 8;
+  // Why root is not there, as su answered (with the root build, when root is false).
+  string root_detail = 9;
+  // Whether this companion serves calls (WatchCalls, EndCall, PlaceCall), with the
+  // phone permissions granted.
+  bool calls = 10;
+  // Phone permissions the companion lacks (READ_CALL_LOG alone: calls work, without the
+  // caller's number).
+  repeated string calls_missing = 11;
+  // Android's isVoiceCapable(): false when the SCR01 is set up as data only, which
+  // neither rings nor dials.
+  bool voice_capable = 12;
+  // Two-way call audio (CallAudio) works: root, the voice helper running, the AMR-WB codecs
+  // tested, the SCR01 set up (voice overlay, Samsung IMS switch), and sipserverDebug armed.
+  bool call_audio = 13;
+  // Why call audio is not there, or what is being set up; empty when ready.
+  string call_audio_detail = 14;
+  // SetNetworkMode works (root and the radio tool); network_mode_detail says why not.
+  bool network_mode = 15;
+  string network_mode_detail = 16;
+  // GetCallPolicy/SetCallPolicy, auto-answer and the LTE hold for calls are served.
+  bool call_policy = 17;
+}
+
+enum NetworkMode {
+  NETWORK_MODE_UNSPECIFIED = 0;
+  // RIL 24.
+  NETWORK_MODE_NR_LTE = 1;
+  // RIL 11.
+  NETWORK_MODE_LTE_ONLY = 2;
+  // RIL 23.
+  NETWORK_MODE_NR_ONLY = 3;
+  // Any other saved RIL mode (ril_mode says which).
+  NETWORK_MODE_OTHER = 4;
+}
+
+enum NetworkHold {
+  NETWORK_HOLD_UNSPECIFIED = 0;
+  NETWORK_HOLD_NONE = 1;
+  NETWORK_HOLD_LTE_FOR_CALL = 2;
+  // Briefly 5G only after a call, to return to 5G SA.
+  NETWORK_HOLD_NR_NUDGE = 3;
+}
+
+message CellularNetwork {
+  NetworkMode mode = 1;
+  // The saved RILConstants mode (Settings.Global preferred_network_mode<subId>); unset when unknown.
+  optional int32 ril_mode = 2;
+  RadioAccess access = 3;
+  bool ims_registered = 4;
+  RadioAccess ims_access = 5;
+  NetworkHold hold = 6;
+  // The hold changed the saved mode (the in-memory hold did not work); restored after the call.
+  bool persistent_hold = 7;
+  // SetNetworkMode works now: root, idle, no hold.
+  bool can_set = 8;
+  // Why not, or what is going on; empty when all is well.
+  string detail = 9;
+}
+
+message GetNetworkModeRequest {}
+
+message SetNetworkModeRequest {
+  NetworkMode mode = 1;
+  bool confirm_nr_only = 2;
+}
+
+message NetworkModeResponse {
+  CellularNetwork network = 1;
+}
+
+// Kept by the companion in its data dir. Defaults: lte_for_outgoing_calls and
+// back_to_sa_after_call on, auto_answer off, auto_answer_after_ms 3000.
+message CallPolicy {
+  bool lte_for_outgoing_calls = 1;
+  bool back_to_sa_after_call = 2;
+  // Answer incoming calls by itself, only while a client with call_audio watches, its audio
+  // stream waits for the call, and call audio is armed. Never during call waiting.
+  bool auto_answer = 3;
+  // 0..30000.
+  int32 auto_answer_after_ms = 4;
+}
+
+message GetCallPolicyRequest {}
+
+message SetCallPolicyRequest {
+  CallPolicy policy = 1;
+}
+
+message CallPolicyResponse {
+  CallPolicy policy = 1;
+}
+
+message InstallUpdateRequest {
+  oneof part {
+    // First, once.
+    UpdateInfo info = 1;
+    bytes chunk = 2;
+  }
+}
+
+message UpdateInfo {
+  string version = 1;
+  int64 size = 2;
+  // SHA-256 of the APK, in hex.
+  string sha256 = 3;
+}
+
+message InstallUpdateResponse {
+  enum Method {
+    METHOD_UNSPECIFIED = 0;
+    // Installed with su: the companion restarts by itself.
+    METHOD_ROOT = 1;
+    // Android's installer is waiting for a tap on the SCR01's screen.
+    METHOD_INSTALLER = 2;
+  }
+  Method method = 1;
+}
+
+message SignInRequest {
+  string password = 1;
+  // Shown in the companion app's list of signed-in devices, e.g. "Alex's MacBook".
+  string client_name = 2;
+}
+
+// The session goes in every other call as `authorization: Bearer <session>`. It
+// lasts until the companion restarts or it goes unused for a day.
+message SignInResponse {
+  string session = 1;
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  AndroidStatus status = 1;
+}
+
+message WatchStatusRequest {}
+
+message WatchDeviceRequest {}
+
+// The same as core.proto's FetchResponse, from the companion.
+message WatchDeviceResponse {
+  optional DeviceStatus status = 1;
+  optional Issue issue = 2;
+  bool failed = 3;
+}
+
+message WatchStatusResponse {
+  AndroidStatus status = 1;
+}
+
+message ListMessagesRequest {
+  int32 limit = 1;
+}
+
+message ListMessagesResponse {
+  repeated SmsMessage messages = 1;
+}
+
+message WatchMessagesRequest {}
+
+message WatchMessagesResponse {
+  SmsMessage message = 1;
+}
+
+message TerminalSize {
+  uint32 rows = 1;
+  uint32 columns = 2;
+}
+
+message OpenTerminalRequest {
+  oneof input {
+    bytes data = 1;
+    TerminalSize resize = 2;
+  }
+}
+
+message OpenTerminalResponse {
+  oneof output {
+    bytes data = 1;
+    // The shell exited with this code; nothing follows.
+    int32 exit_code = 2;
+  }
+}

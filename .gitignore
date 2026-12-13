@@ -3,3 +3,16 @@ build/
 DerivedData/
 *.xcuserstate
 xcuserdata/
+
+# Signing keys, profiles and local secrets: these live in GitHub secrets and 1Password.
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+*.xcarchive
+.env
+.env.*
+keystore.properties
+.claude/settings.local.json

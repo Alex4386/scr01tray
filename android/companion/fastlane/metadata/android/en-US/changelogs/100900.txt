@@ -1,0 +1,1 @@
+First release: signal, battery and messages for SCR01 Tray, sign-in with the admin password, Start at Boot, and a shell (root with KernelSU).

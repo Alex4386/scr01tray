@@ -1,3 +1,5 @@
+# The project's version: VERSION, unless set (CI sets it from the tag).
+VERSION ?= $(shell cat VERSION)
 # The app, built for Apple silicon and Intel and signed (scripts/make-app.sh).
 # VERSION and BUILD_NUMBER set its version; SIGN_IDENTITY its certificate.
 app:
@@ -11,4 +13,26 @@ dmg:
 	id=$$(codesign -dvv build/SCR01Tray.app 2>&1 | sed -n 's/^Authority=//p' | head -1); \
 	if [ -n "$$id" ]; then codesign --timestamp --sign "$$id" build/SCR01Tray.dmg; fi
 
-.PHONY: app dmg
+# Regenerates the Go and Swift code for proto/ (buf, protoc-gen-go, protoc-gen-swift).
+proto:
+	buf lint
+	buf generate
+
+# The Go core's tests.
+test:
+	go vet -tags client ./...
+	go vet -tags companion,terminal,root ./...
+	go test -race -tags client,companion,terminal ./...
+
+# The Android companion (android/companion), with libscr01tray.so built by Gradle for it
+# (android/buildSrc). Needs the Android SDK with NDK 30 (ANDROID_HOME) and a JDK 17+.
+ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+
+companion:
+	mkdir -p build
+	cd android && ANDROID_HOME=$(ANDROID_HOME) ./gradlew -q :companion:assembleRelease -Pscr01.version=$(VERSION)
+	cp android/companion/build/outputs/apk/release/companion-release.apk build/SCR01TrayCompanion.apk
+	# The disk image build bundles both, to offer the update to an older companion.
+	echo $(VERSION) > build/SCR01TrayCompanion.version
+
+.PHONY: app dmg proto test companion

@@ -12,12 +12,29 @@ struct SettingsView: View {
                     Label("General", systemImage: "gearshape")
                 }
 
+            NotificationSettingsPane()
+                .tabItem {
+                    Label("Notifications", systemImage: "bell.badge")
+                }
+
             WiFiSettingsPane()
                 .tabItem {
                     Label("Wi‑Fi", systemImage: "wifi")
                 }
+
+            CompanionSettingsPane()
+                .tabItem {
+                    Label("Companion", systemImage: "app.badge.checkmark")
+                }
+
+            #if ADB_SUPPORT
+            ADBSettingsPane()
+                .tabItem {
+                    Label("ADB", systemImage: "cable.connector")
+                }
+            #endif
         }
-        .frame(width: 520, height: 380)
+        .frame(width: 540, height: 560)
         .background(SettingsWindowMarker())
         #else
         List {
@@ -32,6 +49,12 @@ struct SettingsView: View {
             } label: {
                 Label("Wi‑Fi", systemImage: "wifi")
             }
+
+            NavigationLink {
+                CompanionSettingsPane()
+            } label: {
+                Label("Companion", systemImage: "app.badge.checkmark")
+            }
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
@@ -42,6 +65,7 @@ struct SettingsView: View {
 private struct GeneralSettingsPane: View {
     @Environment(DeviceStore.self) private var store
     @State private var draftAddress = ""
+    @State private var draftPassword = ""
     @FocusState private var isAddressFocused: Bool
 
     var body: some View {
@@ -67,6 +91,30 @@ private struct GeneralSettingsPane: View {
                         .foregroundStyle(.red)
                 }
             }
+
+            Section {
+                SecureField(text: $draftPassword, prompt: Text(store.hasPassword ? "Saved in Keychain" : "Not set")) {
+                    Text("Admin Password")
+                }
+                .onSubmit(savePassword)
+                HStack {
+                    passwordStatus
+                    Spacer()
+                    if store.hasPassword {
+                        Button("Remove") {
+                            draftPassword = ""
+                            store.setPassword("")
+                        }
+                    }
+                    Button("Save", action: savePassword)
+                        .disabled(draftPassword.isEmpty)
+                }
+            } header: {
+                Text("Sign In")
+            } footer: {
+                Text("The password you use for the SCR01's admin page. Signal, data usage, SIM, battery and connected devices need it. It stays in your Keychain and is sent only to the SCR01.")
+            }
+
         }
         .onAppear {
             draftAddress = store.baseAddress
@@ -92,9 +140,40 @@ extension GeneralSettingsPane {
 
     /// Saves the address only when editing ends, so a half-typed address
     /// is never polled.
+    @ViewBuilder
+    private var passwordStatus: some View {
+        switch store.issue {
+        case .wrongPassword?:
+            Label("Rejected by the SCR01", systemImage: "exclamationmark.lock.fill")
+                .foregroundStyle(SCRTheme.critical)
+                .labelStyle(StatusLabelStyle())
+        case .passwordReset?:
+            Label("Reset on the device", systemImage: "key.fill")
+                .foregroundStyle(SCRTheme.warning)
+                .labelStyle(StatusLabelStyle())
+        default:
+            if store.hasPassword, store.status.detailed {
+                Label("Signed in", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(SCRTheme.good)
+                    .labelStyle(StatusLabelStyle())
+            } else if store.hasPassword {
+                Label("Saved", systemImage: "key.fill")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Not set")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func savePassword() {
+        guard !draftPassword.isEmpty else { return }
+        store.setPassword(draftPassword)
+        draftPassword = ""
+    }
+
     private func commitAddress() {
-        guard let url = DeviceStore.normalizedAddress(draftAddress) else { return }
-        let address = url.absoluteString
+        guard let address = DeviceStore.normalizedAddress(draftAddress)?.baseURL else { return }
         draftAddress = address
         guard address != store.baseAddress else { return }
         store.baseAddress = address

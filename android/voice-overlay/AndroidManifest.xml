@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SCR01 Tray: lets Android on the SCR01 make and take calls. Its framework says it can't
+     (config_voice_capable false) and never turns VoLTE on (config_device_volte_available
+     false), though its modem supports VoLTE. Static, so it is on from boot; targetSdk 28,
+     so the framework's overlayable rules (Android 10 on) leave these two to it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="me.alex4386.utils.scr01tray.voiceoverlay"
+    android:versionCode="1"
+    android:versionName="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28" />
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="900" />
+    <application android:hasCode="false" />
+</manifest>

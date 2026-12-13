@@ -37,10 +37,18 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSContactsUsageDescription</key>
+	<string>SCR01 Tray shows who is calling the SCR01, by name, from your contacts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>SCR01 Tray reaches your SCR01 on the local network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SCR01 Tray sends your voice to calls on the SCR01.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>

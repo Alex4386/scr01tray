@@ -1,0 +1,210 @@
+// The companion app and libscr01tray, in the app's own process: what the app calls
+// (methods named host.*, through the same call as core.proto's), and what the library
+// asks the app for, which only an app can read (HostOp).
+syntax = "proto3";
+
+package scr01.v1;
+
+import "scr01/v1/android.proto";
+
+import "scr01/v1/companion.proto";
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+// host.start: serve on the SCR01's Wi‑Fi side. Stops a server already running.
+message HostStartRequest {
+  // The app's files directory.
+  string data_dir = 1;
+  // Where Android extracted the app's native libraries: the root terminal helper,
+  // libscr01pty.so, is there.
+  string native_library_dir = 2;
+  // The app's APK (ApplicationInfo.sourceDir): the radio tool's CLASSPATH for app_process.
+  string apk_path = 3;
+}
+
+// host.stop: Empty in, Empty out.
+
+// host.state: the server, root and signed-in devices, for the app's screen.
+message HostStateRequest {
+  // Ask su again now, rather than within the minute.
+  bool recheck_root = 1;
+}
+
+message HostStateResponse {
+  bool running = 1;
+  // The Wi‑Fi side's addresses changed since host.start: start again.
+  bool needs_restart = 2;
+  // Whether this build uses root (the root tag), and whether KernelSU granted it.
+  bool root_supported = 3;
+  bool root_granted = 4;
+  repeated HostSession sessions = 5;
+  // Why root is not there, as su answered: for the companion's screen.
+  string root_detail = 6;
+  // Where the companion listens (address:port); empty when it found no Wi‑Fi address.
+  repeated string addresses = 7;
+  // Two-way call audio is ready, or why not (as Capabilities.call_audio and _detail).
+  bool call_audio = 8;
+  string call_audio_detail = 9;
+}
+
+message HostSession {
+  string id = 1;
+  string name = 2;
+  int64 signed_in_ms = 3;
+  int64 last_used_ms = 4;
+}
+
+// host.signOut: one device, or every device when id is empty. Empty out.
+message HostSignOutRequest {
+  string id = 1;
+}
+
+// host.status: the SCR01's readings now, as clients get them. Empty in, AndroidStatus out.
+
+// host.changed: Android said something changed. The app's listeners call it, and the
+// streams read again at once. Empty out.
+message HostChangedRequest {
+  HostChange change = 1;
+}
+
+enum HostChange {
+  HOST_CHANGE_UNSPECIFIED = 0;
+  // The signal, service, battery or SIM.
+  HOST_CHANGE_STATUS = 1;
+  // An SMS arrived.
+  HOST_CHANGE_MESSAGES = 2;
+}
+
+// What the library asks the app for: Host.handle(op, request) in Kotlin.
+enum HostOp {
+  HOST_OP_UNSPECIFIED = 0;
+  // HostMessagesRequest in, HostMessagesResponse out: the SMS provider, which needs the
+  // app's permission.
+  HOST_OP_MESSAGES = 1;
+  // Nothing in, HostBootResponse out.
+  HOST_OP_BOOT = 2;
+  // HostInstallRequest in, nothing out: open Android's installer for an update.
+  HOST_OP_INSTALL = 3;
+  // HostUsageRequest in, HostUsageResponse out: mobile bytes per window, from
+  // NetworkStatsManager (needs the GET_USAGE_STATS app op, set at install).
+  HOST_OP_USAGE = 4;
+  // Nothing in, HostEndCallResponse out: decline the ringing call or hang up.
+  HOST_OP_END_CALL = 5;
+  // HostPlaceCallRequest in, nothing out: dial.
+  HOST_OP_PLACE_CALL = 6;
+  // Nothing in, HostCallsResponse out: whether the phone permissions are granted.
+  HOST_OP_CALLS = 7;
+  // HostCallLogRequest in, HostCallLogResponse out: the call log, newest first.
+  HOST_OP_CALL_LOG = 8;
+  // Nothing in, HostAnswerCallResponse out: answer the ringing call.
+  HOST_OP_ANSWER_CALL = 9;
+  // HostCodecOpenRequest in, HostCodecOpenResponse out: open an AMR-WB MediaCodec.
+  HOST_OP_CODEC_OPEN = 10;
+  // HostCodecProcessRequest in, HostCodecProcessResponse out: one input, and whatever
+  // came out.
+  HOST_OP_CODEC_PROCESS = 11;
+  // HostCodecCloseRequest in, nothing out. An unknown id is ignored.
+  HOST_OP_CODEC_CLOSE = 12;
+}
+
+message HostCallLogRequest {
+  int32 limit = 1;
+}
+
+message HostCallLogResponse {
+  repeated CallLogEntry calls = 1;
+}
+
+message HostEndCallResponse {
+  bool ended = 1;
+}
+
+message HostAnswerCallResponse {
+  bool answered = 1;
+}
+
+message HostCodecOpenRequest {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_AMR_WB_DECODER = 1;
+    KIND_AMR_WB_ENCODER = 2;
+  }
+  Kind kind = 1;
+  // Encoder only: bits per second, one of AMR-WB's modes 0-8 (6600, 8850, 12650, 14250,
+  // 15850, 18250, 19850, 23050, 23850); 0 means 12650.
+  int32 bit_rate = 2;
+}
+
+message HostCodecOpenResponse {
+  int64 id = 1;
+  // MediaCodec's name, e.g. c2.android.amrwb.decoder.
+  string name = 2;
+}
+
+message HostCodecProcessRequest {
+  int64 id = 1;
+  // Decoder: one AMR-WB speech frame (FT 0-8) in storage format (RFC 4867 section 5.3:
+  // header byte FT<<3 | Q<<2, then the speech bytes). Encoder: 20 ms of 16 kHz mono PCM16
+  // little-endian (640 bytes).
+  bytes input = 2;
+}
+
+message HostCodecProcessResponse {
+  // What the codec gave back now, in order: zero or more buffers. Decoder: PCM16 LE,
+  // 16 kHz mono. Encoder: storage-format frames (one buffer may hold several).
+  repeated bytes output = 1;
+}
+
+message HostCodecCloseRequest {
+  int64 id = 1;
+}
+
+message HostPlaceCallRequest {
+  string number = 1;
+}
+
+message HostCallsResponse {
+  // Watching, declining and dialing work: READ_PHONE_STATE, ANSWER_PHONE_CALLS and
+  // CALL_PHONE are granted.
+  bool available = 1;
+  // The phone permissions not granted, READ_CALL_LOG (the caller's number) included.
+  repeated string missing = 2;
+  // TelephonyManager.isVoiceCapable(): false on a data-only device, whose Telecom
+  // neither rings nor dials.
+  bool voice_capable = 3;
+}
+
+// host.call: the app tells the library the call changed.
+message HostCallRequest {
+  Call call = 1;
+}
+
+message HostUsageRequest {
+  repeated UsageWindowRequest windows = 1;
+}
+
+message HostUsageResponse {
+  // Received and sent, per window, in order.
+  repeated int64 bytes = 1;
+}
+
+message HostMessagesRequest {
+  int32 limit = 1;
+}
+
+message HostMessagesResponse {
+  repeated SmsMessage messages = 1;
+}
+
+message HostBootResponse {
+  // Start at Boot is on.
+  bool auto_start = 1;
+  // The app has started by itself after a restart at least once.
+  bool verified = 2;
+}
+
+message HostInstallRequest {
+  string path = 1;
+}

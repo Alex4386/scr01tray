@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // Before any notification is delivered: a call's Answer and Decline.
+        CallNotifications.shared.install()
 
         let center = NotificationCenter.default
         for name in [
@@ -39,6 +41,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    /// Opens the dashboard; set by the menu bar item, which is always there.
+    var openDashboard: (() -> Void)?
+
+    /// Opened again while running (from Finder, Spotlight or `open`): show the dashboard,
+    /// as a menu bar app has no window of its own to bring forward.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            openDashboard?()
+            NSApp.activate()
+        }
+        return true
+    }
+
+    /// Set by the app, so quitting can sign out of the SCR01 first.
+    var store: DeviceStore?
+
+    /// Signs out of the SCR01 before quitting, so its admin page is free right away
+    /// instead of after 5 minutes. Gives up after 2 seconds.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let store else { return .terminateNow }
+        Task { @MainActor in
+            let signOut = Task { await store.signOut() }
+            let timeout = Task {
+                try? await Task.sleep(for: .seconds(2))
+                signOut.cancel()
+            }
+            _ = await signOut.value
+            timeout.cancel()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     @objc private func scheduleDockUpdate(_ notification: Notification) {

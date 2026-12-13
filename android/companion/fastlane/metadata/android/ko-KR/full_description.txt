@@ -1,0 +1,5 @@
+<p>SCR01 Tray 컴패니언은 Samsung Galaxy 5G Mobile Wi-Fi(SCR01)에서 돌면서, 핫스팟의 Wi-Fi로 Mac, iPhone, iPad의 <a href="https://github.com/Alex4386/scr01tray">SCR01 Tray</a>에 기기 정보를 보내 줍니다.</p>
+<p>SCR01 웹 페이지에 없는 정보를 더합니다: LTE와 5G 신호(RSRP, RSRQ, SINR), 셀, 문자, 셸. SCR01 화면이 켜져 있어도 동작하고, SCR01이 켜지면 저절로 시작합니다.</p>
+<p>기기는 SCR01 관리자 비밀번호로 로그인합니다. 앱에서 로그인한 기기를 보고, 하나씩 또는 전부 로그아웃할 수 있습니다.</p>
+<p>root(KernelSU)가 있으면 root 셸도 열리고, 업데이트도 저절로 설치합니다.</p>
+<p>모바일 네트워크 쪽에서는 듣지 않고, 핫스팟 쪽에서만 연결을 받습니다.</p>

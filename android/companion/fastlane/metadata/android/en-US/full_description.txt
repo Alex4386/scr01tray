@@ -1,0 +1,5 @@
+<p>SCR01 Tray Companion runs on the Samsung Galaxy 5G Mobile Wi-Fi (SCR01) and serves it to <a href="https://github.com/Alex4386/scr01tray">SCR01 Tray</a> on your Mac, iPhone and iPad, over the hotspot's own Wi-Fi.</p>
+<p>It adds what the SCR01's web page does not give: LTE and 5G signal (RSRP, RSRQ, SINR), the cell, text messages, and a shell. It works while the SCR01's screen is on, and starts by itself when the SCR01 turns on.</p>
+<p>Devices sign in with the SCR01's admin password. The app lists them and signs them out, one or all.</p>
+<p>With root (KernelSU), it also opens a root shell and installs its updates by itself.</p>
+<p>It listens only on the hotspot's side, never on the mobile network.</p>

@@ -1,0 +1,166 @@
+syntax = "proto3";
+
+// What Android on the SCR01 reports beyond its web API: radio metrics, battery,
+// SIM and text messages. The companion reads these on the device; the disk image
+// build can also read them over ADB. Both parse with internal/android.
+package scr01.v1;
+
+import "scr01/v1/status.proto";
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+// One radio's signal, in the units Android reports. Unset where the modem gives none.
+message CellMetrics {
+  optional int32 rsrp = 1;
+  optional int32 rsrq = 2;
+  optional int32 sinr = 3;
+  optional int32 rssi = 4;
+  // Android's 0-4 bars.
+  optional int32 level = 5;
+}
+
+message RadioMetrics {
+  optional CellMetrics nr = 1;
+  optional CellMetrics lte = 2;
+  // NONE, RESTRICTED, NOT_RESTRICTED or CONNECTED (5G NSA anchored on LTE).
+  string nr_state = 3;
+  optional bool carrier_aggregation = 4;
+  repeated double bandwidths_mhz = 5;
+  optional int32 channel_number = 6;
+  // getRilDataRadioTechnology's name: LTE, LTE_CA, NR, ...
+  string data_technology = 7;
+  optional bool in_service = 8;
+  // 5G when on NR, or LTE anchored to NR.
+  bool five_g = 9;
+  // The best of Android's bars as a percentage (level x 25).
+  optional int32 percent = 10;
+  // What the status bar shows (TelephonyDisplayInfo): the network, and its override
+  // (NONE, LTE_CA, LTE_ADVANCED_PRO, NR_NSA, NR_NSA_MMWAVE, NR_ADVANCED). On 5G NSA
+  // the network is LTE and the override NR_NSA.
+  string display_network = 11;
+  string display_override = 12;
+  RadioAccess access = 13;
+}
+
+// What the radio is on now (telephony.registry; the companion also reads gsm.network.type).
+enum RadioAccess {
+  RADIO_ACCESS_UNSPECIFIED = 0;
+  // No data service.
+  RADIO_ACCESS_NONE = 1;
+  RADIO_ACCESS_LTE = 2;
+  RADIO_ACCESS_LTE_CA = 3;
+  // LTE anchored to 5G.
+  RADIO_ACCESS_NR_NSA = 4;
+  // 5G standalone (getRilDataRadioTechnology 20, NR_SA).
+  RADIO_ACCESS_NR_SA = 5;
+  RADIO_ACCESS_OTHER = 6;
+}
+
+message Battery {
+  enum Charge {
+    CHARGE_UNSPECIFIED = 0;
+    CHARGE_CHARGING = 1;
+    CHARGE_DISCHARGING = 2;
+    CHARGE_NOT_CHARGING = 3;
+    CHARGE_FULL = 4;
+  }
+  optional int32 level = 1;
+  optional double temperature_c = 2;
+  Charge charge = 3;
+  // AC, USB or Wireless; empty on battery.
+  string power_source = 4;
+}
+
+message Telephony {
+  // READY, ABSENT, PIN_REQUIRED, ... one per slot, comma separated.
+  string sim_state = 1;
+  optional bool sim_ready = 2;
+  string operator_name = 3;
+}
+
+message AndroidStatus {
+  optional RadioMetrics radio = 1;
+  optional Battery battery = 2;
+  optional Telephony telephony = 3;
+}
+
+// The hotspot's clients, as Android knows them: the DHCP server's leases (dumpsys
+// network_stack) and, where readable, the neighbour table (ip neigh), which says who
+// is there now.
+message HotspotClients {
+  repeated ConnectedDevice devices = 1;
+  // The neighbour table was read, so devices are the ones there now; otherwise they
+  // are the unexpired leases.
+  bool neighbours = 2;
+}
+
+// Mobile data Android counted (NetworkStatsManager), in bytes, per window asked for.
+message UsageWindowRequest {
+  int64 start_ms = 1;
+  int64 end_ms = 2;
+}
+
+message SmsMessage {
+  int64 id = 1;
+  string address = 2;
+  // Milliseconds since 1970, as Android stores it.
+  int64 date_ms = 3;
+  string body = 4;
+  bool read = 5;
+}
+
+// The raw output of the commands in internal/android, for a client that ran them
+// itself (over ADB).
+message ParseStatusRequest {
+  string battery = 1;
+  string telephony_registry = 2;
+  string props = 3;
+}
+
+message ParseMessagesRequest {
+  string text = 1;
+}
+
+message ParseMessagesResponse {
+  repeated SmsMessage messages = 1;
+  // Set when Android refused: the provider's first line.
+  string denied = 2;
+}
+
+message AdbDevice {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_DEVICE = 1;
+    STATE_UNAUTHORIZED = 2;
+    STATE_OFFLINE = 3;
+  }
+  string serial = 1;
+  State state = 2;
+  string state_text = 3;
+  string model = 4;
+  string product = 5;
+  // adb connect devices are named host:port.
+  bool wireless = 6;
+  // The SCR01 is the SM-H412J.
+  bool scr01 = 7;
+}
+
+message ParseDevicesRequest {
+  string text = 1;
+}
+
+message ParseDevicesResponse {
+  repeated AdbDevice devices = 1;
+}
+
+// The shell commands whose output the parsers read: a client running adb asks for
+// them rather than keeping its own copy.
+message AndroidCommands {
+  string battery = 1;
+  string telephony_registry = 2;
+  string props = 3;
+  string messages = 4;
+  string screen_off = 5;
+}

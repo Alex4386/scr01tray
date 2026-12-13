@@ -1,0 +1,178 @@
+syntax = "proto3";
+
+// The messages libscr01tray takes and returns over its C ABI (scr01_call).
+// A new feature is a new method and messages here, never a new C function.
+package scr01.v1;
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+import "scr01/v1/companion.proto";
+import "scr01/v1/status.proto";
+
+// What scr01_call returns for every method.
+message CallResult {
+  oneof result {
+    // The method's response message, encoded.
+    bytes ok = 1;
+    string error = 2;
+  }
+}
+
+// "address.normalize"
+message NormalizeAddressRequest {
+  string text = 1;
+}
+
+message NormalizeAddressResponse {
+  bool valid = 1;
+  // https://host, when valid.
+  string base_url = 2;
+  string host = 3;
+}
+
+// "mhs.fetch": one poll of the SCR01's web API.
+message FetchRequest {
+  string base_url = 1;
+  // Empty: read only what needs no sign-in.
+  string password = 2;
+  // Also read the rarely changing parts (Wi-Fi, phone number, roaming, model name).
+  bool include_info = 3;
+  // The last status the client holds, so parts this poll could not read keep
+  // their reading instead of blanking.
+  optional DeviceStatus previous = 4;
+}
+
+message FetchResponse {
+  // Unset when the whole poll failed; `issue` says why.
+  optional DeviceStatus status = 1;
+  // Why the poll failed, or why the signed-in details are missing, or what is
+  // wrong with the device (no SIM, no service). Unset when all is well.
+  optional Issue issue = 2;
+  // Whether `issue` is about the poll itself (unreachable, not an SCR01) rather
+  // than about the device's state.
+  bool failed = 3;
+}
+
+// "mhs.signOut": frees the SCR01's admin session for its web page.
+message SignOutRequest {
+  string base_url = 1;
+}
+
+// "mhs.forget": drops the session for an address (after a password change, or
+// when the address changes).
+message ForgetRequest {
+  string base_url = 1;
+}
+
+message Empty {}
+
+// "version"
+message VersionResponse {
+  string version = 1;
+  // The build tags this library was built with.
+  repeated string features = 2;
+}
+
+// What a client keeps after pairing with the companion.
+// How a client reaches the companion: the SCR01's address and admin password. The
+// companion's certificate fingerprint is pinned after the first connection, and is
+// empty until then.
+message CompanionLogin {
+  // host, or host:port.
+  string address = 1;
+  // SHA-256 of the companion's certificate, in hex.
+  string fingerprint = 2;
+  string password = 3;
+  // Shown in the companion app's list of signed-in devices.
+  string client_name = 4;
+}
+
+// A call to the companion: companion.capabilities, companion.status,
+// companion.messages, companion.answerCall, companion.networkMode,
+// companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy, and the
+// streams companion.watchStatus, companion.watchMessages, companion.watchCalls,
+// companion.terminal and companion.callAudio. For
+// companion.callAudio the client sends an encoded CallAudioRequest with
+// scr01_stream_send; the stream delivers CallAudioResponse.
+message CompanionCallRequest {
+  CompanionLogin login = 1;
+  // For companion.messages.
+  int32 limit = 2;
+  // For companion.terminal: the size to open with.
+  uint32 rows = 3;
+  uint32 columns = 4;
+  // For companion.placeCall.
+  string number = 5;
+  // For companion.setNetworkMode.
+  NetworkMode network_mode = 6;
+  bool confirm_nr_only = 7;
+  // For companion.setCallPolicy.
+  CallPolicy call_policy = 8;
+  // For companion.watchCalls.
+  bool call_audio = 9;
+  string client_id = 10;
+}
+
+// companion.update: the APK at apk_path goes to the companion.
+message CompanionUpdateRequest {
+  CompanionLogin login = 1;
+  string apk_path = 2;
+  string version = 3;
+}
+
+// releases.list: the companion's builds on GitHub, newest first.
+message CompanionRelease {
+  // Without the tag's "v": 0.2.0, 0.3.0-beta.1.
+  string version = 1;
+  bool prerelease = 2;
+  int64 published_ms = 3;
+  string apk_url = 4;
+  int64 size = 5;
+  // SHA-256 in hex, when GitHub gives one.
+  string sha256 = 6;
+  string notes = 7;
+  string page_url = 8;
+}
+
+message ListReleasesResponse {
+  repeated CompanionRelease releases = 1;
+}
+
+// releases.download: the APK to a temporary file, checked; answers its path.
+message DownloadReleaseRequest {
+  string apk_url = 1;
+  string sha256 = 2;
+}
+
+message DownloadReleaseResponse {
+  string path = 1;
+}
+
+// version.newer: whether candidate is newer than current (semantic versions).
+message VersionNewerRequest {
+  string candidate = 1;
+  string current = 2;
+}
+
+message VersionNewerResponse {
+  bool newer = 1;
+}
+
+// companion.capabilities: also the certificate fingerprint seen, for the client to
+// pin when it had none.
+message CompanionCapabilitiesResponse {
+  Capabilities capabilities = 1;
+  string fingerprint = 2;
+}
+
+// What a stream delivers to its callback. After error or end, nothing follows.
+message StreamEvent {
+  oneof event {
+    // The method's message, encoded.
+    bytes message = 1;
+    string error = 2;
+    bool end = 3;
+  }
+}

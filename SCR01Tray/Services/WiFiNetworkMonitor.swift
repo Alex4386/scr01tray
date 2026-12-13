@@ -63,8 +63,9 @@ final class WiFiNetworkMonitor: NSObject {
         applySSID(CWWiFiClient.shared().interface()?.ssid())
         #elseif os(iOS)
         NEHotspotNetwork.fetchCurrent { [weak self] network in
+            let ssid = network?.ssid
             Task { @MainActor in
-                self?.applySSID(network?.ssid)
+                self?.applySSID(ssid)
             }
         }
         #else

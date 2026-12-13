@@ -5,7 +5,22 @@ options:
     macOS: "14.0"
     iOS: "17.0"
   createIntermediateGroups: true
+  defaultConfig: Release
   groupSortPosition: top
+# Debug and Release are the direct (disk image) build: no App Sandbox, with ADB.
+# AppStore is the Mac App Store build: sandboxed, without ADB.
+configs:
+  Debug: debug
+  Release: release
+  AppStore: release
+packages:
+  SwiftProtobuf:
+    url: https://github.com/apple/swift-protobuf
+    from: "1.43.0"
+  # The companion's terminal.
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm
+    from: "1.99.6"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -17,6 +32,29 @@ targets:
     platform: [macOS, iOS]
     sources:
       - path: SCR01Tray
+    dependencies:
+      - package: SwiftProtobuf
+      - package: SwiftTerm
+    # The Go core (libscr01tray), built for the platform being built. Go's build
+    # cache keeps this quick when nothing in Go changed.
+    preBuildScripts:
+      - name: Build Go core
+        script: '"$SRCROOT/scripts/build-core.sh"'
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/build/core/$(PLATFORM_NAME)/libscr01tray.a
+    # The companion APK (make companion) goes into the disk image build, which
+    # installs it over ADB. The App Store build has no ADB, so none.
+    postCompileScripts:
+      - name: Bundle companion APK
+        script: |
+          resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          rm -f "$resources/SCR01TrayCompanion.apk" "$resources/SCR01TrayCompanion.version"
+          if [ "$PLATFORM_NAME" = macosx ] && [ "$CONFIGURATION" != AppStore ] && [ -f "$SRCROOT/build/SCR01TrayCompanion.apk" ]; then
+            mkdir -p "$resources"
+            cp "$SRCROOT/build/SCR01TrayCompanion.apk" "$SRCROOT/build/SCR01TrayCompanion.version" "$resources/"
+          fi
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.alex4386.utils.scr01tray
@@ -24,9 +62,19 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: SCR01 Tray
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: SCR01 Tray reaches your SCR01 on the local network.
+        INFOPLIST_KEY_NSContactsUsageDescription: SCR01 Tray shows who is calling the SCR01, by name, from your contacts.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: SCR01 Tray sends your voice to calls on the SCR01.
         INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+        # Only HTTPS and TLS, which the export rules exempt: no question at each upload.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        # iPad multitasking needs every orientation, or the App Store refuses the upload.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         CODE_SIGN_ENTITLEMENTS: SCR01Tray/SCR01Tray.entitlements
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: SCR01Tray/SCR01Tray-Direct.entitlements
+        CODE_SIGN_ENTITLEMENTS[sdk=iphone*]: SCR01Tray/SCR01Tray-iOS.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]: $(inherited) ADB_SUPPORT
         INFOPLIST_KEY_LSUIElement[sdk=macosx*]: YES
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
         ENABLE_HARDENED_RUNTIME: YES
@@ -34,12 +82,26 @@ targets:
         DEVELOPMENT_TEAM: L645MNBLA5
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: Apple Development
+        # The App Store profile's UUID, from the release workflow (empty: automatic signing).
+        # Here, so it reaches this target only: the Swift packages take no profile.
+        PROVISIONING_PROFILE_SPECIFIER: $(SCR01TRAY_PROFILE)
+        # The Go core: cmd/libscr01tray/include has its header and module map.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/cmd/libscr01tray/include
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/build/core/$(PLATFORM_NAME)
+        OTHER_LDFLAGS: -lresolv -framework Security -framework CoreFoundation
+      configs:
+        AppStore:
+          CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: SCR01Tray/SCR01Tray.entitlements
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]: $(inherited)
     info:
       path: SCR01Tray/Info.plist
       properties:
         CFBundleDisplayName: SCR01 Tray
         NSLocalNetworkUsageDescription: SCR01 Tray reaches your SCR01 on the local network.
+        NSContactsUsageDescription: SCR01 Tray shows who is calling the SCR01, by name, from your contacts.
         NSLocationWhenInUseUsageDescription: SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.
+        NSMicrophoneUsageDescription: SCR01 Tray sends your voice to calls on the SCR01.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSExceptionDomains:
@@ -48,11 +110,16 @@ targets:
               NSExceptionRequiresForwardSecrecy: false
               NSIncludesSubdomains: false
         UILaunchScreen: {}
-    entitlements:
-      path: SCR01Tray/SCR01Tray.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.network.client: true
-        com.apple.security.personal-information.location: true
+        # iOS keeps call audio running in the background; macOS ignores it.
+        UIBackgroundModes: [audio]
     scheme:
       testTargets: []
+schemes:
+  SCR01Tray_AppStore:
+    build:
+      targets:
+        SCR01Tray_macOS: all
+    run:
+      config: AppStore
+    archive:
+      config: AppStore

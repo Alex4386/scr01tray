@@ -1,0 +1,152 @@
+syntax = "proto3";
+
+// What the SCR01 reports, already interpreted: every client shows these values as they
+// are and only formats them. Rules (usage pace, signal bars, issues) live in Go.
+package scr01.v1;
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+enum RadioTechnology {
+  RADIO_TECHNOLOGY_UNSPECIFIED = 0;
+  RADIO_TECHNOLOGY_FIVE_G = 1;
+  RADIO_TECHNOLOGY_LTE = 2;
+  RADIO_TECHNOLOGY_FOUR_G = 3;
+}
+
+enum CommunicationMode {
+  COMMUNICATION_MODE_UNSPECIFIED = 0;
+  // ST
+  COMMUNICATION_MODE_STANDARD = 1;
+  // +A
+  COMMUNICATION_MODE_PLUS_AREA = 2;
+}
+
+// One usage window: the billing month, or the rolling three days.
+message UsagePeriod {
+  // Whether the device reported this window.
+  bool available = 1;
+  // As the device writes it, without brackets: "12.01~12.31".
+  string cycle = 2;
+  double used_gb = 3;
+  double maximum_gb = 4;
+  double warning_gb = 5;
+  bool over_limit = 6;
+  bool over_warning = 7;
+  optional double remaining_gb = 8;
+  // Where usage ends up by the end of the cycle at the pace so far. Unset in the
+  // cycle's first 12 hours, when the pace says little.
+  optional double projected_gb = 9;
+  // The share of the cycle that has passed, 0 to 1.
+  optional double elapsed_fraction = 10;
+  // Three-day window only.
+  optional double today_gb = 11;
+  optional double yesterday_gb = 12;
+  optional double earlier_gb = 13;
+}
+
+// A client on the SCR01's Wi-Fi or cable.
+message ConnectedDevice {
+  string name = 1;
+  string ipv4 = 2;
+  string mac_address = 3;
+  // "Wi-Fi", "Ethernet", ...
+  string type = 4;
+  bool wired = 5;
+  // 0 to 1, for a signal glyph. Unset when the device gives none.
+  optional double signal_fraction = 6;
+  // "26. 12. 12. 13:40", as the device writes it.
+  string connected_since = 7;
+  string duration = 8;
+}
+
+// The SCR01's own Wi-Fi network.
+message WifiAccessPoint {
+  string ssid = 1;
+  string password = 2;
+  string security = 3;
+  string channel = 4;
+  bool enabled = 5;
+  bool hidden = 6;
+  bool open = 7;
+  // "2.4 GHz" or "5 GHz", when the channel says.
+  string band_label = 8;
+  // The WIFI: payload phones read from a QR code to join.
+  string qr_payload = 9;
+}
+
+message DeviceStatus {
+  string model = 1;
+  string model_name = 2;
+  string device_name = 3;
+  string serial_number = 4;
+  string software_version = 5;
+  string system_type = 6;
+  string carrier = 7;
+  string wan_address = 8;
+  string lan_ipv4 = 9;
+  string lan_ipv6 = 10;
+  string mac_address = 11;
+  string imei = 12;
+  string phone_number = 13;
+
+  optional int64 uptime_seconds = 20;
+  optional int32 battery_percent = 21;
+  optional bool sim_available = 22;
+  optional bool roaming_enabled = 23;
+  string roaming_carrier = 24;
+
+  bool radio_connected = 30;
+  // Whether radio_connected came from the device's own connection status.
+  bool radio_status_known = 31;
+  optional int32 signal_percent = 32;
+  // 0 to 4.
+  int32 signal_bars = 33;
+  // 0 to 1, for a meter.
+  double signal_fraction = 34;
+  RadioTechnology radio_technology = 35;
+  CommunicationMode communication_mode = 36;
+  bool communication_mode_locked = 37;
+
+  UsagePeriod monthly_usage = 40;
+  UsagePeriod three_day_usage = 41;
+
+  optional int32 connected_count = 50;
+  optional int32 max_devices = 51;
+  repeated ConnectedDevice devices = 52;
+  optional WifiAccessPoint wifi = 53;
+
+  // Whether the signed-in details (battery, SIM, devices, ...) are here. When this
+  // poll could not sign in, they are the last ones read: see details_read_at.
+  bool detailed = 60;
+  // When the signed-in details were last read, in Unix seconds.
+  optional int64 details_read_at = 61;
+  // The signal was read by this poll, not carried over.
+  bool signal_current = 62;
+}
+
+// Why something can't be read. Clients word it; the kind decides what they offer.
+enum IssueKind {
+  ISSUE_KIND_UNSPECIFIED = 0;
+  ISSUE_KIND_INVALID_ADDRESS = 1;
+  ISSUE_KIND_UNREACHABLE = 2;
+  ISSUE_KIND_NOT_SCR01 = 3;
+  ISSUE_KIND_PASSWORD_REQUIRED = 4;
+  ISSUE_KIND_WRONG_PASSWORD = 5;
+  // 400.002: the SCR01's own screen is on.
+  ISSUE_KIND_SCREEN_IN_USE = 6;
+  // 400.004, 400.005
+  ISSUE_KIND_PUK_LOCKED = 7;
+  // 400.007
+  ISSUE_KIND_PASSWORD_RESET = 8;
+  ISSUE_KIND_NO_SIM = 9;
+  ISSUE_KIND_NO_SERVICE = 10;
+  ISSUE_KIND_OTHER = 11;
+}
+
+message Issue {
+  IssueKind kind = 1;
+  // Detail for UNREACHABLE and OTHER.
+  string message = 2;
+}

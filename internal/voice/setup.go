@@ -1,0 +1,182 @@
+package voice
+
+import (
+	"regexp"
+	"strings"
+)
+
+// SipServerDebugProp, set in memory only, makes Samsung IMS fake the modem's media
+// setup, so a call's RTP reaches Android. It must not change during a call.
+const SipServerDebugProp = "persist.ril.ims.sipserverDebug"
+
+// The local ports of the call's RTP on the IMS interface.
+const (
+	RTPFirstPort = 1230
+	RTPLastPort  = 1240
+)
+
+// The Cinnamon accent overlay is preinstalled, so trusted: ours is bind-mounted
+// over it and sets config_voice_capable and config_device_volte_available.
+const (
+	StockCinnamonSHA = "7a206d842ad6baa60a22e10df8b154dc92b76e4ee3f5006adfbca9c89e2d8f19"
+	OurCinnamonSHA   = "4c0d349c8a9f8a014808a527d679edb0ad17c1a938f8a01b99c262569aa80ba6"
+	CinnamonTarget   = "/product/overlay/AccentColorCinnamon/AccentColorCinnamonOverlay.apk"
+	CinnamonPackage  = "com.android.theme.color.cinnamon"
+	CinnamonIdmap    = "/data/resource-cache/product@overlay@AccentColorCinnamon@AccentColorCinnamonOverlay.apk@idmap"
+)
+
+// StateDir holds the overlay, the IMS switch backup and the voice helper's pidfile.
+const StateDir = "/data/adb/scr01_voice"
+
+// IMSSwitchFile is Samsung IMS's switches, seen only inside its mount namespace.
+const IMSSwitchFile = "/data/user_de/0/com.sec.imsservice/shared_prefs/imsswitch_0.xml"
+
+// KSUBusybox has an nsenter that works where the system's may not.
+const KSUBusybox = "/data/adb/ksu/bin/busybox"
+
+// ResetPropPaths are tried in order: KernelSU's, then Magisk's.
+var ResetPropPaths = []string{"/data/adb/ksu/bin/resetprop", "/debug_ramdisk/resetprop", "/sbin/resetprop"}
+
+// Quote makes s one shell word.
+func Quote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// busybox sets $BB to KernelSU's busybox, or nothing for the system's tools.
+var busybox = "BB=; [ -x " + KSUBusybox + " ] && BB=" + KSUBusybox + "; "
+
+// imsPid sets $P to Samsung IMS's first pid.
+const imsPid = "set -- $(pidof com.sec.imsservice); P=$1; "
+
+// ProbeCommand prints key=value lines and the IMS switch lines; ParseProbe reads them.
+var ProbeCommand = busybox + imsPid +
+	`echo "overlay=$(cmd overlay lookup android android:bool/config_voice_capable 2>&1)"; ` +
+	`echo "ims=$P"; ` +
+	`[ -n "$P" ] && $BB nsenter -t "$P" -m -- grep -E 'name="(enableIms|enableServiceVolte)"' ` + IMSSwitchFile + ` 2>/dev/null; ` +
+	`echo "registered=$(dumpsys secims 2>/dev/null | grep -c 'VoLTE|REGISTERED')"`
+
+// Probe is what ProbeCommand found.
+type Probe struct {
+	VoiceCapable bool
+	IMSEnabled   bool
+	VoLTEEnabled bool
+	// Registered is informational: the count format is not checked on every build.
+	Registered bool
+	IMSPid     string
+}
+
+var switchLine = regexp.MustCompile(`name="(enableIms|enableServiceVolte)"\s+value="(\w+)"`)
+
+func ParseProbe(output string) Probe {
+	var p Probe
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if m := switchLine.FindStringSubmatch(line); m != nil {
+			on := m[2] == "true"
+			if m[1] == "enableIms" {
+				p.IMSEnabled = on
+			} else {
+				p.VoLTEEnabled = on
+			}
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "overlay":
+			p.VoiceCapable = strings.TrimSpace(value) == "true"
+		case "ims":
+			if isDigits(value) {
+				p.IMSPid = value
+			}
+		case "registered":
+			p.Registered = value != "" && value != "0" && isDigits(value)
+		}
+	}
+	return p
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// ExitUnexpectedOverlay is OverlayBindCommand's exit when the target is neither the
+// stock overlay nor ours: nothing is touched then.
+const ExitUnexpectedOverlay = 5
+
+// namespaces are the processes whose mount namespace needs the overlay: init, the
+// framework, the zygotes (for processes still to start) and the phone.
+const namespaces = "1 $(pidof system_server) $(pidof zygote64) $(pidof zygote) $(pidof com.android.phone)"
+
+// OverlayBindCommand copies the overlay into StateDir and binds it over the
+// Cinnamon overlay in each namespace that still has the stock one.
+func OverlayBindCommand(apkPath string) string {
+	src := StateDir + "/voice-cinnamon.apk"
+	return "S=" + src + "; T=" + CinnamonTarget + "; " +
+		"mkdir -p " + StateDir + " && " +
+		`{ [ "$(sha256sum $S 2>/dev/null | cut -d' ' -f1)" = ` + OurCinnamonSHA + ` ] || cp ` + Quote(apkPath) + ` $S; } && ` +
+		"chmod 644 $S && chcon u:object_r:vendor_overlay_file:s0 $S || exit 4; " +
+		"for pid in " + namespaces + "; do " +
+		`case "$(nsenter -t $pid -m -- sha256sum $T 2>/dev/null | cut -d' ' -f1)" in ` +
+		OurCinnamonSHA + "|" + StockCinnamonSHA + ") ;; *) exit 5;; esac; done; " +
+		"for pid in " + namespaces + "; do " +
+		`[ "$(nsenter -t $pid -m -- sha256sum $T 2>/dev/null | cut -d' ' -f1)" = ` + StockCinnamonSHA + ` ] && ` +
+		"{ nsenter -t $pid -m -- mount -o bind $S $T || exit 6; }; done; exit 0"
+}
+
+// OverlayEnableCommand makes the overlay manager read the overlay again.
+var OverlayEnableCommand = `n=0; while [ -n "$(pidof idmap2d)" ] && [ $n -lt 10 ]; do kill $(pidof idmap2d) 2>/dev/null; sleep 1; n=$((n+1)); done; ` +
+	"rm -f " + CinnamonIdmap + "; cmd overlay enable --user 0 " + CinnamonPackage
+
+// PhoneRestartCommand restarts the phone process, which reads voice capability once.
+const PhoneRestartCommand = "kill -TERM $(pidof com.android.phone)"
+
+// IMSSwitchFixCommand turns on Samsung IMS's IMS and VoLTE switches in its own mount
+// namespace, keeping the first original, and restarts it to read them. With no switch
+// to turn on it fails and restarts nothing.
+func IMSSwitchFixCommand(pid string) string {
+	orig := StateDir + "/imsswitch_0.xml.orig"
+	inner := `grep -qE 'name="(enableIms|enableServiceVolte)" value="false"' ` + IMSSwitchFile + " || exit 3; " +
+		"[ -f " + orig + " ] || cp -p " + IMSSwitchFile + " " + orig + "; " +
+		`sed -e 's/name="enableIms" value="false"/name="enableIms" value="true"/' ` +
+		`-e 's/name="enableServiceVolte" value="false"/name="enableServiceVolte" value="true"/' ` +
+		IMSSwitchFile + " > /data/local/tmp/imsswitch_0.new && cat /data/local/tmp/imsswitch_0.new > " + IMSSwitchFile +
+		"; rm -f /data/local/tmp/imsswitch_0.new"
+	return busybox + "mkdir -p " + StateDir + "; " +
+		"$BB nsenter -t " + Quote(pid) + " -m -- sh -c " + Quote(inner) + " && kill " + Quote(pid)
+}
+
+// JavaEnv gives a root shell the environment Java tools (content, app_process) need, from zygote.
+const JavaEnv = `for kv in $(tr '\0' '\n' < /proc/$(pidof zygote64 | cut -d' ' -f1)/environ); do ` +
+	`case "$kv" in ANDROID_*=*|BOOTCLASSPATH=*|DEX2OATBOOTCLASSPATH=*|SYSTEMSERVERCLASSPATH=*) export "$kv";; esac; done; `
+
+// IMSKickCommand makes a running Samsung IMS apply its switches.
+const IMSKickCommand = JavaEnv +
+	"content update --uri content://com.sec.ims.settings/imsswitch --bind service:s:volte --bind enabled:b:true"
+
+var callState = regexp.MustCompile(`mCallState=(\d+)`)
+
+// CallIdle reads mCallState from `dumpsys telephony.registry`: idle when every phone
+// says 0. known is false when there is none.
+func CallIdle(telephonyRegistry string) (idle, known bool) {
+	matches := callState.FindAllStringSubmatch(telephonyRegistry, -1)
+	if len(matches) == 0 {
+		return false, false
+	}
+	for _, m := range matches {
+		if m[1] != "0" {
+			return false, true
+		}
+	}
+	return true, true
+}

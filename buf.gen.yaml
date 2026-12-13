@@ -1,0 +1,13 @@
+version: v2
+# Local plugins: protoc-gen-go, protoc-gen-go-grpc (go install) and protoc-gen-swift
+# (brew install swift-protobuf). Run `make proto` after changing a .proto file.
+plugins:
+  - local: protoc-gen-go
+    out: proto/scr01v1
+    opt: module=github.com/Alex4386/scr01tray/proto/scr01v1
+  - local: protoc-gen-go-grpc
+    out: proto/scr01v1
+    opt: module=github.com/Alex4386/scr01tray/proto/scr01v1
+  - local: protoc-gen-swift
+    out: SCR01Tray/Generated
+    opt: Visibility=Internal,FileNaming=DropPath
