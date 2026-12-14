@@ -128,6 +128,7 @@ final class CallPushRegistration {
         UserDefaults.standard.set(on, forKey: Self.enabledKey)
         Self.log.info("call push \(on ? "on" : "off", privacy: .public)")
         if on {
+            CallAudio.askForMicrophoneAhead()
             await turnOn()
         } else {
             await turnOff()

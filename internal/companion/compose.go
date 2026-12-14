@@ -93,7 +93,7 @@ func compose(page *mhs.Result, pageErr error, previous *pb.DeviceStatus, include
 			covered = true
 		}
 		if operator := a.status.GetTelephony().GetOperatorName(); status.Carrier == "" && operator != "" {
-			status.Carrier = operator
+			status.Carrier = carrierName(operator)
 		}
 		if a.clients != nil {
 			status.Devices = a.clients.Devices
@@ -113,4 +113,32 @@ func compose(page *mhs.Result, pageErr error, previous *pb.DeviceStatus, include
 		return &pb.WatchDeviceResponse{Issue: issue, Failed: true}
 	}
 	return &pb.WatchDeviceResponse{Status: status, Issue: issue}
+}
+
+// carrierName is the carrier as one name. Android can give the SIM's name and the
+// network's together ("LG U+ | LGU+"); when the parts name the same carrier, the
+// first is kept, and distinct parts stay joined.
+func carrierName(operator string) string {
+	var names []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(operator, "|") {
+		part = strings.TrimSpace(part)
+		key := strings.Map(func(r rune) rune {
+			switch {
+			case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+				return r
+			case r >= 'A' && r <= 'Z':
+				return r + 'a' - 'A'
+			case r > 127:
+				return r
+			}
+			return -1
+		}, part)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		names = append(names, part)
+	}
+	return strings.Join(names, " | ")
 }

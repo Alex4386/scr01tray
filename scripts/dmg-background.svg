@@ -1,0 +1,8 @@
+<!-- The disk image window (scripts/dmg.py): an arrow from the app to Applications, on nothing else,
+     so Finder's own light or dark window shows through and its labels stay readable. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="320" viewBox="0 0 540 320">
+  <g fill="none" stroke="#8e8e93" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85">
+    <path d="M222 140 H312" stroke-dasharray="1 12"/>
+    <path d="M298 124 L318 140 L298 156"/>
+  </g>
+</svg>

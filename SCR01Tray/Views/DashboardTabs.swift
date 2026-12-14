@@ -2,6 +2,14 @@ import SwiftUI
 
 // The dashboard's tabs, and what every tab shares: the toolbar and the way to Settings.
 
+/// A tab another part of the app asks the dashboard to show (the menu bar's Call
+/// button): the dashboard takes it when its window appears or, if open, at once.
+@MainActor @Observable
+final class DashboardRouter {
+    static let shared = DashboardRouter()
+    var requested: DashboardTab?
+}
+
 /// A tab of the dashboard: a sidebar on the Mac and iPad, a tab bar on the iPhone.
 enum DashboardTab: String, Hashable, CaseIterable {
     case overview, network, usage, devices, messages, calls
@@ -60,9 +68,6 @@ struct DashboardToolbar: ViewModifier {
     @Environment(DeviceStore.self) private var store
     @Environment(ADBMonitor.self) private var adb
     @Environment(\.openSettingsPane) private var openSettingsPane
-    #if os(macOS)
-    @Environment(\.openWindow) private var openWindow
-    #endif
     /// More to load on Refresh, for the tab shown.
     var onRefresh: (() -> Void)?
 
@@ -88,11 +93,11 @@ struct DashboardToolbar: ViewModifier {
                 #if os(macOS)
                 if adb.canCall {
                     Button {
-                        openWindow(id: "dial")
+                        DashboardRouter.shared.requested = .calls
                     } label: {
-                        Label("Call", systemImage: "phone")
+                        Label("Calls", systemImage: "phone")
                     }
-                    .help("Call from the SCR01")
+                    .help("Calls from the SCR01")
                 }
                 #endif
                 if store.isRouter {

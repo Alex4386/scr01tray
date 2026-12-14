@@ -10,6 +10,9 @@ struct ContentView: View {
     @Environment(DeviceStore.self) private var store
     @Environment(ADBMonitor.self) private var adb
     @SceneStorage("dashboardTab") private var selection: DashboardTab = .overview
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     #if os(macOS)
     @Environment(\.openSettings) private var openSettings
     #else
@@ -64,6 +67,8 @@ struct ContentView: View {
         }
         .environment(\.openSettingsPane, OpenSettingsPaneAction(action: showSettings))
         .environment(\.selectDashboardTab, { selection = $0 })
+        .onAppear { takeRequestedTab() }
+        .onChange(of: DashboardRouter.shared.requested) { _, _ in takeRequestedTab() }
         #if os(macOS)
         .frame(minWidth: 780, minHeight: 560)
         #endif
@@ -72,6 +77,9 @@ struct ContentView: View {
         }
         .onChange(of: showsCalls) { _, shown in
             if !shown, selection == .calls { selection = .overview }
+        }
+        .onChange(of: showsDevicesTab, initial: true) { _, shown in
+            if !shown, selection == .devices { selection = .overview }
         }
         .onAppear { store.setVisible(true, viewer: "dashboard") }
         .onDisappear { store.setVisible(false, viewer: "dashboard") }
@@ -103,6 +111,15 @@ struct ContentView: View {
     /// Calls: when the companion can call.
     private var showsCalls: Bool { adb.canCall }
 
+    /// Devices as a tab: not on an iPhone's tab bar (see tabs).
+    private var showsDevicesTab: Bool {
+        #if os(iOS)
+        horizontalSizeClass != .compact
+        #else
+        true
+        #endif
+    }
+
     private var tabs: some View {
         TabView(selection: $selection) {
             Tab(DashboardTab.overview.title, systemImage: DashboardTab.overview.systemImage, value: .overview) {
@@ -114,12 +131,14 @@ struct ContentView: View {
             Tab(DashboardTab.usage.title, systemImage: DashboardTab.usage.systemImage, value: .usage) {
                 tabStack(.usage) { UsageTab() }
             }
-            Tab(DashboardTab.devices.title, systemImage: DashboardTab.devices.systemImage, value: .devices) {
-                tabStack(.devices) { DevicesTab() }
+            // iPhone: a sixth tab would put Messages and Calls under More, with its own
+            // navigation bar on top of theirs. Devices is reached from the Overview's
+            // Devices tile there; sidebars (Mac, iPad) list it.
+            if showsDevicesTab {
+                Tab(DashboardTab.devices.title, systemImage: DashboardTab.devices.systemImage, value: .devices) {
+                    tabStack(.devices) { DevicesTab() }
+                }
             }
-            // iPhone: six tabs would put one under More. Devices is reached from the
-            // Overview's Devices tile there; sidebars list it.
-            .defaultVisibility(.hidden, for: .tabBar)
             if showsMessages {
                 Tab(DashboardTab.messages.title, systemImage: DashboardTab.messages.systemImage, value: .messages) {
                     // Its own split view, title and toolbar.
@@ -152,6 +171,12 @@ struct ContentView: View {
     }
 
     /// The device and its carrier, under the Mac's title.
+    private func takeRequestedTab() {
+        guard let tab = DashboardRouter.shared.requested else { return }
+        selection = tab
+        DashboardRouter.shared.requested = nil
+    }
+
     private var subtitle: String {
         let carrier = store.status.carrier
         return carrier.isEmpty ? store.status.displayName : "\(store.status.displayName) · \(carrier)"
@@ -233,24 +258,27 @@ struct MenuBarStatusView: View {
 
             Divider()
 
-            VStack(spacing: 6) {
-                menuButton("Open Dashboard", systemImage: "macwindow") { openDashboard() }
+            // One row of icon buttons, as in Control Center: each names itself in its
+            // tooltip and to VoiceOver.
+            HStack(spacing: 8) {
+                iconButton("Open Dashboard", systemImage: "macwindow") { openDashboard() }
                     .keyboardShortcut("o")
                 if store.isRouter {
-                    menuButton("Share Wi‑Fi…", systemImage: "qrcode") {
+                    iconButton("Share Wi‑Fi…", systemImage: "qrcode") {
                         store.isSharingWiFi = true
                         openDashboard()
                     }
                 }
                 if adb.canCall {
-                    menuButton("Call…", systemImage: "phone") {
-                        openWindow(id: "dial")
-                        NSApp.activate()
+                    iconButton("Calls", systemImage: "phone") {
+                        DashboardRouter.shared.requested = .calls
+                        openDashboard()
                     }
                 }
-                menuButton("Settings…", systemImage: "gearshape") { openSettingsWindow() }
+                iconButton("Settings…", systemImage: "gearshape") { openSettingsWindow() }
                     .keyboardShortcut(",")
-                menuButton("Quit SCR01 Tray", systemImage: "power") { NSApp.terminate(nil) }
+                Spacer(minLength: 0)
+                iconButton("Quit SCR01 Tray", systemImage: "power") { NSApp.terminate(nil) }
                     .keyboardShortcut("q")
             }
         }
@@ -345,13 +373,16 @@ struct MenuBarStatusView: View {
         .accessibilityValue(Text(value))
     }
 
-    private func menuButton(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .labelStyle(MenuRowLabelStyle())
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 36, height: 36)
         }
-        .controlSize(.large)
+        .iconButtonStyle()
+        .buttonBorderShape(.circle)
+        .help(title)
     }
 
     private func openDashboard() {
@@ -389,14 +420,16 @@ struct MenuBarStatusView: View {
             : String(localized: "Synced \(time) via web")
     }
 }
-/// Icons in one fixed-width column, so the titles line up whatever each symbol's width.
-private struct MenuRowLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon
-                .frame(width: 20, alignment: .center)
-            configuration.title
+#endif
+
+private extension View {
+    /// Liquid Glass buttons on macOS 26 and later, bordered ones on macOS 15.
+    @ViewBuilder
+    func iconButtonStyle() -> some View {
+        if #available(macOS 26, iOS 26, *) {
+            buttonStyle(.glass)
+        } else {
+            buttonStyle(.bordered)
         }
     }
 }
-#endif

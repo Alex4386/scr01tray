@@ -63,3 +63,17 @@ func TestPageUnreachableStillReads(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+func TestCarrierName(t *testing.T) {
+	for in, want := range map[string]string{
+		"LG U+ | LGU+": "LG U+",
+		"LG U+":        "LG U+",
+		"SKTelecom|KT": "SKTelecom | KT",
+		" | olleh ":    "olleh",
+		"":             "",
+	} {
+		if got := carrierName(in); got != want {
+			t.Errorf("carrierName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

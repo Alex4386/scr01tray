@@ -1113,6 +1113,11 @@ final class ADBMonitor {
                 knownFingerprint = answer.fingerprint
             }
             companionCapabilities = capabilities
+            #if os(iOS)
+            // Calls with audio are possible: the microphone is asked for now, on
+            // screen, not when a call is answered on the Lock Screen.
+            if capabilities.callAudio { CallAudio.askForMicrophoneAhead() }
+            #endif
             companionError = nil
             companionFailure = nil
             companionFailures = 0

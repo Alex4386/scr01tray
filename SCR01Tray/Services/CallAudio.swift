@@ -157,6 +157,16 @@ final class CallAudio {
         }
     }
 
+    /// Asks for the microphone ahead of a call, while the app is on screen: a call
+    /// answered on the Lock Screen or from a push cannot show the prompt, and would
+    /// then join without the microphone.
+    static func askForMicrophoneAhead() {
+        guard AVAudioApplication.shared.recordPermission == .undetermined,
+              UIApplication.shared.applicationState == .active else { return }
+        log.info("asking for the microphone ahead of calls")
+        Task { _ = await AVAudioApplication.requestRecordPermission() }
+    }
+
     /// Whether to ask for the microphone now: never on the Lock Screen or in the
     /// background with a CallKit call, where iOS cannot show the prompt.
     private func microphonePermission() async -> Bool {

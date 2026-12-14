@@ -9,7 +9,11 @@ app:
 # Signed as the app is; an app signed ad hoc leaves it unsigned.
 dmg:
 	rm -f build/SCR01Tray.dmg
-	dmgbuild -s scripts/dmg.py -D app=build/SCR01Tray.app "SCR01 Tray" build/SCR01Tray.dmg
+	# The window's arrow, drawn from scripts/dmg-background.svg at 1x and 2x into one Retina TIFF (sips reads SVG).
+	sips -s format png scripts/dmg-background.svg --out build/dmg-background.png >/dev/null
+	sips -s format png -z 640 1080 scripts/dmg-background.svg --out build/dmg-background@2x.png >/dev/null
+	tiffutil -cathidpicheck build/dmg-background.png build/dmg-background@2x.png -out build/dmg-background.tiff
+	dmgbuild -s scripts/dmg.py -D app=build/SCR01Tray.app -D background=build/dmg-background.tiff "SCR01 Tray" build/SCR01Tray.dmg
 	id=$$(codesign -dvv build/SCR01Tray.app 2>&1 | sed -n 's/^Authority=//p' | head -1); \
 	if [ -n "$$id" ]; then codesign --timestamp --sign "$$id" build/SCR01Tray.dmg; fi
 

@@ -265,42 +265,61 @@ struct CallsView: View {
         Group {
             switch layout {
             case .split:
-                HStack(spacing: 0) {
-                    RecentCallsList(number: $number, call: call)
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
-                    Divider()
-                    keypadOrCall
-                        .frame(minWidth: 340, maxWidth: .infinity)
+                // Side by side while both fit; a narrower window (the sidebar open on a
+                // small screen) gets the recents with the keypad behind a button, as on
+                // the iPhone, never a layout wider than the window.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        RecentCallsList(number: $number, call: call)
+                            .frame(minWidth: 220, maxWidth: .infinity)
+                        Divider()
+                        keypadOrCall
+                            .frame(width: Self.keypadWidth)
+                    }
+                    .frame(minWidth: 220 + Self.keypadWidth)
+                    stacked
                 }
             case .stacked:
-                RecentCallsList(number: $number, call: call)
-                    .toolbar {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button {
-                                showsKeypad = true
-                            } label: {
-                                Label("Keypad", systemImage: "circle.grid.3x3.fill")
-                            }
-                        }
-                    }
-                    .sheet(isPresented: $showsKeypad) {
-                        NavigationStack {
-                            keypadOrCall
-                                .navigationTitle("Keypad")
-                                #if os(iOS)
-                                .navigationBarTitleDisplayMode(.inline)
-                                #endif
-                                .toolbar {
-                                    ToolbarItem(placement: .cancellationAction) {
-                                        Button("Done") { showsKeypad = false }
-                                    }
-                                }
-                        }
-                        .presentationDetents([.medium, .large])
-                    }
+                stacked
             }
         }
         .task { await adb.loadRecentCalls() }
+    }
+
+    /// The keypad's column: three 72 pt keys, the gaps between them, and its margins.
+    private static let keypadWidth: CGFloat = 340
+
+    private var stacked: some View {
+        RecentCallsList(number: $number, call: call)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showsKeypad = true
+                    } label: {
+                        Label("Keypad", systemImage: "circle.grid.3x3.fill")
+                    }
+                }
+            }
+            .sheet(isPresented: $showsKeypad) {
+                NavigationStack {
+                    keypadOrCall
+                        .navigationTitle("Keypad")
+                        #if os(iOS)
+                        .navigationBarTitleDisplayMode(.inline)
+                        #endif
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showsKeypad = false }
+                            }
+                        }
+                }
+                #if os(macOS)
+                .frame(width: 360, height: 600)
+                #endif
+                // The whole keypad: number, twelve keys and the call button do not fit
+                // a half-height sheet.
+                .presentationDetents([.large])
+            }
     }
 
     /// The keypad, or while a call is active, the call and its audio controls: keys
@@ -324,6 +343,11 @@ struct CallsView: View {
             NumberField(number: $number, onCall: { call(number) })
                 .padding(.top, 20)
                 .frame(maxWidth: 320)
+            #if os(iOS)
+            // As in Phone: the number at the top, the keys and the call button low,
+            // where the thumb is.
+            Spacer(minLength: 8)
+            #endif
             Keypad(number: $number)
             Button { call(number) } label: {
                 Image(systemName: "phone.fill")
@@ -357,10 +381,13 @@ struct CallsView: View {
             .font(.caption)
             .multilineTextAlignment(.center)
             .frame(maxWidth: 300)
+            #if os(macOS)
             Spacer(minLength: 0)
+            #endif
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
     }
 
     private func call(_ number: String) {
@@ -601,11 +628,6 @@ private struct RecentCallsList: View {
 
     var body: some View {
         List {
-            if adb.recentCalls.isEmpty {
-                Text(adb.recentCallsError ?? String(localized: "No recent calls."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
             ForEach(adb.recentCalls, id: \.id) { entry in
                 RecentCallRow(entry: entry)
                     .contentShape(Rectangle())
@@ -623,8 +645,19 @@ private struct RecentCallsList: View {
                     }
             }
         }
+        .overlay {
+            if adb.recentCalls.isEmpty {
+                ContentUnavailableView {
+                    Label("No Recent Calls", systemImage: "phone")
+                } description: {
+                    if let error = adb.recentCallsError { Text(error) }
+                }
+            }
+        }
         #if os(macOS)
-        .listStyle(.sidebar)
+        // The window's own background, as the keypad beside it: not a second sidebar.
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .top) {
             Text("Recents")
                 .font(.title2.bold())
