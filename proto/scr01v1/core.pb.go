@@ -24,6 +24,262 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ErrorKind int32
+
+const (
+	ErrorKind_ERROR_KIND_UNSPECIFIED ErrorKind = 0
+	// Nothing answered (connect timeout, refused, DNS).
+	ErrorKind_ERROR_KIND_UNREACHABLE ErrorKind = 1
+	// The companion refused the password.
+	ErrorKind_ERROR_KIND_WRONG_PASSWORD ErrorKind = 2
+	// The companion holds sign-in back for this address; retry_after_ms says how long.
+	ErrorKind_ERROR_KIND_SIGN_IN_LIMITED ErrorKind = 3
+	// The certificate is not the pinned one.
+	ErrorKind_ERROR_KIND_CERTIFICATE_CHANGED ErrorKind = 4
+	// require_pin is set and there is no pin: nothing was sent.
+	ErrorKind_ERROR_KIND_NOT_TRUSTED ErrorKind = 5
+)
+
+// Enum value maps for ErrorKind.
+var (
+	ErrorKind_name = map[int32]string{
+		0: "ERROR_KIND_UNSPECIFIED",
+		1: "ERROR_KIND_UNREACHABLE",
+		2: "ERROR_KIND_WRONG_PASSWORD",
+		3: "ERROR_KIND_SIGN_IN_LIMITED",
+		4: "ERROR_KIND_CERTIFICATE_CHANGED",
+		5: "ERROR_KIND_NOT_TRUSTED",
+	}
+	ErrorKind_value = map[string]int32{
+		"ERROR_KIND_UNSPECIFIED":         0,
+		"ERROR_KIND_UNREACHABLE":         1,
+		"ERROR_KIND_WRONG_PASSWORD":      2,
+		"ERROR_KIND_SIGN_IN_LIMITED":     3,
+		"ERROR_KIND_CERTIFICATE_CHANGED": 4,
+		"ERROR_KIND_NOT_TRUSTED":         5,
+	}
+)
+
+func (x ErrorKind) Enum() *ErrorKind {
+	p := new(ErrorKind)
+	*p = x
+	return p
+}
+
+func (x ErrorKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ErrorKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_core_proto_enumTypes[0].Descriptor()
+}
+
+func (ErrorKind) Type() protoreflect.EnumType {
+	return &file_scr01_v1_core_proto_enumTypes[0]
+}
+
+func (x ErrorKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ErrorKind.Descriptor instead.
+func (ErrorKind) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{0}
+}
+
+type ConnectionKind int32
+
+const (
+	ConnectionKind_CONNECTION_KIND_UNSPECIFIED ConnectionKind = 0
+	// The SCR01's router page on its Wi-Fi, and the companion on the same network.
+	ConnectionKind_CONNECTION_KIND_ROUTER ConnectionKind = 1
+	// The companion app alone, at an address and port, from any network.
+	ConnectionKind_CONNECTION_KIND_COMPANION ConnectionKind = 2
+)
+
+// Enum value maps for ConnectionKind.
+var (
+	ConnectionKind_name = map[int32]string{
+		0: "CONNECTION_KIND_UNSPECIFIED",
+		1: "CONNECTION_KIND_ROUTER",
+		2: "CONNECTION_KIND_COMPANION",
+	}
+	ConnectionKind_value = map[string]int32{
+		"CONNECTION_KIND_UNSPECIFIED": 0,
+		"CONNECTION_KIND_ROUTER":      1,
+		"CONNECTION_KIND_COMPANION":   2,
+	}
+)
+
+func (x ConnectionKind) Enum() *ConnectionKind {
+	p := new(ConnectionKind)
+	*p = x
+	return p
+}
+
+func (x ConnectionKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConnectionKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_core_proto_enumTypes[1].Descriptor()
+}
+
+func (ConnectionKind) Type() protoreflect.EnumType {
+	return &file_scr01_v1_core_proto_enumTypes[1]
+}
+
+func (x ConnectionKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConnectionKind.Descriptor instead.
+func (ConnectionKind) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{1}
+}
+
+type ProbeOutcome int32
+
+const (
+	// Not probed yet.
+	ProbeOutcome_PROBE_OUTCOME_UNSPECIFIED ProbeOutcome = 0
+	// An SCR01 answered: its companion with the pinned certificate, or its page.
+	ProbeOutcome_PROBE_OUTCOME_SCR01 ProbeOutcome = 1
+	// Something answered that is not an SCR01.
+	ProbeOutcome_PROBE_OUTCOME_NOT_SCR01 ProbeOutcome = 2
+	ProbeOutcome_PROBE_OUTCOME_NO_ANSWER ProbeOutcome = 3
+)
+
+// Enum value maps for ProbeOutcome.
+var (
+	ProbeOutcome_name = map[int32]string{
+		0: "PROBE_OUTCOME_UNSPECIFIED",
+		1: "PROBE_OUTCOME_SCR01",
+		2: "PROBE_OUTCOME_NOT_SCR01",
+		3: "PROBE_OUTCOME_NO_ANSWER",
+	}
+	ProbeOutcome_value = map[string]int32{
+		"PROBE_OUTCOME_UNSPECIFIED": 0,
+		"PROBE_OUTCOME_SCR01":       1,
+		"PROBE_OUTCOME_NOT_SCR01":   2,
+		"PROBE_OUTCOME_NO_ANSWER":   3,
+	}
+)
+
+func (x ProbeOutcome) Enum() *ProbeOutcome {
+	p := new(ProbeOutcome)
+	*p = x
+	return p
+}
+
+func (x ProbeOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ProbeOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_core_proto_enumTypes[2].Descriptor()
+}
+
+func (ProbeOutcome) Type() protoreflect.EnumType {
+	return &file_scr01_v1_core_proto_enumTypes[2]
+}
+
+func (x ProbeOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ProbeOutcome.Descriptor instead.
+func (ProbeOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{2}
+}
+
+type ChoiceReason int32
+
+const (
+	ChoiceReason_CHOICE_REASON_UNSPECIFIED ChoiceReason = 0
+	// Connect Through names this connection.
+	ChoiceReason_CHOICE_REASON_SELECTED ChoiceReason = 1
+	// On one of the router entry's Wi-Fi names.
+	ChoiceReason_CHOICE_REASON_ON_SCR01_WIFI ChoiceReason = 2
+	// The router address answered the probe as an SCR01.
+	ChoiceReason_CHOICE_REASON_ROUTER_ANSWERED ChoiceReason = 3
+	// Local Network only, and the entry has no Wi-Fi names: used on any network (as before).
+	ChoiceReason_CHOICE_REASON_ROUTER_ANY_NETWORK ChoiceReason = 4
+	// The router in use is live and nothing says it is gone: kept, no probe.
+	ChoiceReason_CHOICE_REASON_ROUTER_IN_USE ChoiceReason = 5
+	// Not on the SCR01's network: the first enabled companion entry.
+	ChoiceReason_CHOICE_REASON_REMOTE ChoiceReason = 6
+	// Only companion entries are enabled.
+	ChoiceReason_CHOICE_REASON_ONLY_COMPANION ChoiceReason = 7
+	// Nothing chosen: no entry enabled.
+	ChoiceReason_CHOICE_REASON_NOTHING_ENABLED ChoiceReason = 8
+	// Nothing chosen: router entries only, and not on the SCR01's network.
+	ChoiceReason_CHOICE_REASON_NOT_ON_SCR01_WIFI ChoiceReason = 9
+	// Nothing chosen yet: probe probe_ids and ask again.
+	ChoiceReason_CHOICE_REASON_NEEDS_PROBE ChoiceReason = 10
+	// Nothing chosen: the user pressed Disconnect.
+	ChoiceReason_CHOICE_REASON_PAUSED ChoiceReason = 11
+)
+
+// Enum value maps for ChoiceReason.
+var (
+	ChoiceReason_name = map[int32]string{
+		0:  "CHOICE_REASON_UNSPECIFIED",
+		1:  "CHOICE_REASON_SELECTED",
+		2:  "CHOICE_REASON_ON_SCR01_WIFI",
+		3:  "CHOICE_REASON_ROUTER_ANSWERED",
+		4:  "CHOICE_REASON_ROUTER_ANY_NETWORK",
+		5:  "CHOICE_REASON_ROUTER_IN_USE",
+		6:  "CHOICE_REASON_REMOTE",
+		7:  "CHOICE_REASON_ONLY_COMPANION",
+		8:  "CHOICE_REASON_NOTHING_ENABLED",
+		9:  "CHOICE_REASON_NOT_ON_SCR01_WIFI",
+		10: "CHOICE_REASON_NEEDS_PROBE",
+		11: "CHOICE_REASON_PAUSED",
+	}
+	ChoiceReason_value = map[string]int32{
+		"CHOICE_REASON_UNSPECIFIED":        0,
+		"CHOICE_REASON_SELECTED":           1,
+		"CHOICE_REASON_ON_SCR01_WIFI":      2,
+		"CHOICE_REASON_ROUTER_ANSWERED":    3,
+		"CHOICE_REASON_ROUTER_ANY_NETWORK": 4,
+		"CHOICE_REASON_ROUTER_IN_USE":      5,
+		"CHOICE_REASON_REMOTE":             6,
+		"CHOICE_REASON_ONLY_COMPANION":     7,
+		"CHOICE_REASON_NOTHING_ENABLED":    8,
+		"CHOICE_REASON_NOT_ON_SCR01_WIFI":  9,
+		"CHOICE_REASON_NEEDS_PROBE":        10,
+		"CHOICE_REASON_PAUSED":             11,
+	}
+)
+
+func (x ChoiceReason) Enum() *ChoiceReason {
+	p := new(ChoiceReason)
+	*p = x
+	return p
+}
+
+func (x ChoiceReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChoiceReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_core_proto_enumTypes[3].Descriptor()
+}
+
+func (ChoiceReason) Type() protoreflect.EnumType {
+	return &file_scr01_v1_core_proto_enumTypes[3]
+}
+
+func (x ChoiceReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChoiceReason.Descriptor instead.
+func (ChoiceReason) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{3}
+}
+
 // What scr01_call returns for every method.
 type CallResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -31,7 +287,11 @@ type CallResult struct {
 	//
 	//	*CallResult_Ok
 	//	*CallResult_Error
-	Result        isCallResult_Result `protobuf_oneof:"result"`
+	Result isCallResult_Result `protobuf_oneof:"result"`
+	// What kind of error, for companion methods; UNSPECIFIED otherwise.
+	ErrorKind ErrorKind `protobuf:"varint,3,opt,name=error_kind,json=errorKind,proto3,enum=scr01.v1.ErrorKind" json:"error_kind,omitempty"`
+	// SIGN_IN_LIMITED: how long the companion holds sign-in back.
+	RetryAfterMs  int64 `protobuf:"varint,4,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -89,6 +349,20 @@ func (x *CallResult) GetError() string {
 		}
 	}
 	return ""
+}
+
+func (x *CallResult) GetErrorKind() ErrorKind {
+	if x != nil {
+		return x.ErrorKind
+	}
+	return ErrorKind_ERROR_KIND_UNSPECIFIED
+}
+
+func (x *CallResult) GetRetryAfterMs() int64 {
+	if x != nil {
+		return x.RetryAfterMs
+	}
+	return 0
 }
 
 type isCallResult_Result interface {
@@ -397,8 +671,9 @@ func (x *SignOutRequest) GetBaseUrl() string {
 	return ""
 }
 
-// "mhs.forget": drops the session for an address (after a password change, or
-// when the address changes).
+// "mhs.forget": signs out and drops the session for an address (after a password
+// change, or when the address changes). "mhs.drop": drops it without a request
+// (switching to remote mode, where the address may not be the SCR01's).
 type ForgetRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	BaseUrl       string                 `protobuf:"bytes,1,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
@@ -545,7 +820,9 @@ type CompanionLogin struct {
 	Fingerprint string `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 	Password    string `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
 	// Shown in the companion app's list of signed-in devices.
-	ClientName    string `protobuf:"bytes,4,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	ClientName string `protobuf:"bytes,4,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	// Never sign in without a pinned fingerprint (Companion (Remote) mode).
+	RequirePin    bool `protobuf:"varint,5,opt,name=require_pin,json=requirePin,proto3" json:"require_pin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -608,11 +885,22 @@ func (x *CompanionLogin) GetClientName() string {
 	return ""
 }
 
-// A call to the companion: companion.capabilities, companion.status,
-// companion.messages, companion.answerCall, companion.networkMode,
-// companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy, and the
-// streams companion.watchStatus, companion.watchMessages, companion.watchCalls,
-// companion.terminal and companion.callAudio. For
+func (x *CompanionLogin) GetRequirePin() bool {
+	if x != nil {
+		return x.RequirePin
+	}
+	return false
+}
+
+// A call to the companion: companion.capabilities, companion.certificate,
+// companion.status, companion.messages, companion.answerCall, companion.networkMode,
+// companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy,
+// companion.messaging, companion.setMessaging, companion.conversations,
+// companion.thread, companion.sendMessage, companion.markRead, companion.pushKey,
+// companion.registerPushTarget, companion.unregisterPushTarget,
+// companion.reportClientState, and the streams
+// companion.watchStatus, companion.watchMessages, companion.watchMessageEvents,
+// companion.watchCalls, companion.terminal and companion.callAudio. For
 // companion.callAudio the client sends an encoded CallAudioRequest with
 // scr01_stream_send; the stream delivers CallAudioResponse.
 type CompanionCallRequest struct {
@@ -631,8 +919,24 @@ type CompanionCallRequest struct {
 	// For companion.setCallPolicy.
 	CallPolicy *CallPolicy `protobuf:"bytes,8,opt,name=call_policy,json=callPolicy,proto3" json:"call_policy,omitempty"`
 	// For companion.watchCalls.
-	CallAudio     bool   `protobuf:"varint,9,opt,name=call_audio,json=callAudio,proto3" json:"call_audio,omitempty"`
-	ClientId      string `protobuf:"bytes,10,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	CallAudio bool   `protobuf:"varint,9,opt,name=call_audio,json=callAudio,proto3" json:"call_audio,omitempty"`
+	ClientId  string `protobuf:"bytes,10,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	// For companion.registerPushTarget (client_id = 10 is reused by unregisterPushTarget).
+	PushTarget *PushTarget `protobuf:"bytes,11,opt,name=push_target,json=pushTarget,proto3" json:"push_target,omitempty"`
+	// For companion.thread (limit = 2 too) and companion.conversations (thread_id only).
+	ThreadId     int64 `protobuf:"varint,12,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	BeforeDateMs int64 `protobuf:"varint,13,opt,name=before_date_ms,json=beforeDateMs,proto3" json:"before_date_ms,omitempty"`
+	AllBoxes     bool  `protobuf:"varint,14,opt,name=all_boxes,json=allBoxes,proto3" json:"all_boxes,omitempty"`
+	// For companion.sendMessage.
+	To        []string `protobuf:"bytes,15,rep,name=to,proto3" json:"to,omitempty"`
+	Body      string   `protobuf:"bytes,16,opt,name=body,proto3" json:"body,omitempty"`
+	ClientRef string   `protobuf:"bytes,17,opt,name=client_ref,json=clientRef,proto3" json:"client_ref,omitempty"`
+	// For companion.markRead (thread_id too).
+	MessageIds []int64 `protobuf:"varint,18,rep,packed,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`
+	// For companion.setMessaging.
+	MessagingSettings *MessagingSettings `protobuf:"bytes,19,opt,name=messaging_settings,json=messagingSettings,proto3" json:"messaging_settings,omitempty"`
+	// For companion.watchCalls and companion.reportClientState (client_id = 10).
+	Foreground    bool `protobuf:"varint,20,opt,name=foreground,proto3" json:"foreground,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -735,6 +1039,76 @@ func (x *CompanionCallRequest) GetClientId() string {
 		return x.ClientId
 	}
 	return ""
+}
+
+func (x *CompanionCallRequest) GetPushTarget() *PushTarget {
+	if x != nil {
+		return x.PushTarget
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+func (x *CompanionCallRequest) GetBeforeDateMs() int64 {
+	if x != nil {
+		return x.BeforeDateMs
+	}
+	return 0
+}
+
+func (x *CompanionCallRequest) GetAllBoxes() bool {
+	if x != nil {
+		return x.AllBoxes
+	}
+	return false
+}
+
+func (x *CompanionCallRequest) GetTo() []string {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *CompanionCallRequest) GetClientRef() string {
+	if x != nil {
+		return x.ClientRef
+	}
+	return ""
+}
+
+func (x *CompanionCallRequest) GetMessageIds() []int64 {
+	if x != nil {
+		return x.MessageIds
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetMessagingSettings() *MessagingSettings {
+	if x != nil {
+		return x.MessagingSettings
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetForeground() bool {
+	if x != nil {
+		return x.Foreground
+	}
+	return false
 }
 
 // companion.update: the APK at apk_path goes to the companion.
@@ -1293,15 +1667,1356 @@ func (*StreamEvent_Error) isStreamEvent_Event() {}
 
 func (*StreamEvent_End) isStreamEvent_Event() {}
 
+// "address.companion": a companion address as typed (host, host:port, [v6]:port,
+// optional https:// or grpc://). No network.
+type NormalizeCompanionAddressRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// Used when text has no port; 0 = 50551.
+	Port          uint32 `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NormalizeCompanionAddressRequest) Reset() {
+	*x = NormalizeCompanionAddressRequest{}
+	mi := &file_scr01_v1_core_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NormalizeCompanionAddressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NormalizeCompanionAddressRequest) ProtoMessage() {}
+
+func (x *NormalizeCompanionAddressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NormalizeCompanionAddressRequest.ProtoReflect.Descriptor instead.
+func (*NormalizeCompanionAddressRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *NormalizeCompanionAddressRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *NormalizeCompanionAddressRequest) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+type NormalizeCompanionAddressResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Valid bool                   `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
+	// host:port, IPv6 in brackets: what CompanionLogin.address takes.
+	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	Host    string `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
+	Port    uint32 `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
+	// RFC 1918, link-local, loopback or .local: only then the Local Network check runs.
+	Local         bool `protobuf:"varint,5,opt,name=local,proto3" json:"local,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NormalizeCompanionAddressResponse) Reset() {
+	*x = NormalizeCompanionAddressResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NormalizeCompanionAddressResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NormalizeCompanionAddressResponse) ProtoMessage() {}
+
+func (x *NormalizeCompanionAddressResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NormalizeCompanionAddressResponse.ProtoReflect.Descriptor instead.
+func (*NormalizeCompanionAddressResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *NormalizeCompanionAddressResponse) GetValid() bool {
+	if x != nil {
+		return x.Valid
+	}
+	return false
+}
+
+func (x *NormalizeCompanionAddressResponse) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *NormalizeCompanionAddressResponse) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *NormalizeCompanionAddressResponse) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *NormalizeCompanionAddressResponse) GetLocal() bool {
+	if x != nil {
+		return x.Local
+	}
+	return false
+}
+
+// "companion.certificate": CompanionCallRequest (login.address) in. A TLS handshake
+// only: no password is sent.
+type CompanionCertificateResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// SHA-256 of the certificate, hex.
+	Fingerprint   string `protobuf:"bytes,1,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompanionCertificateResponse) Reset() {
+	*x = CompanionCertificateResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompanionCertificateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompanionCertificateResponse) ProtoMessage() {}
+
+func (x *CompanionCertificateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompanionCertificateResponse.ProtoReflect.Descriptor instead.
+func (*CompanionCertificateResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CompanionCertificateResponse) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+// "push.register": the client's push token at the relay, bound to the companion's key.
+type PushRegisterRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Relay string                 `protobuf:"bytes,1,opt,name=relay,proto3" json:"relay,omitempty"`
+	// APNs device token, hex.
+	Token   string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	Sandbox bool   `protobuf:"varint,3,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
+	// GetPushKeyResponse.server_key.
+	ServerKey string `protobuf:"bytes,4,opt,name=server_key,json=serverKey,proto3" json:"server_key,omitempty"`
+	// "voip:<bundle id>".
+	App           string `protobuf:"bytes,5,opt,name=app,proto3" json:"app,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushRegisterRequest) Reset() {
+	*x = PushRegisterRequest{}
+	mi := &file_scr01_v1_core_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushRegisterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushRegisterRequest) ProtoMessage() {}
+
+func (x *PushRegisterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushRegisterRequest.ProtoReflect.Descriptor instead.
+func (*PushRegisterRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *PushRegisterRequest) GetRelay() string {
+	if x != nil {
+		return x.Relay
+	}
+	return ""
+}
+
+func (x *PushRegisterRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *PushRegisterRequest) GetSandbox() bool {
+	if x != nil {
+		return x.Sandbox
+	}
+	return false
+}
+
+func (x *PushRegisterRequest) GetServerKey() string {
+	if x != nil {
+		return x.ServerKey
+	}
+	return ""
+}
+
+func (x *PushRegisterRequest) GetApp() string {
+	if x != nil {
+		return x.App
+	}
+	return ""
+}
+
+type PushRegisterResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Handle string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	// Unix seconds.
+	Expires       int64 `protobuf:"varint,2,opt,name=expires,proto3" json:"expires,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushRegisterResponse) Reset() {
+	*x = PushRegisterResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushRegisterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushRegisterResponse) ProtoMessage() {}
+
+func (x *PushRegisterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushRegisterResponse.ProtoReflect.Descriptor instead.
+func (*PushRegisterResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *PushRegisterResponse) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *PushRegisterResponse) GetExpires() int64 {
+	if x != nil {
+		return x.Expires
+	}
+	return 0
+}
+
+// "push.open": a VoIP push's "s", opened with the client's seal key. CallPush out. No network.
+type PushOpenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           []byte                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Sealed        string                 `protobuf:"bytes,2,opt,name=sealed,proto3" json:"sealed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushOpenRequest) Reset() {
+	*x = PushOpenRequest{}
+	mi := &file_scr01_v1_core_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushOpenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushOpenRequest) ProtoMessage() {}
+
+func (x *PushOpenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushOpenRequest.ProtoReflect.Descriptor instead.
+func (*PushOpenRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *PushOpenRequest) GetKey() []byte {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+func (x *PushOpenRequest) GetSealed() string {
+	if x != nil {
+		return x.Sealed
+	}
+	return ""
+}
+
+// "push.sealKey": Empty in. A new random 32-byte key.
+type PushSealKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           []byte                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushSealKeyResponse) Reset() {
+	*x = PushSealKeyResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushSealKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushSealKeyResponse) ProtoMessage() {}
+
+func (x *PushSealKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushSealKeyResponse.ProtoReflect.Descriptor instead.
+func (*PushSealKeyResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *PushSealKeyResponse) GetKey() []byte {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+// "push.seal": for the Debug call simulation only.
+type PushSealRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           []byte                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Call          *CallPush              `protobuf:"bytes,2,opt,name=call,proto3" json:"call,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushSealRequest) Reset() {
+	*x = PushSealRequest{}
+	mi := &file_scr01_v1_core_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushSealRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushSealRequest) ProtoMessage() {}
+
+func (x *PushSealRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushSealRequest.ProtoReflect.Descriptor instead.
+func (*PushSealRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *PushSealRequest) GetKey() []byte {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+func (x *PushSealRequest) GetCall() *CallPush {
+	if x != nil {
+		return x.Call
+	}
+	return nil
+}
+
+type PushSealResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sealed        string                 `protobuf:"bytes,1,opt,name=sealed,proto3" json:"sealed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushSealResponse) Reset() {
+	*x = PushSealResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushSealResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushSealResponse) ProtoMessage() {}
+
+func (x *PushSealResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushSealResponse.ProtoReflect.Descriptor instead.
+func (*PushSealResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *PushSealResponse) GetSealed() string {
+	if x != nil {
+		return x.Sealed
+	}
+	return ""
+}
+
+type SavedConnection struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Random UUID. The Keychain account of its password is "connection.<id>".
+	Id      string         `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name    string         `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Kind    ConnectionKind `protobuf:"varint,3,opt,name=kind,proto3,enum=scr01.v1.ConnectionKind" json:"kind,omitempty"`
+	Enabled bool           `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// ROUTER: base URL as address.normalize gives it ("https://192.168.1.1").
+	RouterAddress string `protobuf:"bytes,5,opt,name=router_address,json=routerAddress,proto3" json:"router_address,omitempty"`
+	// ROUTER: the SCR01's Wi-Fi names (SSIDs). Empty: no name check.
+	WifiNames []string `protobuf:"bytes,6,rep,name=wifi_names,json=wifiNames,proto3" json:"wifi_names,omitempty"`
+	// ROUTER: reach the companion at the current network's gateway.
+	UseGateway bool `protobuf:"varint,7,opt,name=use_gateway,json=useGateway,proto3" json:"use_gateway,omitempty"`
+	// COMPANION: host:port as address.companion gives it ("[fd7a::1]:50551").
+	CompanionAddress string `protobuf:"bytes,8,opt,name=companion_address,json=companionAddress,proto3" json:"companion_address,omitempty"`
+	// The companion's certificate (SHA-256 hex) pinned for this entry's address:
+	// ROUTER learns it on the first connection; COMPANION after the user compares it.
+	Fingerprint   string `protobuf:"bytes,9,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SavedConnection) Reset() {
+	*x = SavedConnection{}
+	mi := &file_scr01_v1_core_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SavedConnection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SavedConnection) ProtoMessage() {}
+
+func (x *SavedConnection) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SavedConnection.ProtoReflect.Descriptor instead.
+func (*SavedConnection) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SavedConnection) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SavedConnection) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SavedConnection) GetKind() ConnectionKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ConnectionKind_CONNECTION_KIND_UNSPECIFIED
+}
+
+func (x *SavedConnection) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SavedConnection) GetRouterAddress() string {
+	if x != nil {
+		return x.RouterAddress
+	}
+	return ""
+}
+
+func (x *SavedConnection) GetWifiNames() []string {
+	if x != nil {
+		return x.WifiNames
+	}
+	return nil
+}
+
+func (x *SavedConnection) GetUseGateway() bool {
+	if x != nil {
+		return x.UseGateway
+	}
+	return false
+}
+
+func (x *SavedConnection) GetCompanionAddress() string {
+	if x != nil {
+		return x.CompanionAddress
+	}
+	return ""
+}
+
+func (x *SavedConnection) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+type ConnectionSettings struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Connections []*SavedConnection     `protobuf:"bytes,1,rep,name=connections,proto3" json:"connections,omitempty"`
+	// "" = Automatic; else the id of the saved connection to use.
+	SelectedId string `protobuf:"bytes,2,opt,name=selected_id,json=selectedId,proto3" json:"selected_id,omitempty"`
+	// 1 in this build.
+	Version       uint32 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectionSettings) Reset() {
+	*x = ConnectionSettings{}
+	mi := &file_scr01_v1_core_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectionSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectionSettings) ProtoMessage() {}
+
+func (x *ConnectionSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectionSettings.ProtoReflect.Descriptor instead.
+func (*ConnectionSettings) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ConnectionSettings) GetConnections() []*SavedConnection {
+	if x != nil {
+		return x.Connections
+	}
+	return nil
+}
+
+func (x *ConnectionSettings) GetSelectedId() string {
+	if x != nil {
+		return x.SelectedId
+	}
+	return ""
+}
+
+func (x *ConnectionSettings) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+type WiFiState struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The Wi-Fi name can be read (location access given).
+	Readable bool `protobuf:"varint,1,opt,name=readable,proto3" json:"readable,omitempty"`
+	// The current network's name; empty when not on Wi-Fi (or not readable).
+	Ssid string `protobuf:"bytes,2,opt,name=ssid,proto3" json:"ssid,omitempty"`
+	// The current path has a Wi-Fi or wired Ethernet interface (not a VPN tunnel alone).
+	// False on cellular only: no router entry can be reached, so none is chosen or probed.
+	LocalLink     bool `protobuf:"varint,3,opt,name=local_link,json=localLink,proto3" json:"local_link,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WiFiState) Reset() {
+	*x = WiFiState{}
+	mi := &file_scr01_v1_core_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WiFiState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WiFiState) ProtoMessage() {}
+
+func (x *WiFiState) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WiFiState.ProtoReflect.Descriptor instead.
+func (*WiFiState) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *WiFiState) GetReadable() bool {
+	if x != nil {
+		return x.Readable
+	}
+	return false
+}
+
+func (x *WiFiState) GetSsid() string {
+	if x != nil {
+		return x.Ssid
+	}
+	return ""
+}
+
+func (x *WiFiState) GetLocalLink() bool {
+	if x != nil {
+		return x.LocalLink
+	}
+	return false
+}
+
+type ConnectionProbe struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Outcome       ProbeOutcome           `protobuf:"varint,2,opt,name=outcome,proto3,enum=scr01.v1.ProbeOutcome" json:"outcome,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectionProbe) Reset() {
+	*x = ConnectionProbe{}
+	mi := &file_scr01_v1_core_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectionProbe) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectionProbe) ProtoMessage() {}
+
+func (x *ConnectionProbe) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectionProbe.ProtoReflect.Descriptor instead.
+func (*ConnectionProbe) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ConnectionProbe) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ConnectionProbe) GetOutcome() ProbeOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return ProbeOutcome_PROBE_OUTCOME_UNSPECIFIED
+}
+
+// connection.choose: which saved connection to use now. No network.
+type ChooseConnectionRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Settings *ConnectionSettings    `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	Wifi     *WiFiState             `protobuf:"bytes,2,opt,name=wifi,proto3" json:"wifi,omitempty"`
+	Probes   []*ConnectionProbe     `protobuf:"bytes,3,rep,name=probes,proto3" json:"probes,omitempty"`
+	Paused   bool                   `protobuf:"varint,4,opt,name=paused,proto3" json:"paused,omitempty"`
+	// The connection in use, and whether it has answered within the last 30 s (and no
+	// network change since).
+	CurrentId     string `protobuf:"bytes,5,opt,name=current_id,json=currentId,proto3" json:"current_id,omitempty"`
+	CurrentLive   bool   `protobuf:"varint,6,opt,name=current_live,json=currentLive,proto3" json:"current_live,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseConnectionRequest) Reset() {
+	*x = ChooseConnectionRequest{}
+	mi := &file_scr01_v1_core_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseConnectionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseConnectionRequest) ProtoMessage() {}
+
+func (x *ChooseConnectionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseConnectionRequest.ProtoReflect.Descriptor instead.
+func (*ChooseConnectionRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ChooseConnectionRequest) GetSettings() *ConnectionSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+func (x *ChooseConnectionRequest) GetWifi() *WiFiState {
+	if x != nil {
+		return x.Wifi
+	}
+	return nil
+}
+
+func (x *ChooseConnectionRequest) GetProbes() []*ConnectionProbe {
+	if x != nil {
+		return x.Probes
+	}
+	return nil
+}
+
+func (x *ChooseConnectionRequest) GetPaused() bool {
+	if x != nil {
+		return x.Paused
+	}
+	return false
+}
+
+func (x *ChooseConnectionRequest) GetCurrentId() string {
+	if x != nil {
+		return x.CurrentId
+	}
+	return ""
+}
+
+func (x *ChooseConnectionRequest) GetCurrentLive() bool {
+	if x != nil {
+		return x.CurrentLive
+	}
+	return false
+}
+
+type ChooseConnectionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "" when none.
+	ConnectionId string         `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	Kind         ConnectionKind `protobuf:"varint,2,opt,name=kind,proto3,enum=scr01.v1.ConnectionKind" json:"kind,omitempty"`
+	Reason       ChoiceReason   `protobuf:"varint,3,opt,name=reason,proto3,enum=scr01.v1.ChoiceReason" json:"reason,omitempty"`
+	// NEEDS_PROBE: the router entries to probe (all at once), in list order.
+	ProbeIds []string `protobuf:"bytes,4,rep,name=probe_ids,json=probeIds,proto3" json:"probe_ids,omitempty"`
+	// The Wi-Fi name can't be read and a router entry has names: location access would
+	// let the app tell the SCR01's Wi-Fi without probing (Settings hint).
+	LocationWouldHelp bool `protobuf:"varint,5,opt,name=location_would_help,json=locationWouldHelp,proto3" json:"location_would_help,omitempty"`
+	// A companion entry is enabled but its address is not valid (Remote Companion App
+	// switched on, not set up yet).
+	CompanionIncomplete bool `protobuf:"varint,6,opt,name=companion_incomplete,json=companionIncomplete,proto3" json:"companion_incomplete,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ChooseConnectionResponse) Reset() {
+	*x = ChooseConnectionResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseConnectionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseConnectionResponse) ProtoMessage() {}
+
+func (x *ChooseConnectionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseConnectionResponse.ProtoReflect.Descriptor instead.
+func (*ChooseConnectionResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ChooseConnectionResponse) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *ChooseConnectionResponse) GetKind() ConnectionKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ConnectionKind_CONNECTION_KIND_UNSPECIFIED
+}
+
+func (x *ChooseConnectionResponse) GetReason() ChoiceReason {
+	if x != nil {
+		return x.Reason
+	}
+	return ChoiceReason_CHOICE_REASON_UNSPECIFIED
+}
+
+func (x *ChooseConnectionResponse) GetProbeIds() []string {
+	if x != nil {
+		return x.ProbeIds
+	}
+	return nil
+}
+
+func (x *ChooseConnectionResponse) GetLocationWouldHelp() bool {
+	if x != nil {
+		return x.LocationWouldHelp
+	}
+	return false
+}
+
+func (x *ChooseConnectionResponse) GetCompanionIncomplete() bool {
+	if x != nil {
+		return x.CompanionIncomplete
+	}
+	return false
+}
+
+// connection.probe: is the SCR01 at this router entry's address? Network, short. Only
+// for ids in ChooseConnectionResponse.probe_ids; sends no password.
+type ProbeRouterRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RouterAddress string                 `protobuf:"bytes,1,opt,name=router_address,json=routerAddress,proto3" json:"router_address,omitempty"`
+	// The entry's pinned companion certificate; empty when none.
+	Fingerprint string `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// 0 = 1500 ms.
+	TimeoutMs     uint32 `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProbeRouterRequest) Reset() {
+	*x = ProbeRouterRequest{}
+	mi := &file_scr01_v1_core_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProbeRouterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProbeRouterRequest) ProtoMessage() {}
+
+func (x *ProbeRouterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProbeRouterRequest.ProtoReflect.Descriptor instead.
+func (*ProbeRouterRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *ProbeRouterRequest) GetRouterAddress() string {
+	if x != nil {
+		return x.RouterAddress
+	}
+	return ""
+}
+
+func (x *ProbeRouterRequest) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+func (x *ProbeRouterRequest) GetTimeoutMs() uint32 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
+}
+
+type ProbeRouterResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Outcome       ProbeOutcome           `protobuf:"varint,1,opt,name=outcome,proto3,enum=scr01.v1.ProbeOutcome" json:"outcome,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProbeRouterResponse) Reset() {
+	*x = ProbeRouterResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProbeRouterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProbeRouterResponse) ProtoMessage() {}
+
+func (x *ProbeRouterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProbeRouterResponse.ProtoReflect.Descriptor instead.
+func (*ProbeRouterResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *ProbeRouterResponse) GetOutcome() ProbeOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return ProbeOutcome_PROBE_OUTCOME_UNSPECIFIED
+}
+
+// connection.normalize: checks and tidies saved connections (ids, names, addresses,
+// Wi-Fi names). No network.
+type NormalizeConnectionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *ConnectionSettings    `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NormalizeConnectionsRequest) Reset() {
+	*x = NormalizeConnectionsRequest{}
+	mi := &file_scr01_v1_core_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NormalizeConnectionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NormalizeConnectionsRequest) ProtoMessage() {}
+
+func (x *NormalizeConnectionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NormalizeConnectionsRequest.ProtoReflect.Descriptor instead.
+func (*NormalizeConnectionsRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *NormalizeConnectionsRequest) GetSettings() *ConnectionSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type NormalizeConnectionsResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Settings *ConnectionSettings    `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	// Entries whose address is not valid (left as typed, never chosen).
+	InvalidIds    []string `protobuf:"bytes,2,rep,name=invalid_ids,json=invalidIds,proto3" json:"invalid_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NormalizeConnectionsResponse) Reset() {
+	*x = NormalizeConnectionsResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NormalizeConnectionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NormalizeConnectionsResponse) ProtoMessage() {}
+
+func (x *NormalizeConnectionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NormalizeConnectionsResponse.ProtoReflect.Descriptor instead.
+func (*NormalizeConnectionsResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *NormalizeConnectionsResponse) GetSettings() *ConnectionSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+func (x *NormalizeConnectionsResponse) GetInvalidIds() []string {
+	if x != nil {
+		return x.InvalidIds
+	}
+	return nil
+}
+
+// connection.migrate: the previous build's settings as one model. No network, no
+// Keychain: the app copies passwords itself. MigrateConnectionsResponse out.
+type LegacyConnectionSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// UserDefaults "connectionMode": "router", "remote" or "".
+	ConnectionMode string `protobuf:"bytes,1,opt,name=connection_mode,json=connectionMode,proto3" json:"connection_mode,omitempty"`
+	// "hostAddress".
+	HostAddress string `protobuf:"bytes,2,opt,name=host_address,json=hostAddress,proto3" json:"host_address,omitempty"`
+	// "wifiWhitelist".
+	WifiWhitelist []string `protobuf:"bytes,3,rep,name=wifi_whitelist,json=wifiWhitelist,proto3" json:"wifi_whitelist,omitempty"`
+	// "companionUsesGateway".
+	UsesGateway bool `protobuf:"varint,4,opt,name=uses_gateway,json=usesGateway,proto3" json:"uses_gateway,omitempty"`
+	// "remoteCompanionAddress".
+	RemoteAddress string `protobuf:"bytes,5,opt,name=remote_address,json=remoteAddress,proto3" json:"remote_address,omitempty"`
+	// "companionPins": address -> fingerprint.
+	Pins map[string]string `protobuf:"bytes,6,rep,name=pins,proto3" json:"pins,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Ids for the entries (the app makes them, so the core stays deterministic).
+	RouterId      string `protobuf:"bytes,7,opt,name=router_id,json=routerId,proto3" json:"router_id,omitempty"`
+	CompanionId   string `protobuf:"bytes,8,opt,name=companion_id,json=companionId,proto3" json:"companion_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LegacyConnectionSettings) Reset() {
+	*x = LegacyConnectionSettings{}
+	mi := &file_scr01_v1_core_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LegacyConnectionSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LegacyConnectionSettings) ProtoMessage() {}
+
+func (x *LegacyConnectionSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LegacyConnectionSettings.ProtoReflect.Descriptor instead.
+func (*LegacyConnectionSettings) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *LegacyConnectionSettings) GetConnectionMode() string {
+	if x != nil {
+		return x.ConnectionMode
+	}
+	return ""
+}
+
+func (x *LegacyConnectionSettings) GetHostAddress() string {
+	if x != nil {
+		return x.HostAddress
+	}
+	return ""
+}
+
+func (x *LegacyConnectionSettings) GetWifiWhitelist() []string {
+	if x != nil {
+		return x.WifiWhitelist
+	}
+	return nil
+}
+
+func (x *LegacyConnectionSettings) GetUsesGateway() bool {
+	if x != nil {
+		return x.UsesGateway
+	}
+	return false
+}
+
+func (x *LegacyConnectionSettings) GetRemoteAddress() string {
+	if x != nil {
+		return x.RemoteAddress
+	}
+	return ""
+}
+
+func (x *LegacyConnectionSettings) GetPins() map[string]string {
+	if x != nil {
+		return x.Pins
+	}
+	return nil
+}
+
+func (x *LegacyConnectionSettings) GetRouterId() string {
+	if x != nil {
+		return x.RouterId
+	}
+	return ""
+}
+
+func (x *LegacyConnectionSettings) GetCompanionId() string {
+	if x != nil {
+		return x.CompanionId
+	}
+	return ""
+}
+
+type MigrateConnectionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *ConnectionSettings    `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MigrateConnectionsResponse) Reset() {
+	*x = MigrateConnectionsResponse{}
+	mi := &file_scr01_v1_core_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MigrateConnectionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MigrateConnectionsResponse) ProtoMessage() {}
+
+func (x *MigrateConnectionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_core_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MigrateConnectionsResponse.ProtoReflect.Descriptor instead.
+func (*MigrateConnectionsResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_core_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *MigrateConnectionsResponse) GetSettings() *ConnectionSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
 var File_scr01_v1_core_proto protoreflect.FileDescriptor
 
 const file_scr01_v1_core_proto_rawDesc = "" +
 	"\n" +
-	"\x13scr01/v1/core.proto\x12\bscr01.v1\x1a\x18scr01/v1/companion.proto\x1a\x15scr01/v1/status.proto\"@\n" +
+	"\x13scr01/v1/core.proto\x12\bscr01.v1\x1a\x18scr01/v1/companion.proto\x1a\x17scr01/v1/messages.proto\x1a\x15scr01/v1/status.proto\"\x9a\x01\n" +
 	"\n" +
 	"CallResult\x12\x10\n" +
 	"\x02ok\x18\x01 \x01(\fH\x00R\x02ok\x12\x16\n" +
-	"\x05error\x18\x02 \x01(\tH\x00R\x05errorB\b\n" +
+	"\x05error\x18\x02 \x01(\tH\x00R\x05error\x122\n" +
+	"\n" +
+	"error_kind\x18\x03 \x01(\x0e2\x13.scr01.v1.ErrorKindR\terrorKind\x12$\n" +
+	"\x0eretry_after_ms\x18\x04 \x01(\x03R\fretryAfterMsB\b\n" +
 	"\x06result\"-\n" +
 	"\x17NormalizeAddressRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"_\n" +
@@ -1328,13 +3043,15 @@ const file_scr01_v1_core_proto_rawDesc = "" +
 	"\x05Empty\"G\n" +
 	"\x0fVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x1a\n" +
-	"\bfeatures\x18\x02 \x03(\tR\bfeatures\"\x89\x01\n" +
+	"\bfeatures\x18\x02 \x03(\tR\bfeatures\"\xaa\x01\n" +
 	"\x0eCompanionLogin\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12 \n" +
 	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\x12\x1a\n" +
 	"\bpassword\x18\x03 \x01(\tR\bpassword\x12\x1f\n" +
 	"\vclient_name\x18\x04 \x01(\tR\n" +
-	"clientName\"\xf7\x02\n" +
+	"clientName\x12\x1f\n" +
+	"\vrequire_pin\x18\x05 \x01(\bR\n" +
+	"requirePin\"\xde\x05\n" +
 	"\x14CompanionCallRequest\x12.\n" +
 	"\x05login\x18\x01 \x01(\v2\x18.scr01.v1.CompanionLoginR\x05login\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x12\n" +
@@ -1348,7 +3065,22 @@ const file_scr01_v1_core_proto_rawDesc = "" +
 	"\n" +
 	"call_audio\x18\t \x01(\bR\tcallAudio\x12\x1b\n" +
 	"\tclient_id\x18\n" +
-	" \x01(\tR\bclientId\"}\n" +
+	" \x01(\tR\bclientId\x125\n" +
+	"\vpush_target\x18\v \x01(\v2\x14.scr01.v1.PushTargetR\n" +
+	"pushTarget\x12\x1b\n" +
+	"\tthread_id\x18\f \x01(\x03R\bthreadId\x12$\n" +
+	"\x0ebefore_date_ms\x18\r \x01(\x03R\fbeforeDateMs\x12\x1b\n" +
+	"\tall_boxes\x18\x0e \x01(\bR\ballBoxes\x12\x0e\n" +
+	"\x02to\x18\x0f \x03(\tR\x02to\x12\x12\n" +
+	"\x04body\x18\x10 \x01(\tR\x04body\x12\x1d\n" +
+	"\n" +
+	"client_ref\x18\x11 \x01(\tR\tclientRef\x12\x1f\n" +
+	"\vmessage_ids\x18\x12 \x03(\x03R\n" +
+	"messageIds\x12J\n" +
+	"\x12messaging_settings\x18\x13 \x01(\v2\x1b.scr01.v1.MessagingSettingsR\x11messagingSettings\x12\x1e\n" +
+	"\n" +
+	"foreground\x18\x14 \x01(\bR\n" +
+	"foreground\"}\n" +
 	"\x16CompanionUpdateRequest\x12.\n" +
 	"\x05login\x18\x01 \x01(\v2\x18.scr01.v1.CompanionLoginR\x05login\x12\x19\n" +
 	"\bapk_path\x18\x02 \x01(\tR\aapkPath\x12\x18\n" +
@@ -1383,7 +3115,135 @@ const file_scr01_v1_core_proto_rawDesc = "" +
 	"\amessage\x18\x01 \x01(\fH\x00R\amessage\x12\x16\n" +
 	"\x05error\x18\x02 \x01(\tH\x00R\x05error\x12\x12\n" +
 	"\x03end\x18\x03 \x01(\bH\x00R\x03endB\a\n" +
-	"\x05eventBZ\n" +
+	"\x05event\"J\n" +
+	" NormalizeCompanionAddressRequest\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\rR\x04port\"\x91\x01\n" +
+	"!NormalizeCompanionAddressResponse\x12\x14\n" +
+	"\x05valid\x18\x01 \x01(\bR\x05valid\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x12\n" +
+	"\x04host\x18\x03 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x04 \x01(\rR\x04port\x12\x14\n" +
+	"\x05local\x18\x05 \x01(\bR\x05local\"@\n" +
+	"\x1cCompanionCertificateResponse\x12 \n" +
+	"\vfingerprint\x18\x01 \x01(\tR\vfingerprint\"\x8c\x01\n" +
+	"\x13PushRegisterRequest\x12\x14\n" +
+	"\x05relay\x18\x01 \x01(\tR\x05relay\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\x12\x18\n" +
+	"\asandbox\x18\x03 \x01(\bR\asandbox\x12\x1d\n" +
+	"\n" +
+	"server_key\x18\x04 \x01(\tR\tserverKey\x12\x10\n" +
+	"\x03app\x18\x05 \x01(\tR\x03app\"H\n" +
+	"\x14PushRegisterResponse\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x12\x18\n" +
+	"\aexpires\x18\x02 \x01(\x03R\aexpires\";\n" +
+	"\x0fPushOpenRequest\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\fR\x03key\x12\x16\n" +
+	"\x06sealed\x18\x02 \x01(\tR\x06sealed\"'\n" +
+	"\x13PushSealKeyResponse\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\fR\x03key\"K\n" +
+	"\x0fPushSealRequest\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\fR\x03key\x12&\n" +
+	"\x04call\x18\x02 \x01(\v2\x12.scr01.v1.CallPushR\x04call\"*\n" +
+	"\x10PushSealResponse\x12\x16\n" +
+	"\x06sealed\x18\x01 \x01(\tR\x06sealed\"\xb3\x02\n" +
+	"\x0fSavedConnection\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12,\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x18.scr01.v1.ConnectionKindR\x04kind\x12\x18\n" +
+	"\aenabled\x18\x04 \x01(\bR\aenabled\x12%\n" +
+	"\x0erouter_address\x18\x05 \x01(\tR\rrouterAddress\x12\x1d\n" +
+	"\n" +
+	"wifi_names\x18\x06 \x03(\tR\twifiNames\x12\x1f\n" +
+	"\vuse_gateway\x18\a \x01(\bR\n" +
+	"useGateway\x12+\n" +
+	"\x11companion_address\x18\b \x01(\tR\x10companionAddress\x12 \n" +
+	"\vfingerprint\x18\t \x01(\tR\vfingerprint\"\x8c\x01\n" +
+	"\x12ConnectionSettings\x12;\n" +
+	"\vconnections\x18\x01 \x03(\v2\x19.scr01.v1.SavedConnectionR\vconnections\x12\x1f\n" +
+	"\vselected_id\x18\x02 \x01(\tR\n" +
+	"selectedId\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\rR\aversion\"Z\n" +
+	"\tWiFiState\x12\x1a\n" +
+	"\breadable\x18\x01 \x01(\bR\breadable\x12\x12\n" +
+	"\x04ssid\x18\x02 \x01(\tR\x04ssid\x12\x1d\n" +
+	"\n" +
+	"local_link\x18\x03 \x01(\bR\tlocalLink\"S\n" +
+	"\x0fConnectionProbe\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
+	"\aoutcome\x18\x02 \x01(\x0e2\x16.scr01.v1.ProbeOutcomeR\aoutcome\"\x89\x02\n" +
+	"\x17ChooseConnectionRequest\x128\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1c.scr01.v1.ConnectionSettingsR\bsettings\x12'\n" +
+	"\x04wifi\x18\x02 \x01(\v2\x13.scr01.v1.WiFiStateR\x04wifi\x121\n" +
+	"\x06probes\x18\x03 \x03(\v2\x19.scr01.v1.ConnectionProbeR\x06probes\x12\x16\n" +
+	"\x06paused\x18\x04 \x01(\bR\x06paused\x12\x1d\n" +
+	"\n" +
+	"current_id\x18\x05 \x01(\tR\tcurrentId\x12!\n" +
+	"\fcurrent_live\x18\x06 \x01(\bR\vcurrentLive\"\x9d\x02\n" +
+	"\x18ChooseConnectionResponse\x12#\n" +
+	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12,\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x18.scr01.v1.ConnectionKindR\x04kind\x12.\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\x16.scr01.v1.ChoiceReasonR\x06reason\x12\x1b\n" +
+	"\tprobe_ids\x18\x04 \x03(\tR\bprobeIds\x12.\n" +
+	"\x13location_would_help\x18\x05 \x01(\bR\x11locationWouldHelp\x121\n" +
+	"\x14companion_incomplete\x18\x06 \x01(\bR\x13companionIncomplete\"|\n" +
+	"\x12ProbeRouterRequest\x12%\n" +
+	"\x0erouter_address\x18\x01 \x01(\tR\rrouterAddress\x12 \n" +
+	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x03 \x01(\rR\ttimeoutMs\"G\n" +
+	"\x13ProbeRouterResponse\x120\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2\x16.scr01.v1.ProbeOutcomeR\aoutcome\"W\n" +
+	"\x1bNormalizeConnectionsRequest\x128\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1c.scr01.v1.ConnectionSettingsR\bsettings\"y\n" +
+	"\x1cNormalizeConnectionsResponse\x128\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1c.scr01.v1.ConnectionSettingsR\bsettings\x12\x1f\n" +
+	"\vinvalid_ids\x18\x02 \x03(\tR\n" +
+	"invalidIds\"\x92\x03\n" +
+	"\x18LegacyConnectionSettings\x12'\n" +
+	"\x0fconnection_mode\x18\x01 \x01(\tR\x0econnectionMode\x12!\n" +
+	"\fhost_address\x18\x02 \x01(\tR\vhostAddress\x12%\n" +
+	"\x0ewifi_whitelist\x18\x03 \x03(\tR\rwifiWhitelist\x12!\n" +
+	"\fuses_gateway\x18\x04 \x01(\bR\vusesGateway\x12%\n" +
+	"\x0eremote_address\x18\x05 \x01(\tR\rremoteAddress\x12@\n" +
+	"\x04pins\x18\x06 \x03(\v2,.scr01.v1.LegacyConnectionSettings.PinsEntryR\x04pins\x12\x1b\n" +
+	"\trouter_id\x18\a \x01(\tR\brouterId\x12!\n" +
+	"\fcompanion_id\x18\b \x01(\tR\vcompanionId\x1a7\n" +
+	"\tPinsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"V\n" +
+	"\x1aMigrateConnectionsResponse\x128\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1c.scr01.v1.ConnectionSettingsR\bsettings*\xc2\x01\n" +
+	"\tErrorKind\x12\x1a\n" +
+	"\x16ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16ERROR_KIND_UNREACHABLE\x10\x01\x12\x1d\n" +
+	"\x19ERROR_KIND_WRONG_PASSWORD\x10\x02\x12\x1e\n" +
+	"\x1aERROR_KIND_SIGN_IN_LIMITED\x10\x03\x12\"\n" +
+	"\x1eERROR_KIND_CERTIFICATE_CHANGED\x10\x04\x12\x1a\n" +
+	"\x16ERROR_KIND_NOT_TRUSTED\x10\x05*l\n" +
+	"\x0eConnectionKind\x12\x1f\n" +
+	"\x1bCONNECTION_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16CONNECTION_KIND_ROUTER\x10\x01\x12\x1d\n" +
+	"\x19CONNECTION_KIND_COMPANION\x10\x02*\x80\x01\n" +
+	"\fProbeOutcome\x12\x1d\n" +
+	"\x19PROBE_OUTCOME_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13PROBE_OUTCOME_SCR01\x10\x01\x12\x1b\n" +
+	"\x17PROBE_OUTCOME_NOT_SCR01\x10\x02\x12\x1b\n" +
+	"\x17PROBE_OUTCOME_NO_ANSWER\x10\x03*\x91\x03\n" +
+	"\fChoiceReason\x12\x1d\n" +
+	"\x19CHOICE_REASON_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16CHOICE_REASON_SELECTED\x10\x01\x12\x1f\n" +
+	"\x1bCHOICE_REASON_ON_SCR01_WIFI\x10\x02\x12!\n" +
+	"\x1dCHOICE_REASON_ROUTER_ANSWERED\x10\x03\x12$\n" +
+	" CHOICE_REASON_ROUTER_ANY_NETWORK\x10\x04\x12\x1f\n" +
+	"\x1bCHOICE_REASON_ROUTER_IN_USE\x10\x05\x12\x18\n" +
+	"\x14CHOICE_REASON_REMOTE\x10\x06\x12 \n" +
+	"\x1cCHOICE_REASON_ONLY_COMPANION\x10\a\x12!\n" +
+	"\x1dCHOICE_REASON_NOTHING_ENABLED\x10\b\x12#\n" +
+	"\x1fCHOICE_REASON_NOT_ON_SCR01_WIFI\x10\t\x12\x1d\n" +
+	"\x19CHOICE_REASON_NEEDS_PROBE\x10\n" +
+	"\x12\x18\n" +
+	"\x14CHOICE_REASON_PAUSED\x10\vBZ\n" +
 	"!me.alex4386.utils.scr01tray.protoP\x01Z3github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1b\x06proto3"
 
 var (
@@ -1398,49 +3258,96 @@ func file_scr01_v1_core_proto_rawDescGZIP() []byte {
 	return file_scr01_v1_core_proto_rawDescData
 }
 
-var file_scr01_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_scr01_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_scr01_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
 var file_scr01_v1_core_proto_goTypes = []any{
-	(*CallResult)(nil),                    // 0: scr01.v1.CallResult
-	(*NormalizeAddressRequest)(nil),       // 1: scr01.v1.NormalizeAddressRequest
-	(*NormalizeAddressResponse)(nil),      // 2: scr01.v1.NormalizeAddressResponse
-	(*FetchRequest)(nil),                  // 3: scr01.v1.FetchRequest
-	(*FetchResponse)(nil),                 // 4: scr01.v1.FetchResponse
-	(*SignOutRequest)(nil),                // 5: scr01.v1.SignOutRequest
-	(*ForgetRequest)(nil),                 // 6: scr01.v1.ForgetRequest
-	(*Empty)(nil),                         // 7: scr01.v1.Empty
-	(*VersionResponse)(nil),               // 8: scr01.v1.VersionResponse
-	(*CompanionLogin)(nil),                // 9: scr01.v1.CompanionLogin
-	(*CompanionCallRequest)(nil),          // 10: scr01.v1.CompanionCallRequest
-	(*CompanionUpdateRequest)(nil),        // 11: scr01.v1.CompanionUpdateRequest
-	(*CompanionRelease)(nil),              // 12: scr01.v1.CompanionRelease
-	(*ListReleasesResponse)(nil),          // 13: scr01.v1.ListReleasesResponse
-	(*DownloadReleaseRequest)(nil),        // 14: scr01.v1.DownloadReleaseRequest
-	(*DownloadReleaseResponse)(nil),       // 15: scr01.v1.DownloadReleaseResponse
-	(*VersionNewerRequest)(nil),           // 16: scr01.v1.VersionNewerRequest
-	(*VersionNewerResponse)(nil),          // 17: scr01.v1.VersionNewerResponse
-	(*CompanionCapabilitiesResponse)(nil), // 18: scr01.v1.CompanionCapabilitiesResponse
-	(*StreamEvent)(nil),                   // 19: scr01.v1.StreamEvent
-	(*DeviceStatus)(nil),                  // 20: scr01.v1.DeviceStatus
-	(*Issue)(nil),                         // 21: scr01.v1.Issue
-	(NetworkMode)(0),                      // 22: scr01.v1.NetworkMode
-	(*CallPolicy)(nil),                    // 23: scr01.v1.CallPolicy
-	(*Capabilities)(nil),                  // 24: scr01.v1.Capabilities
+	(ErrorKind)(0),                            // 0: scr01.v1.ErrorKind
+	(ConnectionKind)(0),                       // 1: scr01.v1.ConnectionKind
+	(ProbeOutcome)(0),                         // 2: scr01.v1.ProbeOutcome
+	(ChoiceReason)(0),                         // 3: scr01.v1.ChoiceReason
+	(*CallResult)(nil),                        // 4: scr01.v1.CallResult
+	(*NormalizeAddressRequest)(nil),           // 5: scr01.v1.NormalizeAddressRequest
+	(*NormalizeAddressResponse)(nil),          // 6: scr01.v1.NormalizeAddressResponse
+	(*FetchRequest)(nil),                      // 7: scr01.v1.FetchRequest
+	(*FetchResponse)(nil),                     // 8: scr01.v1.FetchResponse
+	(*SignOutRequest)(nil),                    // 9: scr01.v1.SignOutRequest
+	(*ForgetRequest)(nil),                     // 10: scr01.v1.ForgetRequest
+	(*Empty)(nil),                             // 11: scr01.v1.Empty
+	(*VersionResponse)(nil),                   // 12: scr01.v1.VersionResponse
+	(*CompanionLogin)(nil),                    // 13: scr01.v1.CompanionLogin
+	(*CompanionCallRequest)(nil),              // 14: scr01.v1.CompanionCallRequest
+	(*CompanionUpdateRequest)(nil),            // 15: scr01.v1.CompanionUpdateRequest
+	(*CompanionRelease)(nil),                  // 16: scr01.v1.CompanionRelease
+	(*ListReleasesResponse)(nil),              // 17: scr01.v1.ListReleasesResponse
+	(*DownloadReleaseRequest)(nil),            // 18: scr01.v1.DownloadReleaseRequest
+	(*DownloadReleaseResponse)(nil),           // 19: scr01.v1.DownloadReleaseResponse
+	(*VersionNewerRequest)(nil),               // 20: scr01.v1.VersionNewerRequest
+	(*VersionNewerResponse)(nil),              // 21: scr01.v1.VersionNewerResponse
+	(*CompanionCapabilitiesResponse)(nil),     // 22: scr01.v1.CompanionCapabilitiesResponse
+	(*StreamEvent)(nil),                       // 23: scr01.v1.StreamEvent
+	(*NormalizeCompanionAddressRequest)(nil),  // 24: scr01.v1.NormalizeCompanionAddressRequest
+	(*NormalizeCompanionAddressResponse)(nil), // 25: scr01.v1.NormalizeCompanionAddressResponse
+	(*CompanionCertificateResponse)(nil),      // 26: scr01.v1.CompanionCertificateResponse
+	(*PushRegisterRequest)(nil),               // 27: scr01.v1.PushRegisterRequest
+	(*PushRegisterResponse)(nil),              // 28: scr01.v1.PushRegisterResponse
+	(*PushOpenRequest)(nil),                   // 29: scr01.v1.PushOpenRequest
+	(*PushSealKeyResponse)(nil),               // 30: scr01.v1.PushSealKeyResponse
+	(*PushSealRequest)(nil),                   // 31: scr01.v1.PushSealRequest
+	(*PushSealResponse)(nil),                  // 32: scr01.v1.PushSealResponse
+	(*SavedConnection)(nil),                   // 33: scr01.v1.SavedConnection
+	(*ConnectionSettings)(nil),                // 34: scr01.v1.ConnectionSettings
+	(*WiFiState)(nil),                         // 35: scr01.v1.WiFiState
+	(*ConnectionProbe)(nil),                   // 36: scr01.v1.ConnectionProbe
+	(*ChooseConnectionRequest)(nil),           // 37: scr01.v1.ChooseConnectionRequest
+	(*ChooseConnectionResponse)(nil),          // 38: scr01.v1.ChooseConnectionResponse
+	(*ProbeRouterRequest)(nil),                // 39: scr01.v1.ProbeRouterRequest
+	(*ProbeRouterResponse)(nil),               // 40: scr01.v1.ProbeRouterResponse
+	(*NormalizeConnectionsRequest)(nil),       // 41: scr01.v1.NormalizeConnectionsRequest
+	(*NormalizeConnectionsResponse)(nil),      // 42: scr01.v1.NormalizeConnectionsResponse
+	(*LegacyConnectionSettings)(nil),          // 43: scr01.v1.LegacyConnectionSettings
+	(*MigrateConnectionsResponse)(nil),        // 44: scr01.v1.MigrateConnectionsResponse
+	nil,                                       // 45: scr01.v1.LegacyConnectionSettings.PinsEntry
+	(*DeviceStatus)(nil),                      // 46: scr01.v1.DeviceStatus
+	(*Issue)(nil),                             // 47: scr01.v1.Issue
+	(NetworkMode)(0),                          // 48: scr01.v1.NetworkMode
+	(*CallPolicy)(nil),                        // 49: scr01.v1.CallPolicy
+	(*PushTarget)(nil),                        // 50: scr01.v1.PushTarget
+	(*MessagingSettings)(nil),                 // 51: scr01.v1.MessagingSettings
+	(*Capabilities)(nil),                      // 52: scr01.v1.Capabilities
+	(*CallPush)(nil),                          // 53: scr01.v1.CallPush
 }
 var file_scr01_v1_core_proto_depIdxs = []int32{
-	20, // 0: scr01.v1.FetchRequest.previous:type_name -> scr01.v1.DeviceStatus
-	20, // 1: scr01.v1.FetchResponse.status:type_name -> scr01.v1.DeviceStatus
-	21, // 2: scr01.v1.FetchResponse.issue:type_name -> scr01.v1.Issue
-	9,  // 3: scr01.v1.CompanionCallRequest.login:type_name -> scr01.v1.CompanionLogin
-	22, // 4: scr01.v1.CompanionCallRequest.network_mode:type_name -> scr01.v1.NetworkMode
-	23, // 5: scr01.v1.CompanionCallRequest.call_policy:type_name -> scr01.v1.CallPolicy
-	9,  // 6: scr01.v1.CompanionUpdateRequest.login:type_name -> scr01.v1.CompanionLogin
-	12, // 7: scr01.v1.ListReleasesResponse.releases:type_name -> scr01.v1.CompanionRelease
-	24, // 8: scr01.v1.CompanionCapabilitiesResponse.capabilities:type_name -> scr01.v1.Capabilities
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0,  // 0: scr01.v1.CallResult.error_kind:type_name -> scr01.v1.ErrorKind
+	46, // 1: scr01.v1.FetchRequest.previous:type_name -> scr01.v1.DeviceStatus
+	46, // 2: scr01.v1.FetchResponse.status:type_name -> scr01.v1.DeviceStatus
+	47, // 3: scr01.v1.FetchResponse.issue:type_name -> scr01.v1.Issue
+	13, // 4: scr01.v1.CompanionCallRequest.login:type_name -> scr01.v1.CompanionLogin
+	48, // 5: scr01.v1.CompanionCallRequest.network_mode:type_name -> scr01.v1.NetworkMode
+	49, // 6: scr01.v1.CompanionCallRequest.call_policy:type_name -> scr01.v1.CallPolicy
+	50, // 7: scr01.v1.CompanionCallRequest.push_target:type_name -> scr01.v1.PushTarget
+	51, // 8: scr01.v1.CompanionCallRequest.messaging_settings:type_name -> scr01.v1.MessagingSettings
+	13, // 9: scr01.v1.CompanionUpdateRequest.login:type_name -> scr01.v1.CompanionLogin
+	16, // 10: scr01.v1.ListReleasesResponse.releases:type_name -> scr01.v1.CompanionRelease
+	52, // 11: scr01.v1.CompanionCapabilitiesResponse.capabilities:type_name -> scr01.v1.Capabilities
+	53, // 12: scr01.v1.PushSealRequest.call:type_name -> scr01.v1.CallPush
+	1,  // 13: scr01.v1.SavedConnection.kind:type_name -> scr01.v1.ConnectionKind
+	33, // 14: scr01.v1.ConnectionSettings.connections:type_name -> scr01.v1.SavedConnection
+	2,  // 15: scr01.v1.ConnectionProbe.outcome:type_name -> scr01.v1.ProbeOutcome
+	34, // 16: scr01.v1.ChooseConnectionRequest.settings:type_name -> scr01.v1.ConnectionSettings
+	35, // 17: scr01.v1.ChooseConnectionRequest.wifi:type_name -> scr01.v1.WiFiState
+	36, // 18: scr01.v1.ChooseConnectionRequest.probes:type_name -> scr01.v1.ConnectionProbe
+	1,  // 19: scr01.v1.ChooseConnectionResponse.kind:type_name -> scr01.v1.ConnectionKind
+	3,  // 20: scr01.v1.ChooseConnectionResponse.reason:type_name -> scr01.v1.ChoiceReason
+	2,  // 21: scr01.v1.ProbeRouterResponse.outcome:type_name -> scr01.v1.ProbeOutcome
+	34, // 22: scr01.v1.NormalizeConnectionsRequest.settings:type_name -> scr01.v1.ConnectionSettings
+	34, // 23: scr01.v1.NormalizeConnectionsResponse.settings:type_name -> scr01.v1.ConnectionSettings
+	45, // 24: scr01.v1.LegacyConnectionSettings.pins:type_name -> scr01.v1.LegacyConnectionSettings.PinsEntry
+	34, // 25: scr01.v1.MigrateConnectionsResponse.settings:type_name -> scr01.v1.ConnectionSettings
+	26, // [26:26] is the sub-list for method output_type
+	26, // [26:26] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_scr01_v1_core_proto_init() }
@@ -1449,6 +3356,7 @@ func file_scr01_v1_core_proto_init() {
 		return
 	}
 	file_scr01_v1_companion_proto_init()
+	file_scr01_v1_messages_proto_init()
 	file_scr01_v1_status_proto_init()
 	file_scr01_v1_core_proto_msgTypes[0].OneofWrappers = []any{
 		(*CallResult_Ok)(nil),
@@ -1466,13 +3374,14 @@ func file_scr01_v1_core_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scr01_v1_core_proto_rawDesc), len(file_scr01_v1_core_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   20,
+			NumEnums:      4,
+			NumMessages:   42,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_scr01_v1_core_proto_goTypes,
 		DependencyIndexes: file_scr01_v1_core_proto_depIdxs,
+		EnumInfos:         file_scr01_v1_core_proto_enumTypes,
 		MessageInfos:      file_scr01_v1_core_proto_msgTypes,
 	}.Build()
 	File_scr01_v1_core_proto = out.File

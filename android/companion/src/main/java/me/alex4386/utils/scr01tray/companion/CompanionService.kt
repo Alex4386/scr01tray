@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import me.alex4386.utils.scr01tray.companion.sms.Sender
 import me.alex4386.utils.scr01tray.core.Libscr01tray
 import java.io.File
 import kotlin.concurrent.thread
@@ -40,6 +41,8 @@ class CompanionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.getBooleanExtra(EXTRA_BOOT, false) == true) fromBoot = true
         startForeground()
+        // A setting the server starts with changed (Allow remote connections): at once.
+        if (intent?.getBooleanExtra(EXTRA_RESTART, false) == true) thread { start() }
         handler.removeCallbacks(check)
         handler.post(check)
         return START_STICKY
@@ -49,12 +52,17 @@ class CompanionService : Service() {
         super.onCreate()
         Libscr01tray.setHost(AppHost(applicationContext))
         changes = ChangeListener(applicationContext).also { it.start() }
+        thread { Sender.expireStale(applicationContext) }
     }
 
+    // From the check and from a restart, which may come at once.
+    @Synchronized
     private fun start() {
-        copyVoiceOverlay()
+        copyVoiceOverlays()
         started = try {
-            CompanionHost.start(filesDir.absolutePath, applicationInfo.nativeLibraryDir, applicationInfo.sourceDir)
+            CompanionHost.start(
+                filesDir.absolutePath, applicationInfo.nativeLibraryDir, applicationInfo.sourceDir, Prefs.allowRemote(this),
+            )
             true
         } catch (e: Exception) {
             Log.i(TAG, "not serving yet: ${e.message}")
@@ -66,17 +74,20 @@ class CompanionService : Service() {
     }
 
     /**
-     * The voice overlay goes where the library looks for it, the data directory; the
-     * library checks its SHA before using it.
+     * The voice overlays go where the library looks for them, the data directory; the
+     * library checks their SHA before using one. The SMS one is used only while Enable SMS
+     * is on.
      */
-    private fun copyVoiceOverlay() {
-        runCatching {
-            // A few KB, and compressed in the APK, so no openFd for its length.
-            val bytes = assets.open(VOICE_OVERLAY).use { it.readBytes() }
-            val file = File(filesDir, VOICE_OVERLAY)
-            // By content: an updated overlay may have the same size.
-            if (!file.exists() || !file.readBytes().contentEquals(bytes)) file.writeBytes(bytes)
-        }.onFailure { Log.i(TAG, "no voice overlay: ${it.message}") }
+    private fun copyVoiceOverlays() {
+        for (name in VOICE_OVERLAYS) {
+            runCatching {
+                // A few KB, and compressed in the APK, so no openFd for its length.
+                val bytes = assets.open(name).use { it.readBytes() }
+                val file = File(filesDir, name)
+                // By content: an updated overlay may have the same size.
+                if (!file.exists() || !file.readBytes().contentEquals(bytes)) file.writeBytes(bytes)
+            }.onFailure { Log.i(TAG, "no overlay $name: ${it.message}") }
+        }
     }
 
     override fun onDestroy() {
@@ -124,11 +135,20 @@ class CompanionService : Service() {
         private const val NOTIFICATION = 1
 
         private const val EXTRA_BOOT = "fromBoot"
-        private const val VOICE_OVERLAY = "voice-cinnamon.apk"
+        private const val EXTRA_RESTART = "restart"
+        // Voice only, and voice with SMS (Enable SMS).
+        private val VOICE_OVERLAYS = listOf("voice-cinnamon.apk", "voice-sms-cinnamon.apk")
 
         fun start(context: Context, fromBoot: Boolean = false) {
             context.startForegroundService(
                 Intent(context, CompanionService::class.java).putExtra(EXTRA_BOOT, fromBoot)
+            )
+        }
+
+        /** Starts the server again now, with the settings as they are. Clients sign in again by themselves. */
+        fun restart(context: Context) {
+            context.startForegroundService(
+                Intent(context, CompanionService::class.java).putExtra(EXTRA_RESTART, true)
             )
         }
     }

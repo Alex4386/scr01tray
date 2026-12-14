@@ -15,10 +15,13 @@ import NetworkExtension
 final class WiFiNetworkMonitor: NSObject {
     private(set) var currentSSID: String?
     private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
-    var onNetworkChange: (() -> Void)?
+    /// The network's name changed (not on the first read).
+    @ObservationIgnored var onNetworkChange: (() -> Void)?
 
     private let locationManager = CLLocationManager()
-    private var didStart = false
+    @ObservationIgnored private var didStart = false
+    @ObservationIgnored private var hasRead = false
+    @ObservationIgnored private var ssidRead: Task<String?, Never>?
 
     override init() {
         super.init()
@@ -57,40 +60,43 @@ final class WiFiNetworkMonitor: NSObject {
         refreshSSID()
     }
 
+    /// Reads the current network's name again, without waiting for it.
     func refreshSSID() {
+        Task { _ = await readSSID() }
+    }
+
+    /// The current network's name, read now. Never on the main thread: on the Mac it is
+    /// an XPC call to the Wi‑Fi daemon. One read at a time; callers in the meantime get
+    /// its answer.
+    func readSSID() async -> String? {
         authorizationStatus = locationManager.authorizationStatus
-        #if os(macOS)
-        applySSID(CWWiFiClient.shared().interface()?.ssid())
-        #elseif os(iOS)
-        NEHotspotNetwork.fetchCurrent { [weak self] network in
-            let ssid = network?.ssid
-            Task { @MainActor in
-                self?.applySSID(ssid)
+        if let ssidRead { return await ssidRead.value }
+        let read = Task<String?, Never> {
+            #if os(macOS)
+            await Task.detached(priority: .utility) {
+                CWWiFiClient.shared().interface()?.ssid()
+            }.value
+            #elseif os(iOS)
+            await withCheckedContinuation { continuation in
+                NEHotspotNetwork.fetchCurrent { network in
+                    continuation.resume(returning: network?.ssid)
+                }
             }
+            #else
+            nil
+            #endif
         }
-        #else
-        applySSID(nil)
-        #endif
+        ssidRead = read
+        let ssid = await read.value
+        ssidRead = nil
+        applySSID(ssid)
+        return currentSSID
     }
 
-    func isAllowed(by whitelist: [String]) -> Bool {
-        let allowed = Self.normalized(whitelist)
-        guard !allowed.isEmpty else { return true }
-        guard let ssid = Self.canonicalize(currentSSID) else { return false }
-        return allowed.contains { $0.caseInsensitiveCompare(ssid) == .orderedSame }
-    }
-
-    func blockReason(whitelist: [String]) -> String? {
-        let allowed = Self.normalized(whitelist)
-        guard !allowed.isEmpty else { return nil }
-        if isAllowed(by: whitelist) { return nil }
-        if !isLocationReady {
-            return String(localized: "Allow Location access to detect the current Wi‑Fi network.")
-        }
-        if let ssid = Self.canonicalize(currentSSID) {
-            return String(localized: "Not on an allowed Wi‑Fi network (connected to \(ssid)).")
-        }
-        return String(localized: "Not on an allowed Wi‑Fi network.")
+    /// Location access was refused: the system shows no second prompt, so Settings
+    /// sends the user to System Settings instead.
+    var isLocationDenied: Bool {
+        authorizationStatus == .denied || authorizationStatus == .restricted
     }
 
     var isLocationReady: Bool {
@@ -105,13 +111,12 @@ final class WiFiNetworkMonitor: NSObject {
     private func applySSID(_ ssid: String?) {
         let next = Self.canonicalize(ssid)
         let previous = Self.canonicalize(currentSSID)
+        let first = !hasRead
+        hasRead = true
         currentSSID = next
-        guard previous != next else { return }
+        // The first read only sets what the network is: not a change.
+        guard previous != next, !first else { return }
         onNetworkChange?()
-    }
-
-    private static func normalized(_ whitelist: [String]) -> [String] {
-        whitelist.compactMap(canonicalize)
     }
 
     static func canonicalize(_ value: String?) -> String? {

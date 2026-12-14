@@ -12,6 +12,8 @@ struct AccessTier: Equatable {
     var root: Bool
     /// The companion's Start at Boot; nil without the companion.
     var boot: BootState?
+    /// Companion (Remote) mode: the companion is the only source.
+    var remote = false
 
     enum BootState: Equatable {
         case off, unverified, verified
@@ -34,7 +36,10 @@ struct AccessTier: Equatable {
     // MARK: Labels
 
     var title: String {
-        switch (companion, root, adb) {
+        if remote {
+            return root ? String(localized: "Companion with root (Remote)") : String(localized: "Companion (Remote)")
+        }
+        return switch (companion, root, adb) {
         case (true, true, _): String(localized: "Companion with root")
         case (true, false, _): String(localized: "Companion")
         case (false, true, _): String(localized: "ADB with root")
@@ -55,6 +60,9 @@ struct AccessTier: Equatable {
     }
 
     var detail: String {
+        if remote {
+            return String(localized: "Everything comes from the companion app on the SCR01.")
+        }
         if !hasDeviceReadings {
             return String(localized: "Signal, usage, battery, SIM and devices from the SCR01's web page.")
         }
@@ -128,19 +136,20 @@ extension AccessTier.BootState {
 
 extension ADBMonitor {
     var tier: AccessTier {
-        let link: AccessTier.ADBLink = device.map { $0.wireless ? .wireless : .wired } ?? .none
+        let link: AccessTier.ADBLink = usesADB ? device.map { $0.wireless ? .wireless : .wired } ?? .none : .none
+        let adbRoot = usesADB && self.adbRoot
         guard let capabilities = companionCapabilities else {
-            return AccessTier(adb: link, companion: false, root: adbRoot, boot: nil)
+            return AccessTier(adb: link, companion: false, root: adbRoot, boot: nil, remote: isRemote)
         }
         let boot: AccessTier.BootState = !capabilities.autoStart ? .off
             : capabilities.bootVerified ? .verified : .unverified
-        return AccessTier(adb: link, companion: true, root: capabilities.root || adbRoot, boot: boot)
+        return AccessTier(adb: link, companion: true, root: capabilities.root || adbRoot, boot: boot, remote: isRemote)
     }
 
     /// Suggestions that need more than the tier knows.
     var suggestions: [AccessTier.Suggestion] {
         var result = tier.suggestions
-        if let capabilities = companionCapabilities, adbRoot, !capabilities.root,
+        if let capabilities = companionCapabilities, usesADB, adbRoot, !capabilities.root,
            capabilities.features.contains("root") {
             result.insert(.grantCompanionRoot, at: 0)
         }

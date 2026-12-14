@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import Observation
 #if os(macOS)
 import AppKit
@@ -20,29 +19,16 @@ final class DeviceStore {
     private(set) var issue: DeviceIssue?
     private(set) var isLoading = false
     private(set) var lastUpdated: Date?
-    /// The last hour of signal readings, oldest first.
-    private(set) var signalHistory: [SignalSample] = []
+    /// The last hour of signal readings for the chart: at most one point per 5 s,
+    /// bucketed to at most 240 points. Changes at most once per 5 s, not with every
+    /// reading, so the chart is not drawn again each second.
+    private(set) var signalChart: [SignalSample] = []
+    @ObservationIgnored private var signalRecorder = HistoryRecorder<SignalSample>()
     /// Set to show the Wi‑Fi sharing sheet in the dashboard.
     var isSharingWiFi = false
 
-    var baseAddress: String = UserDefaults.standard.string(forKey: "hostAddress") ?? "https://192.168.1.1" {
-        didSet {
-            UserDefaults.standard.set(baseAddress, forKey: "hostAddress")
-            guard oldValue != baseAddress else { return }
-            passwordRejected = false
-            hasPassword = currentPassword != nil
-        }
-    }
-    var wifiWhitelist: [String] = UserDefaults.standard.stringArray(forKey: "wifiWhitelist") ?? [] {
-        didSet {
-            UserDefaults.standard.set(wifiWhitelist, forKey: "wifiWhitelist")
-            guard oldValue != wifiWhitelist else { return }
-            if !wifiWhitelist.isEmpty {
-                wifiMonitor.requestAuthorization()
-            }
-            handleAccessChange()
-        }
-    }
+    /// The saved connections and the one in use.
+    let connections: ConnectionStore
     /// Whether the app posts notifications. Set it with setNotificationsEnabled(_:), which
     /// asks macOS first.
     private(set) var notificationsEnabled: Bool = UserDefaults.standard.bool(forKey: "notificationsEnabled") {
@@ -88,9 +74,84 @@ final class DeviceStore {
             Task { apply(await notifier.requestAuthorization()) }
         }
     }
-    private(set) var hasPassword = false
+    // MARK: Connection
 
-    let wifiMonitor = WiFiNetworkMonitor()
+    /// The connection in use is a Companion (Remote) entry: the companion's gRPC only.
+    var isRemote: Bool { connections.active?.kind == .companion }
+    /// The connection in use is a Router entry: the SCR01's page, the companion on its
+    /// network, ADB. Router-only features check this, not !isRemote: with no
+    /// connection in use both are false.
+    var isRouter: Bool { connections.active?.kind == .router }
+
+    /// The active companion's address; nil when none (or not a companion entry).
+    var remote: RemoteCompanion? { connections.activeRemote }
+
+    /// The connection in use changed (Settings, or the choice after a network change):
+    /// drops everything read through the old one (no stale alerts across connections)
+    /// and connects again. Leaving a router only drops its page session: the switch
+    /// usually means the network changed, and a sign-out would go to whatever answers
+    /// at that address now. An edit of the live router's address signs out there.
+    func connectionChanged(from previous: Scr01_V1_SavedConnection?, to next: Scr01_V1_SavedConnection?) {
+        refreshGeneration += 1
+        isLoading = false
+        if let sessionURL {
+            let editedLive = previous?.kind == .router && next?.kind == .router && previous?.id == next?.id
+                && lastUpdated != nil && !readsFromCompanion
+            if editedLive {
+                Task { await Core.forget(baseURL: sessionURL) }
+            } else {
+                Task { await Core.drop(baseURL: sessionURL) }
+            }
+        }
+        sessionURL = nil
+        status = DeviceStatus()
+        signalRecorder.reset()
+        signalChart = []
+        lastUpdated = nil
+        issue = connections.noConnectionIssue
+        readsFromCompanion = false
+        alertReading = .init()
+        consecutiveFailures = 0
+        passwordRejected = false
+        if !isRouter { isSharingWiFi = false }
+        adb?.connectionChanged()
+        retryNow(includeInfo: true)
+    }
+
+    /// The choice was made again. With no connection in use, the issue says why.
+    /// resumed: a network change held the router back until now.
+    func choiceMade(resumed: Bool) {
+        if connections.active == nil {
+            issue = connections.noConnectionIssue
+            return
+        }
+        if issue?.isConnectionIssue == true { issue = nil }
+        if resumed { retryNow() }
+    }
+
+    /// A network change holds the router back until the choice is made again: a poll in
+    /// flight was sent on the previous network, so its answer is dropped.
+    func networkUnsettled() {
+        refreshGeneration += 1
+        isLoading = false
+    }
+
+    /// The password of the connection in use changed in Settings.
+    func passwordChanged() {
+        passwordRejected = false
+        if isRemote {
+            // Never to the page: the companion checks it on the SCR01.
+            refreshRemote()
+        } else if isRouter {
+            let session = sessionURL
+            Task {
+                if let session { await Core.forget(baseURL: session) }
+                retryNow(includeInfo: true)
+            }
+        }
+        // The companion signs in with the same password.
+        adb?.companionPasswordChanged()
+    }
 
     /// Set by the app. While the SCR01's screen blocks its web API, ADB fills in.
     @ObservationIgnored weak var adb: ADBMonitor?
@@ -102,7 +163,6 @@ final class DeviceStore {
     private var alertReading = Scr01_V1_AlertReading()
     private var alertState = Scr01_V1_AlertState()
     private var pollTask: Task<Void, Never>?
-    private var pathMonitor: NWPathMonitor?
     private var refreshGeneration = 0
     private var consecutiveFailures = 0
     private var pollsSinceInfo = Int.max
@@ -165,21 +225,20 @@ final class DeviceStore {
         return parts.joined(separator: " · ")
     }
 
-    var isWiFiAllowed: Bool {
-        wifiMonitor.isAllowed(by: wifiWhitelist)
+    /// The router in use's base URL ("https://192.168.1.1"); nil when no router is.
+    var baseURL: String? {
+        guard let active = connections.active, active.kind == .router else { return nil }
+        return Self.normalizedAddress(active.routerAddress)?.baseURL
     }
 
-    var host: String? {
-        Self.normalizedAddress(baseAddress)?.host
-    }
-
+    /// The admin password of the connection in use (cached by ConnectionStore).
     private var currentPassword: String? {
-        host.flatMap(PasswordStore.password(for:))
+        connections.active.flatMap { connections.password(for: $0.id) }
     }
 
-    init() {
+    init(connections: ConnectionStore) {
+        self.connections = connections
         AlertPreferences.registerDefaults()
-        hasPassword = currentPassword != nil
     }
 
     /// What the user typed as a device address: `https://` is added when no scheme is
@@ -189,13 +248,9 @@ final class DeviceStore {
     }
 
     func start() {
-        wifiMonitor.onNetworkChange = { [weak self] in
-            self?.handleAccessChange()
-        }
-        // Location is only needed to read the SSID for the allowlist.
-        wifiMonitor.start(requestAuthorization: !wifiWhitelist.isEmpty)
         guard pollTask == nil else { return }
-        startPathMonitor()
+        // Network changes go to ConnectionStore, which chooses again and calls
+        // choiceMade(resumed:).
         observeSleep()
         pollTask = Task { [weak self] in
             await self?.refresh()
@@ -210,8 +265,6 @@ final class DeviceStore {
     func stop() {
         pollTask?.cancel()
         pollTask = nil
-        pathMonitor?.cancel()
-        pathMonitor = nil
     }
 
     /// A view that shows live data says it's on screen, so polling speeds up.
@@ -230,24 +283,37 @@ final class DeviceStore {
     /// Polls again right away at the normal rate, e.g. after the address changed.
     func retryNow(includeInfo: Bool = false) {
         consecutiveFailures = 0
+        if isRemote {
+            refreshRemote()
+            adb?.retryCompanionNow(userAsked: includeInfo)
+            return
+        }
         if includeInfo { pollsSinceInfo = Int.max }
+        guard isRouter else { return }
         Task { await refresh() }
     }
 
     func refresh() async {
         guard !isAsleep else { return }
-        wifiMonitor.refreshSSID()
-        if let reason = wifiMonitor.blockReason(whitelist: wifiWhitelist) {
-            revokeAccess(.blocked(reason))
+        if isRemote {
+            refreshRemote()
+            return
+        }
+        // No router in use, or the choice is being made again after a network change:
+        // nothing goes to a router address.
+        guard isRouter, connections.isSettled else {
+            if connections.active == nil { issue = connections.noConnectionIssue }
             return
         }
 
         if isLoading || readsFromCompanion { return }
-        guard let baseURL = Self.normalizedAddress(baseAddress)?.baseURL else {
+        guard let baseURL else {
             consecutiveFailures += 1
             issue = .invalidAddress
             return
         }
+        let connectionID = connections.active?.id
+        let network = connections.networkGeneration
 
         isLoading = true
         refreshGeneration += 1
@@ -269,11 +335,9 @@ final class DeviceStore {
                 previous: lastUpdated == nil ? nil : status
             )
             try Task.checkCancellation()
-            guard generation == refreshGeneration else { return }
-            if let reason = wifiMonitor.blockReason(whitelist: wifiWhitelist) {
-                revokeAccess(.blocked(reason))
-                return
-            }
+            // Still the same connection, and no network change since the request.
+            guard generation == refreshGeneration, connectionID == connections.active?.id,
+                  connections.isSettled, network == connections.networkGeneration else { return }
             if response.failed {
                 failed(DeviceIssue(response.issue))
             } else {
@@ -282,8 +346,43 @@ final class DeviceStore {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == refreshGeneration, !Task.isCancelled else { return }
+            guard generation == refreshGeneration, !Task.isCancelled, connectionID == connections.active?.id,
+                  connections.isSettled, network == connections.networkGeneration else { return }
             failed(.other(String(describing: error)))
+        }
+    }
+
+    /// Remote mode: no network here, the companion's state sets the issue. Only a
+    /// missing address or password is known without it.
+    private func refreshRemote() {
+        if remote == nil || currentPassword == nil {
+            issue = .companionNotSet
+        } else if issue == .companionNotSet {
+            issue = nil
+        }
+    }
+
+    /// The companion's state, from ADBMonitor. Remote mode only: in router mode the
+    /// page decides the issue.
+    func companionStateChanged(_ state: ADBMonitor.CompanionState) {
+        guard isRemote else { return }
+        switch state {
+        case .connecting:
+            break
+        case .live:
+            if issue?.isCompanionIssue == true { issue = nil }
+        case .failed(let failure):
+            issue = DeviceIssue(failure)
+        }
+    }
+
+    /// Remote mode with a companion that sends no page readings: the status from
+    /// Android's own readings (signal, battery, SIM). Usage and devices stay empty.
+    func applyAndroidReading() {
+        guard isRemote, !readsFromCompanion else { return }
+        if fillInFromADB() {
+            lastUpdated = Date()
+            if issue?.isCompanionIssue == true { issue = nil }
         }
     }
 
@@ -297,6 +396,7 @@ final class DeviceStore {
     }
 
     private func apply(_ response: Scr01_V1_FetchResponse, includedInfo: Bool) {
+        connections.markLive()
         let found = response.hasIssue ? DeviceIssue(response.issue) : nil
         // Without a sign-in, the core puts what this poll read (the signal, usage) over
         // the last signed-in reading, which keeps the rest.
@@ -352,6 +452,7 @@ final class DeviceStore {
                 next.radioStatusKnown = true
             }
         }
+        connections.markLive()
         if let level = adb.battery?.percent {
             next.batteryPercent = Int32(level)
         }
@@ -389,6 +490,7 @@ final class DeviceStore {
     }
 
     func turnScreenOff() {
+        guard isRouter else { return }
         Task {
             await adb?.turnScreenOff()
             try? await Task.sleep(for: .seconds(1))
@@ -396,30 +498,17 @@ final class DeviceStore {
         }
     }
 
+    /// At most one chart point per 5 s: the chart changes only when the history does.
     private func recordSignal(_ status: DeviceStatus) {
         guard let percent = status.signal else { return }
-        let now = Date()
-        signalHistory.append(SignalSample(date: now, percent: percent, technology: status.radioTechnology))
-        let cutoff = now.addingTimeInterval(-3600)
-        if let first = signalHistory.firstIndex(where: { $0.date >= cutoff }), first > 0 {
-            signalHistory.removeFirst(first)
+        if signalRecorder.record(SignalSample(date: Date(), percent: percent, technology: status.radioTechnology)) {
+            signalChart = signalRecorder.drawn
         }
     }
 
-    // MARK: - Password
-
-    func setPassword(_ password: String) {
-        guard let host else { return }
-        let trimmed = password.trimmingCharacters(in: .newlines)
-        PasswordStore.setPassword(trimmed.isEmpty ? nil : trimmed, for: host)
-        hasPassword = !trimmed.isEmpty
-        passwordRejected = false
-        Task {
-            if let sessionURL { await Core.forget(baseURL: sessionURL) }
-            retryNow(includeInfo: true)
-        }
-        // The companion signs in with the same password.
-        adb?.retryCompanionNow()
+    /// Readings stopped: the last one waiting in its window goes into the chart.
+    private func flushSignal() {
+        if signalRecorder.flush() { signalChart = signalRecorder.drawn }
     }
 
     // MARK: - Readings from the companion
@@ -430,7 +519,7 @@ final class DeviceStore {
     private(set) var readsFromCompanion = false
 
     func applyFromCompanion(_ response: Scr01_V1_FetchResponse) {
-        guard wifiMonitor.blockReason(whitelist: wifiWhitelist) == nil else { return }
+        guard connections.active != nil else { return }
         if !readsFromCompanion {
             readsFromCompanion = true
             // Drop a poll in flight, and the page session: the companion has its own.
@@ -448,51 +537,16 @@ final class DeviceStore {
     func companionReadingsEnded() {
         guard readsFromCompanion else { return }
         readsFromCompanion = false
+        flushSignal()
+        // Only a router has a page to poll; a companion keeps the last reading.
+        guard isRouter else { return }
         retryNow(includeInfo: true)
     }
 
     /// Frees the SCR01's admin session, e.g. before the app quits.
     func signOut() async {
+        guard isRouter else { return }
         if let sessionURL { await Core.signOut(baseURL: sessionURL) }
-    }
-
-    // MARK: - Wi‑Fi allowlist
-
-    func addWiFiNetwork(_ ssid: String) {
-        guard let trimmed = WiFiNetworkMonitor.canonicalize(ssid) else { return }
-        if wifiWhitelist.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            return
-        }
-        wifiWhitelist.append(trimmed)
-    }
-
-    func addCurrentWiFiNetwork() {
-        wifiMonitor.requestAuthorization()
-        wifiMonitor.refreshSSID()
-        guard let ssid = wifiMonitor.currentSSID else { return }
-        addWiFiNetwork(ssid)
-    }
-
-    func removeWiFiNetwork(_ ssid: String) {
-        wifiWhitelist.removeAll { $0.caseInsensitiveCompare(ssid) == .orderedSame }
-    }
-
-    private func handleAccessChange() {
-        wifiMonitor.refreshSSID()
-        if let reason = wifiMonitor.blockReason(whitelist: wifiWhitelist) {
-            revokeAccess(.blocked(reason))
-            return
-        }
-        retryNow()
-    }
-
-    private func revokeAccess(_ issue: DeviceIssue) {
-        refreshGeneration += 1
-        isLoading = false
-        status = DeviceStatus()
-        signalHistory = []
-        lastUpdated = nil
-        self.issue = issue
     }
 
     /// The core keeps one session per address. A new address signs the old one out
@@ -504,29 +558,15 @@ final class DeviceStore {
         }
         sessionURL = baseURL
         status = DeviceStatus()
-        signalHistory = []
+        signalRecorder.reset()
+        signalChart = []
         lastUpdated = nil
     }
 
-    // MARK: - Network and sleep
+    // MARK: - Sleep
 
-    /// Any network change (Wi‑Fi, Ethernet, VPN) may bring the SCR01 in or out of reach.
-    private func startPathMonitor() {
-        let monitor = NWPathMonitor()
-        // The first update only reports the current path; an extra poll then is harmless,
-        // as a poll already running makes it return at once.
-        monitor.pathUpdateHandler = { [weak self] path in
-            let satisfied = path.status == .satisfied
-            Task { @MainActor in
-                guard satisfied else { return }
-                self?.retryNow()
-                self?.adb?.retryCompanionNow()
-            }
-        }
-        monitor.start(queue: DispatchQueue(label: "scr01tray.path"))
-        pathMonitor = monitor
-    }
-
+    /// No polls while the Mac sleeps. After the wake, ConnectionStore chooses the
+    /// connection again (the network may be another) and then polls resume.
     private func observeSleep() {
         #if os(macOS)
         let center = NSWorkspace.shared.notificationCenter
@@ -536,8 +576,6 @@ final class DeviceStore {
         center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.isAsleep = false
-                self?.retryNow()
-                self?.adb?.retryCompanionNow()
             }
         }
         #endif

@@ -16,13 +16,16 @@ const (
 )
 
 // The Cinnamon accent overlay is preinstalled, so trusted: ours is bind-mounted
-// over it and sets config_voice_capable and config_device_volte_available.
+// over it and sets config_voice_capable and config_device_volte_available. The SMS
+// variant (android/voice-overlay/sms, its SHA in android/voice-overlay/sms/SHA256)
+// sets config_sms_capable too, and is used only while Enable SMS is on.
 const (
-	StockCinnamonSHA = "7a206d842ad6baa60a22e10df8b154dc92b76e4ee3f5006adfbca9c89e2d8f19"
-	OurCinnamonSHA   = "4c0d349c8a9f8a014808a527d679edb0ad17c1a938f8a01b99c262569aa80ba6"
-	CinnamonTarget   = "/product/overlay/AccentColorCinnamon/AccentColorCinnamonOverlay.apk"
-	CinnamonPackage  = "com.android.theme.color.cinnamon"
-	CinnamonIdmap    = "/data/resource-cache/product@overlay@AccentColorCinnamon@AccentColorCinnamonOverlay.apk@idmap"
+	StockCinnamonSHA  = "7a206d842ad6baa60a22e10df8b154dc92b76e4ee3f5006adfbca9c89e2d8f19"
+	OurCinnamonSHA    = "4c0d349c8a9f8a014808a527d679edb0ad17c1a938f8a01b99c262569aa80ba6"
+	OurSMSCinnamonSHA = "53ce1c076f7a71caba724a247095c4857ef0169e97f42a6c1e11fdb2f34e05bf"
+	CinnamonTarget    = "/product/overlay/AccentColorCinnamon/AccentColorCinnamonOverlay.apk"
+	CinnamonPackage   = "com.android.theme.color.cinnamon"
+	CinnamonIdmap     = "/data/resource-cache/product@overlay@AccentColorCinnamon@AccentColorCinnamonOverlay.apk@idmap"
 )
 
 // StateDir holds the overlay, the IMS switch backup and the voice helper's pidfile.
@@ -49,8 +52,11 @@ var busybox = "BB=; [ -x " + KSUBusybox + " ] && BB=" + KSUBusybox + "; "
 const imsPid = "set -- $(pidof com.sec.imsservice); P=$1; "
 
 // ProbeCommand prints key=value lines and the IMS switch lines; ParseProbe reads them.
+// cinsha is what init's namespace has at the Cinnamon target: stock or one of ours.
 var ProbeCommand = busybox + imsPid +
 	`echo "overlay=$(cmd overlay lookup android android:bool/config_voice_capable 2>&1)"; ` +
+	`echo "smscap=$(cmd overlay lookup android android:bool/config_sms_capable 2>&1)"; ` +
+	`echo "cinsha=$(nsenter -t 1 -m -- sha256sum ` + CinnamonTarget + ` 2>/dev/null | cut -d' ' -f1)"; ` +
 	`echo "ims=$P"; ` +
 	`[ -n "$P" ] && $BB nsenter -t "$P" -m -- grep -E 'name="(enableIms|enableServiceVolte)"' ` + IMSSwitchFile + ` 2>/dev/null; ` +
 	`echo "registered=$(dumpsys secims 2>/dev/null | grep -c 'VoLTE|REGISTERED')"`
@@ -63,6 +69,10 @@ type Probe struct {
 	// Registered is informational: the count format is not checked on every build.
 	Registered bool
 	IMSPid     string
+	// SMSCapable: config_sms_capable as the overlay manager looks it up.
+	SMSCapable bool
+	// BoundSHA is the SHA-256 at the Cinnamon target in init's namespace.
+	BoundSHA string
 }
 
 var switchLine = regexp.MustCompile(`name="(enableIms|enableServiceVolte)"\s+value="(\w+)"`)
@@ -87,6 +97,12 @@ func ParseProbe(output string) Probe {
 		switch key {
 		case "overlay":
 			p.VoiceCapable = strings.TrimSpace(value) == "true"
+		case "smscap":
+			p.SMSCapable = strings.TrimSpace(value) == "true"
+		case "cinsha":
+			if value = strings.TrimSpace(value); len(value) == 64 {
+				p.BoundSHA = value
+			}
 		case "ims":
 			if isDigits(value) {
 				p.IMSPid = value
@@ -118,25 +134,57 @@ const ExitUnexpectedOverlay = 5
 // framework, the zygotes (for processes still to start) and the phone.
 const namespaces = "1 $(pidof system_server) $(pidof zygote64) $(pidof zygote) $(pidof com.android.phone)"
 
-// OverlayBindCommand copies the overlay into StateDir and binds it over the
-// Cinnamon overlay in each namespace that still has the stock one.
-func OverlayBindCommand(apkPath string) string {
-	src := StateDir + "/voice-cinnamon.apk"
-	return "S=" + src + "; T=" + CinnamonTarget + "; " +
-		"mkdir -p " + StateDir + " && " +
-		`{ [ "$(sha256sum $S 2>/dev/null | cut -d' ' -f1)" = ` + OurCinnamonSHA + ` ] || cp ` + Quote(apkPath) + ` $S; } && ` +
-		"chmod 644 $S && chcon u:object_r:vendor_overlay_file:s0 $S || exit 4; " +
-		"for pid in " + namespaces + "; do " +
-		`case "$(nsenter -t $pid -m -- sha256sum $T 2>/dev/null | cut -d' ' -f1)" in ` +
-		OurCinnamonSHA + "|" + StockCinnamonSHA + ") ;; *) exit 5;; esac; done; " +
-		"for pid in " + namespaces + "; do " +
-		`[ "$(nsenter -t $pid -m -- sha256sum $T 2>/dev/null | cut -d' ' -f1)" = ` + StockCinnamonSHA + ` ] && ` +
-		"{ nsenter -t $pid -m -- mount -o bind $S $T || exit 6; }; done; exit 0"
+// OtherOverlay is the other one of our two overlay variants, or "".
+func OtherOverlay(sha string) string {
+	switch sha {
+	case OurCinnamonSHA:
+		return OurSMSCinnamonSHA
+	case OurSMSCinnamonSHA:
+		return OurCinnamonSHA
+	}
+	return ""
 }
 
-// OverlayEnableCommand makes the overlay manager read the overlay again.
-var OverlayEnableCommand = `n=0; while [ -n "$(pidof idmap2d)" ] && [ $n -lt 10 ]; do kill $(pidof idmap2d) 2>/dev/null; sleep 1; n=$((n+1)); done; ` +
-	"rm -f " + CinnamonIdmap + "; cmd overlay enable --user 0 " + CinnamonPackage
+// OverlayBindCommand copies the overlay at apkPath (whose SHA-256 is wantSHA) into
+// StateDir and binds it over the Cinnamon overlay in each namespace: over the stock
+// one, or in place of our other variant (unmounted first). Anything else at the
+// target: exit 5 before touching anything.
+func OverlayBindCommand(apkPath, wantSHA string) string {
+	base := apkPath[strings.LastIndex(apkPath, "/")+1:]
+	if base == "" {
+		base = "voice-cinnamon.apk"
+	}
+	other := OtherOverlay(wantSHA)
+	if other == "" {
+		other = "none"
+	}
+	sha := func(pid string) string {
+		return `"$(nsenter -t ` + pid + ` -m -- sha256sum $T 2>/dev/null | cut -d' ' -f1)"`
+	}
+	return "S=" + StateDir + "/" + Quote(base) + "; T=" + CinnamonTarget + "; W=" + wantSHA + "; O=" + other + "; " +
+		"mkdir -p " + StateDir + " && " +
+		`{ [ "$(sha256sum $S 2>/dev/null | cut -d' ' -f1)" = $W ] || cp ` + Quote(apkPath) + ` $S; } && ` +
+		"chmod 644 $S && chcon u:object_r:vendor_overlay_file:s0 $S || exit 4; " +
+		`[ "$(sha256sum $S 2>/dev/null | cut -d' ' -f1)" = $W ] || exit 4; ` +
+		"for pid in " + namespaces + "; do " +
+		"case " + sha("$pid") + " in $W|$O|" + StockCinnamonSHA + ") ;; *) exit 5;; esac; done; " +
+		"for pid in " + namespaces + "; do " +
+		"n=0; while [ " + sha("$pid") + " = $O ] && [ $n -lt 3 ]; do nsenter -t $pid -m -- umount $T || exit 6; n=$((n+1)); done; " +
+		"case " + sha("$pid") + " in " + StockCinnamonSHA + ") nsenter -t $pid -m -- mount -o bind $S $T || exit 6;; $W) ;; *) exit 6;; esac; " +
+		"done; exit 0"
+}
+
+// OverlayEnableCommand makes the overlay manager read the overlay again. When
+// switching between our variants it disables the overlay first: a resource set that
+// changed is not read again otherwise.
+func OverlayEnableCommand(switching bool) string {
+	command := `n=0; while [ -n "$(pidof idmap2d)" ] && [ $n -lt 10 ]; do kill $(pidof idmap2d) 2>/dev/null; sleep 1; n=$((n+1)); done; ` +
+		"rm -f " + CinnamonIdmap + "; cmd overlay enable --user 0 " + CinnamonPackage
+	if switching {
+		command = "cmd overlay disable --user 0 " + CinnamonPackage + "; " + command
+	}
+	return command
+}
 
 // PhoneRestartCommand restarts the phone process, which reads voice capability once.
 const PhoneRestartCommand = "kill -TERM $(pidof com.android.phone)"

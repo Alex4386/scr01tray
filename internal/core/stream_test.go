@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,5 +108,47 @@ func TestUnknownStreamDeliversError(t *testing.T) {
 	defer Close(id)
 	if event := <-events; event.GetError() == "" {
 		t.Errorf("%v", event)
+	}
+}
+
+// Concurrent first calls on a fresh login sign in once: one dial per address, and one
+// SignIn in flight per connection (a second is refused by the companion's limiter).
+func TestParallelFirstCallsSignInOnce(t *testing.T) {
+	var verified atomic.Int32
+	server, err := companion.Start(companion.Config{
+		Source:    source{},
+		DataDir:   t.TempDir(),
+		Addresses: []string{"127.0.0.1:0"},
+		VerifyPassword: func(_ context.Context, _, password string) error {
+			verified.Add(1)
+			time.Sleep(50 * time.Millisecond)
+			if password != "admin" {
+				return errors.New("wrong")
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Stop()
+	login := &pb.CompanionLogin{Address: server.Addresses()[0], Fingerprint: server.Fingerprint(), Password: "admin"}
+	request, _ := proto.Marshal(&pb.CompanionCallRequest{Login: login})
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			result := &pb.CallResult{}
+			_ = proto.Unmarshal(Call("companion.status", request), result)
+			if result.GetError() != "" {
+				t.Errorf("status: %s", result.GetError())
+			}
+		}()
+	}
+	wg.Wait()
+	if n := verified.Load(); n != 1 {
+		t.Errorf("%d sign-ins, want 1", n)
 	}
 }

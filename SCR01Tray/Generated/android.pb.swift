@@ -81,6 +81,148 @@ nonisolated enum Scr01_V1_RadioAccess: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+nonisolated enum Scr01_V1_MessageBox: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case unspecified // = 0
+  case inbox // = 1
+  case sent // = 2
+  case draft // = 3
+  case outbox // = 4
+  case failed // = 5
+  case queued // = 6
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .unspecified
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .inbox
+    case 2: self = .sent
+    case 3: self = .draft
+    case 4: self = .outbox
+    case 5: self = .failed
+    case 6: self = .queued
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .inbox: return 1
+    case .sent: return 2
+    case .draft: return 3
+    case .outbox: return 4
+    case .failed: return 5
+    case .queued: return 6
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Scr01_V1_MessageBox] = [
+    .unspecified,
+    .inbox,
+    .sent,
+    .draft,
+    .outbox,
+    .failed,
+    .queued,
+  ]
+
+}
+
+nonisolated enum Scr01_V1_Delivery: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case unspecified // = 0
+  case received // = 1
+  case sending // = 2
+  case sent // = 3
+  case delivered // = 4
+  case failed // = 5
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .unspecified
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .received
+    case 2: self = .sending
+    case 3: self = .sent
+    case 4: self = .delivered
+    case 5: self = .failed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .received: return 1
+    case .sending: return 2
+    case .sent: return 3
+    case .delivered: return 4
+    case .failed: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Scr01_V1_Delivery] = [
+    .unspecified,
+    .received,
+    .sending,
+    .sent,
+    .delivered,
+    .failed,
+  ]
+
+}
+
+nonisolated enum Scr01_V1_MessageKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case unspecified // = 0
+  case sms // = 1
+  case mms // = 2
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .unspecified
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .sms
+    case 2: self = .mms
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .sms: return 1
+    case .mms: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Scr01_V1_MessageKind] = [
+    .unspecified,
+    .sms,
+    .mms,
+  ]
+
+}
+
 /// One radio's signal, in the units Android reports. Unset where the modem gives none.
 nonisolated struct Scr01_V1_CellMetrics: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -451,6 +593,34 @@ nonisolated struct Scr01_V1_SmsMessage: Sendable {
 
   var read: Bool = false
 
+  /// The conversation: Android's thread_id. 0 from older companions.
+  var threadID: Int64 = 0
+
+  /// Telephony's type column; the enum's numbers are its values.
+  var box: Scr01_V1_MessageBox = .unspecified
+
+  /// Filled by the companion from box and raw_status.
+  var delivery: Scr01_V1_Delivery = .unspecified
+
+  var dateSentMs: Int64 = 0
+
+  /// SMS when unset (older companions).
+  var kind: Scr01_V1_MessageKind = .unspecified
+
+  /// Telephony's status column: -1 none, below 32 done, below 64 pending, else failed.
+  var rawStatus: Int32 = 0
+
+  var errorCode: Int32 = 0
+
+  /// As people write the number (010-1234-5678).
+  var displayAddress: String = String()
+
+  /// An MMS notification not downloaded yet (this build: every MMS row).
+  var mmsPending: Bool = false
+
+  /// 16-24 are kept for MMS: subject, parts, addresses.
+  var mmsExpiryMs: Int64 = 0
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -621,6 +791,18 @@ fileprivate nonisolated let _protobuf_package = "scr01.v1"
 
 nonisolated extension Scr01_V1_RadioAccess: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0RADIO_ACCESS_UNSPECIFIED\0\u{1}RADIO_ACCESS_NONE\0\u{1}RADIO_ACCESS_LTE\0\u{1}RADIO_ACCESS_LTE_CA\0\u{1}RADIO_ACCESS_NR_NSA\0\u{1}RADIO_ACCESS_NR_SA\0\u{1}RADIO_ACCESS_OTHER\0")
+}
+
+nonisolated extension Scr01_V1_MessageBox: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MESSAGE_BOX_UNSPECIFIED\0\u{1}MESSAGE_BOX_INBOX\0\u{1}MESSAGE_BOX_SENT\0\u{1}MESSAGE_BOX_DRAFT\0\u{1}MESSAGE_BOX_OUTBOX\0\u{1}MESSAGE_BOX_FAILED\0\u{1}MESSAGE_BOX_QUEUED\0")
+}
+
+nonisolated extension Scr01_V1_Delivery: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DELIVERY_UNSPECIFIED\0\u{1}DELIVERY_RECEIVED\0\u{1}DELIVERY_SENDING\0\u{1}DELIVERY_SENT\0\u{1}DELIVERY_DELIVERED\0\u{1}DELIVERY_FAILED\0")
+}
+
+nonisolated extension Scr01_V1_MessageKind: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MESSAGE_KIND_UNSPECIFIED\0\u{1}MESSAGE_KIND_SMS\0\u{1}MESSAGE_KIND_MMS\0")
 }
 
 nonisolated extension Scr01_V1_CellMetrics: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -1044,7 +1226,7 @@ nonisolated extension Scr01_V1_UsageWindowRequest: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Scr01_V1_SmsMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".SmsMessage"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}address\0\u{3}date_ms\0\u{1}body\0\u{1}read\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}address\0\u{3}date_ms\0\u{1}body\0\u{1}read\0\u{3}thread_id\0\u{1}box\0\u{1}delivery\0\u{3}date_sent_ms\0\u{1}kind\0\u{3}raw_status\0\u{3}error_code\0\u{3}display_address\0\u{3}mms_pending\0\u{3}mms_expiry_ms\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1057,6 +1239,16 @@ nonisolated extension Scr01_V1_SmsMessage: SwiftProtobuf.Message, SwiftProtobuf.
       case 3: try { try decoder.decodeSingularInt64Field(value: &self.dateMs) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.body) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.read) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.threadID) }()
+      case 7: try { try decoder.decodeSingularEnumField(value: &self.box) }()
+      case 8: try { try decoder.decodeSingularEnumField(value: &self.delivery) }()
+      case 9: try { try decoder.decodeSingularInt64Field(value: &self.dateSentMs) }()
+      case 10: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 11: try { try decoder.decodeSingularInt32Field(value: &self.rawStatus) }()
+      case 12: try { try decoder.decodeSingularInt32Field(value: &self.errorCode) }()
+      case 13: try { try decoder.decodeSingularStringField(value: &self.displayAddress) }()
+      case 14: try { try decoder.decodeSingularBoolField(value: &self.mmsPending) }()
+      case 15: try { try decoder.decodeSingularInt64Field(value: &self.mmsExpiryMs) }()
       default: break
       }
     }
@@ -1078,6 +1270,36 @@ nonisolated extension Scr01_V1_SmsMessage: SwiftProtobuf.Message, SwiftProtobuf.
     if self.read != false {
       try visitor.visitSingularBoolField(value: self.read, fieldNumber: 5)
     }
+    if self.threadID != 0 {
+      try visitor.visitSingularInt64Field(value: self.threadID, fieldNumber: 6)
+    }
+    if self.box != .unspecified {
+      try visitor.visitSingularEnumField(value: self.box, fieldNumber: 7)
+    }
+    if self.delivery != .unspecified {
+      try visitor.visitSingularEnumField(value: self.delivery, fieldNumber: 8)
+    }
+    if self.dateSentMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.dateSentMs, fieldNumber: 9)
+    }
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 10)
+    }
+    if self.rawStatus != 0 {
+      try visitor.visitSingularInt32Field(value: self.rawStatus, fieldNumber: 11)
+    }
+    if self.errorCode != 0 {
+      try visitor.visitSingularInt32Field(value: self.errorCode, fieldNumber: 12)
+    }
+    if !self.displayAddress.isEmpty {
+      try visitor.visitSingularStringField(value: self.displayAddress, fieldNumber: 13)
+    }
+    if self.mmsPending != false {
+      try visitor.visitSingularBoolField(value: self.mmsPending, fieldNumber: 14)
+    }
+    if self.mmsExpiryMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.mmsExpiryMs, fieldNumber: 15)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1087,6 +1309,16 @@ nonisolated extension Scr01_V1_SmsMessage: SwiftProtobuf.Message, SwiftProtobuf.
     if lhs.dateMs != rhs.dateMs {return false}
     if lhs.body != rhs.body {return false}
     if lhs.read != rhs.read {return false}
+    if lhs.threadID != rhs.threadID {return false}
+    if lhs.box != rhs.box {return false}
+    if lhs.delivery != rhs.delivery {return false}
+    if lhs.dateSentMs != rhs.dateSentMs {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.rawStatus != rhs.rawStatus {return false}
+    if lhs.errorCode != rhs.errorCode {return false}
+    if lhs.displayAddress != rhs.displayAddress {return false}
+    if lhs.mmsPending != rhs.mmsPending {return false}
+    if lhs.mmsExpiryMs != rhs.mmsExpiryMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

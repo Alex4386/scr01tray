@@ -57,12 +57,19 @@ struct ADBRunner: Sendable {
     /// and would hold a pipe open.
     func run(_ arguments: [String], timeout: TimeInterval = 15) async throws -> Output {
         let executable = executable
-        return try await Task.detached(priority: .utility) {
-            try Self.runBlocking(executable, arguments, timeout: timeout)
-        }.value
+        // On a dispatch queue, not a detached task: the wait below blocks its thread for
+        // up to the timeout, which must not hold a thread of Swift concurrency's
+        // cooperative pool.
+        return try await withCheckedThrowingContinuation { continuation in
+            Self.queue.async {
+                continuation.resume(with: Result { try Self.runBlocking(executable, arguments, timeout: timeout) })
+            }
+        }
     }
 
-    /// Runs off the main actor, from `run`. Blocks until adb exits or times out.
+    private static let queue = DispatchQueue(label: "scr01tray.adb", qos: .utility, attributes: .concurrent)
+
+    /// Runs on `queue`, from `run`. Blocks until adb exits or times out.
     private static func runBlocking(_ executable: URL, _ arguments: [String], timeout: TimeInterval) throws -> Output {
         let directory = FileManager.default.temporaryDirectory
         let outURL = directory.appendingPathComponent("adb-\(UUID().uuidString).out")

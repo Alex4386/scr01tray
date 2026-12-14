@@ -1,0 +1,11 @@
+<!-- SCR01 Tray: the source of the companion's assets/voice-sms-cinnamon.apk, the overlay used
+     while the companion's "Enable SMS (root)" is on. Like ../cinnamon (voice-cinnamon.apk),
+     the companion bind-mounts it over the stock Cinnamon accent overlay with root, so it goes
+     away on reboot. Its resources are ./res: config_voice_capable,
+     config_device_volte_available and config_sms_capable true. The shipped asset is this built
+     with aapt2 and signed; its SHA-256 is in ./SHA256, which internal/voice pins. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.android.theme.color.cinnamon">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+    <overlay android:targetPackage="android" android:priority="1" android:category="android.theme.customization.accent_color" />
+    <application android:hasCode="false" android:label="SCR01 Tray voice and SMS" />
+</manifest>

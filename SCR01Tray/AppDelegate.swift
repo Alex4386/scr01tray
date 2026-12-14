@@ -56,13 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// Set by the app, so quitting can sign out of the SCR01 first.
-    var store: DeviceStore?
-
     /// Signs out of the SCR01 before quitting, so its admin page is free right away
     /// instead of after 5 minutes. Gives up after 2 seconds.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let store else { return .terminateNow }
+        let store = AppModel.shared.store
         Task { @MainActor in
             let signOut = Task { await store.signOut() }
             let timeout = Task {

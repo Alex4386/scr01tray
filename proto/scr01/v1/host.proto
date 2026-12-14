@@ -8,6 +8,7 @@ package scr01.v1;
 import "scr01/v1/android.proto";
 
 import "scr01/v1/companion.proto";
+import "scr01/v1/messages.proto";
 
 option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
 option java_multiple_files = true;
@@ -22,6 +23,9 @@ message HostStartRequest {
   string native_library_dir = 2;
   // The app's APK (ApplicationInfo.sourceDir): the radio tool's CLASSPATH for app_process.
   string apk_path = 3;
+  // Listen on every interface ([::]:50551, IPv4 and IPv6): the companion app's
+  // "Allow remote connections", off by default.
+  bool allow_remote = 4;
 }
 
 // host.stop: Empty in, Empty out.
@@ -47,6 +51,12 @@ message HostStateResponse {
   // Two-way call audio is ready, or why not (as Capabilities.call_audio and _detail).
   bool call_audio = 8;
   string call_audio_detail = 9;
+  // Listening on every interface (allow_remote).
+  bool remote = 10;
+  // The certificate's SHA-256, hex, to compare with a client's.
+  string fingerprint = 11;
+  // Where ringing calls are pushed (no handle, no key).
+  repeated HostPushTarget push_targets = 12;
 }
 
 message HostSession {
@@ -54,6 +64,8 @@ message HostSession {
   string name = 2;
   int64 signed_in_ms = 3;
   int64 last_used_ms = 4;
+  // Signed in from outside the SCR01's Wi‑Fi (not a private IPv4 address).
+  bool remote = 5;
 }
 
 // host.signOut: one device, or every device when id is empty. Empty out.
@@ -67,6 +79,8 @@ message HostSignOutRequest {
 // streams read again at once. Empty out.
 message HostChangedRequest {
   HostChange change = 1;
+  // The SMS row that changed, when known.
+  int64 message_id = 2;
 }
 
 enum HostChange {
@@ -75,6 +89,8 @@ enum HostChange {
   HOST_CHANGE_STATUS = 1;
   // An SMS arrived.
   HOST_CHANGE_MESSAGES = 2;
+  // The default SMS app or the SMS role changed.
+  HOST_CHANGE_MESSAGING_STATE = 3;
 }
 
 // What the library asks the app for: Host.handle(op, request) in Kotlin.
@@ -107,6 +123,16 @@ enum HostOp {
   HOST_OP_CODEC_PROCESS = 11;
   // HostCodecCloseRequest in, nothing out. An unknown id is ignored.
   HOST_OP_CODEC_CLOSE = 12;
+  // Nothing in, HostMessagingStateResponse out.
+  HOST_OP_MESSAGING_STATE = 13;
+  // HostConversationsRequest in, HostConversationsResponse out.
+  HOST_OP_CONVERSATIONS = 14;
+  // HostSendSmsRequest in, HostSendSmsResponse out.
+  HOST_OP_SEND_SMS = 15;
+  // MarkReadRequest in, MarkReadResponse out.
+  HOST_OP_MARK_READ = 16;
+  // Nothing in, HostRoleRefreshResponse out: flip the RoleRefresh alias.
+  HOST_OP_SMS_ROLE_REFRESH = 17;
 }
 
 message HostCallLogRequest {
@@ -192,6 +218,11 @@ message HostUsageResponse {
 
 message HostMessagesRequest {
   int32 limit = 1;
+  int64 thread_id = 2;
+  int64 before_date_ms = 3;
+  bool all_boxes = 4;
+  // Only these SMS ids, when set.
+  repeated int64 ids = 5;
 }
 
 message HostMessagesResponse {
@@ -207,4 +238,61 @@ message HostBootResponse {
 
 message HostInstallRequest {
   string path = 1;
+}
+
+message HostMessagingStateResponse {
+  string default_package = 1;
+  bool role_available = 2;
+  bool role_held = 3;
+  bool sms_capable = 4;
+  repeated string missing_permissions = 5;
+  string sms_format = 6;
+}
+
+message HostConversationsRequest {
+  int32 limit = 1;
+  int64 thread_id = 2;
+}
+
+message HostConversationsResponse {
+  repeated Conversation conversations = 1;
+}
+
+message HostSendSmsRequest {
+  string address = 1;
+  string body = 2;
+}
+
+message HostSendSmsResponse {
+  // 0 when another app is the SMS app (the framework writes the row).
+  int64 id = 1;
+  int64 thread_id = 2;
+  int32 parts = 3;
+}
+
+message HostRoleRefreshResponse {
+  bool toggled = 1;
+}
+
+// host.mmsNotification: the WAP push's data, MmsNotification out.
+message HostMmsPushRequest {
+  bytes pdu = 1;
+}
+
+// host.messaging: Empty in, MessagingState out.
+// host.setMessaging: MessagingSettings in, MessagingState out.
+
+message HostPushTarget {
+  string client_id = 1;
+  string name = 2;
+  int64 registered_ms = 3;
+  int64 expires_ms = 4;
+  int64 last_sent_ms = 5;
+  string last_result = 6;
+  bool sandbox = 7;
+}
+
+// host.removePushTarget: Empty out.
+message HostRemovePushTargetRequest {
+  string client_id = 1;
 }

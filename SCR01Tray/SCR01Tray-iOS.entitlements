@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- VoIP pushes (PushKit): development for Debug, production otherwise (project.yml). -->
+	<key>aps-environment</key>
+	<string>$(SCR01_APS_ENVIRONMENT)</string>
 	<!-- NEHotspotNetwork.fetchCurrent: the Wi‑Fi name, for the allowlist. -->
 	<key>com.apple.developer.networking.wifi-info</key>
 	<true/>

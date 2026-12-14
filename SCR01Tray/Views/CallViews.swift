@@ -66,7 +66,7 @@ struct CallCard: View {
                 .help("Hide")
                 .accessibilityLabel("Hide")
             }
-            if call.state == .ringing, adb.canAnswerWithAudio(call) {
+            if call.state == .ringing, adb.canAnswerWithAudio(call), !heldByCallKit {
                 Button(action: answer) {
                     Image(systemName: "phone.fill")
                         .font(.system(size: 17, weight: .semibold))
@@ -80,19 +80,30 @@ struct CallCard: View {
                 .accessibilityLabel("Answer")
                 .keyboardShortcut(keyboardShortcuts ? .defaultAction : nil)
             }
-            Button(action: end) {
-                Image(systemName: "phone.down.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Color.red, in: Circle())
+            if !heldByCallKit {
+                endButton
             }
-            .buttonStyle(.plain)
-            .disabled(isEnding)
-            .help(endLabel)
-            .accessibilityLabel(endLabel)
-            .keyboardShortcut(keyboardShortcuts && call.state == .ringing ? .cancelAction : nil)
         }
+    }
+
+    /// iOS: CallKit shows this call with its own Answer and Decline.
+    private var heldByCallKit: Bool {
+        call.state == .ringing && adb.callKitHold?.holds(call) == true
+    }
+
+    private var endButton: some View {
+        Button(action: end) {
+            Image(systemName: "phone.down.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Color.red, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isEnding)
+        .help(endLabel)
+        .accessibilityLabel(endLabel)
+        .keyboardShortcut(keyboardShortcuts && call.state == .ringing ? .cancelAction : nil)
     }
 
     private var endLabel: LocalizedStringKey {
@@ -155,7 +166,7 @@ struct CallCard: View {
         isEnding = true
         error = nil
         Task {
-            error = await adb.endCall()
+            error = await adb.requestEnd()
             isEnding = false
         }
     }
@@ -164,7 +175,7 @@ struct CallCard: View {
         isAnswering = true
         error = nil
         Task {
-            error = await adb.answerCall()
+            error = await adb.requestAnswer()
             isAnswering = false
         }
     }
@@ -227,39 +238,69 @@ final class CallerNames {
     }
 }
 
-/// Calling from the SCR01, laid out like the Phone app: recent calls, and a keypad.
+/// The Mac's Call window: recents beside the keypad.
 struct DialView: View {
+    var body: some View {
+        CallsView(layout: .split)
+            #if os(macOS)
+            .frame(width: 640, height: 560)
+            #endif
+    }
+}
+
+/// Calling from the SCR01, laid out like the Phone app: recent calls, and a keypad.
+/// Split puts them side by side (the Mac's Call window, the Calls tab on the Mac and
+/// iPad); stacked is the iPhone's list of recents with the keypad as a sheet.
+struct CallsView: View {
+    enum Layout { case split, stacked }
+
     @Environment(ADBMonitor.self) private var adb
-    @Environment(\.dismiss) private var dismiss
+    var layout: Layout
     @State private var number = ""
     @State private var isDialing = false
     @State private var error: String?
+    @State private var showsKeypad = false
 
     var body: some View {
-        #if os(macOS)
-        HStack(spacing: 0) {
-            RecentCallsList(number: $number, call: call)
-                .frame(width: 300)
-            Divider()
-            keypadOrCall
-                .frame(width: 340)
-        }
-        .frame(height: 560)
-        .task { await adb.loadRecentCalls() }
-        #else
-        keypadOrCall
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        RecentCallsList(number: $number, call: call)
-                            .navigationTitle("Recents")
-                            .task { await adb.loadRecentCalls() }
-                    } label: {
-                        Label("Recents", systemImage: "clock")
-                    }
+        Group {
+            switch layout {
+            case .split:
+                HStack(spacing: 0) {
+                    RecentCallsList(number: $number, call: call)
+                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
+                    Divider()
+                    keypadOrCall
+                        .frame(minWidth: 340, maxWidth: .infinity)
                 }
+            case .stacked:
+                RecentCallsList(number: $number, call: call)
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button {
+                                showsKeypad = true
+                            } label: {
+                                Label("Keypad", systemImage: "circle.grid.3x3.fill")
+                            }
+                        }
+                    }
+                    .sheet(isPresented: $showsKeypad) {
+                        NavigationStack {
+                            keypadOrCall
+                                .navigationTitle("Keypad")
+                                #if os(iOS)
+                                .navigationBarTitleDisplayMode(.inline)
+                                #endif
+                                .toolbar {
+                                    ToolbarItem(placement: .cancellationAction) {
+                                        Button("Done") { showsKeypad = false }
+                                    }
+                                }
+                        }
+                        .presentationDetents([.medium, .large])
+                    }
             }
-        #endif
+        }
+        .task { await adb.loadRecentCalls() }
     }
 
     /// The keypad, or while a call is active, the call and its audio controls: keys
@@ -282,6 +323,7 @@ struct DialView: View {
         VStack(spacing: 16) {
             NumberField(number: $number, onCall: { call(number) })
                 .padding(.top, 20)
+                .frame(maxWidth: 320)
             Keypad(number: $number)
             Button { call(number) } label: {
                 Image(systemName: "phone.fill")
@@ -326,13 +368,11 @@ struct DialView: View {
         isDialing = true
         error = nil
         Task {
-            error = await adb.placeCall(number)
+            error = await adb.requestCall(number)
             isDialing = false
             if error == nil {
                 self.number = ""
-                #if os(iOS)
-                dismiss()
-                #endif
+                showsKeypad = false
             }
         }
     }

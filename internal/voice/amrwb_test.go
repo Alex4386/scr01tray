@@ -104,3 +104,81 @@ func TestDescribe(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func randomFrame(ft uint8, seed byte) Frame {
+	f := Frame{Type: ft, Good: true, Data: make([]byte, speechBytes[ft])}
+	for i := range f.Data {
+		f.Data[i] = seed + byte(i*37)
+	}
+	// Bits past the frame's length are zero, as an encoder leaves them.
+	if bitsUsed := speechBits[ft] % 8; bitsUsed != 0 && len(f.Data) > 0 {
+		f.Data[len(f.Data)-1] &= byte(0xff << (8 - bitsUsed))
+	}
+	return f
+}
+
+func TestBandwidthEfficientRoundTrip(t *testing.T) {
+	for ft := uint8(0); ft <= FTSID; ft++ {
+		f := randomFrame(ft, ft+1)
+		packed := PackBandwidthEfficient(7, []Frame{f})
+		if want := (4 + 6 + speechBits[ft] + 7) / 8; len(packed) != want {
+			t.Errorf("ft %d: %d bytes, want %d", ft, len(packed), want)
+		}
+		cmr, frames, err := ParseBandwidthEfficient(packed)
+		if err != nil || cmr != 7 || len(frames) != 1 || frames[0].Type != ft || !frames[0].Good || !bytes.Equal(frames[0].Data, f.Data) {
+			t.Errorf("ft %d: %d %+v %v", ft, cmr, frames, err)
+		}
+		format, _, _, err := ParsePayload(packed, FormatUnknown)
+		if err != nil || format != FormatBandwidthEfficient {
+			t.Errorf("ft %d: found %v %v", ft, format, err)
+		}
+	}
+	frames := []Frame{randomFrame(2, 3), randomFrame(FTSID, 4), NoData()}
+	cmr, got, err := ParseBandwidthEfficient(PackBandwidthEfficient(NoRequest, frames))
+	if err != nil || cmr != NoRequest || len(got) != 3 || got[2].Type != FTNoData || !bytes.Equal(got[1].Data, frames[1].Data) {
+		t.Fatalf("several: %+v %v", got, err)
+	}
+}
+
+func TestPayloadFormatsAreToldApart(t *testing.T) {
+	for _, ft := range []uint8{0, 1, 2, 5, 8, FTSID} {
+		f := randomFrame(ft, 9)
+		oa := PackOctetAligned(NoRequest, []Frame{f})
+		be := PackBandwidthEfficient(NoRequest, []Frame{f})
+		if format, _, frames, err := ParsePayload(oa, FormatUnknown); err != nil || format != FormatOctetAligned || frames[0].Type != ft {
+			t.Errorf("ft %d octet-aligned (%d bytes): %v %v", ft, len(oa), format, err)
+		}
+		if format, _, frames, err := ParsePayload(be, FormatUnknown); err != nil || format != FormatBandwidthEfficient || frames[0].Type != ft {
+			t.Errorf("ft %d bandwidth-efficient (%d bytes): %v %v", ft, len(be), format, err)
+		}
+	}
+	// Mode 2: 34 bytes octet-aligned, 33 bandwidth-efficient; mode 8: 62 and 61.
+	if len(PackOctetAligned(NoRequest, []Frame{randomFrame(2, 1)})) != 34 || len(PackBandwidthEfficient(NoRequest, []Frame{randomFrame(2, 1)})) != 33 ||
+		len(PackOctetAligned(NoRequest, []Frame{randomFrame(8, 1)})) != 62 || len(PackBandwidthEfficient(NoRequest, []Frame{randomFrame(8, 1)})) != 61 {
+		t.Error("lengths")
+	}
+}
+
+func TestOctetAlignedWithTrailingBytes(t *testing.T) {
+	f := randomFrame(2, 5)
+	oa := PackOctetAligned(NoRequest, []Frame{f})
+	// Up to 3 bytes of padding is still exactly octet-aligned.
+	if format, _, _, err := ParsePayload(append(append([]byte(nil), oa...), 0, 0, 0), FormatUnknown); err != nil || format != FormatOctetAligned {
+		t.Errorf("padded: %v %v", format, err)
+	}
+	// More is not exact, but still read leniently, as before: our own calls keep working.
+	long := append(append([]byte(nil), oa...), bytes.Repeat([]byte{1}, 10)...)
+	if _, _, err := exactOctetAligned(long); err == nil {
+		t.Error("trailing garbage accepted as exact")
+	}
+	if format, _, frames, err := ParsePayload(long, FormatUnknown); err != nil || format != FormatOctetAligned || frames[0].Type != 2 {
+		t.Errorf("lenient: %v %v", format, err)
+	}
+	// A stream known to be bandwidth-efficient is read only so.
+	if _, _, _, err := ParsePayload(oa, FormatBandwidthEfficient); err == nil {
+		t.Error("octet-aligned read as bandwidth-efficient")
+	}
+	if _, _, _, err := ParsePayload([]byte{0xF0}, FormatUnknown); err == nil {
+		t.Error("one byte parsed")
+	}
+}

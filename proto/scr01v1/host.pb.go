@@ -33,6 +33,8 @@ const (
 	HostChange_HOST_CHANGE_STATUS HostChange = 1
 	// An SMS arrived.
 	HostChange_HOST_CHANGE_MESSAGES HostChange = 2
+	// The default SMS app or the SMS role changed.
+	HostChange_HOST_CHANGE_MESSAGING_STATE HostChange = 3
 )
 
 // Enum value maps for HostChange.
@@ -41,11 +43,13 @@ var (
 		0: "HOST_CHANGE_UNSPECIFIED",
 		1: "HOST_CHANGE_STATUS",
 		2: "HOST_CHANGE_MESSAGES",
+		3: "HOST_CHANGE_MESSAGING_STATE",
 	}
 	HostChange_value = map[string]int32{
-		"HOST_CHANGE_UNSPECIFIED": 0,
-		"HOST_CHANGE_STATUS":      1,
-		"HOST_CHANGE_MESSAGES":    2,
+		"HOST_CHANGE_UNSPECIFIED":     0,
+		"HOST_CHANGE_STATUS":          1,
+		"HOST_CHANGE_MESSAGES":        2,
+		"HOST_CHANGE_MESSAGING_STATE": 3,
 	}
 )
 
@@ -108,6 +112,16 @@ const (
 	HostOp_HOST_OP_CODEC_PROCESS HostOp = 11
 	// HostCodecCloseRequest in, nothing out. An unknown id is ignored.
 	HostOp_HOST_OP_CODEC_CLOSE HostOp = 12
+	// Nothing in, HostMessagingStateResponse out.
+	HostOp_HOST_OP_MESSAGING_STATE HostOp = 13
+	// HostConversationsRequest in, HostConversationsResponse out.
+	HostOp_HOST_OP_CONVERSATIONS HostOp = 14
+	// HostSendSmsRequest in, HostSendSmsResponse out.
+	HostOp_HOST_OP_SEND_SMS HostOp = 15
+	// MarkReadRequest in, MarkReadResponse out.
+	HostOp_HOST_OP_MARK_READ HostOp = 16
+	// Nothing in, HostRoleRefreshResponse out: flip the RoleRefresh alias.
+	HostOp_HOST_OP_SMS_ROLE_REFRESH HostOp = 17
 )
 
 // Enum value maps for HostOp.
@@ -126,21 +140,31 @@ var (
 		10: "HOST_OP_CODEC_OPEN",
 		11: "HOST_OP_CODEC_PROCESS",
 		12: "HOST_OP_CODEC_CLOSE",
+		13: "HOST_OP_MESSAGING_STATE",
+		14: "HOST_OP_CONVERSATIONS",
+		15: "HOST_OP_SEND_SMS",
+		16: "HOST_OP_MARK_READ",
+		17: "HOST_OP_SMS_ROLE_REFRESH",
 	}
 	HostOp_value = map[string]int32{
-		"HOST_OP_UNSPECIFIED":   0,
-		"HOST_OP_MESSAGES":      1,
-		"HOST_OP_BOOT":          2,
-		"HOST_OP_INSTALL":       3,
-		"HOST_OP_USAGE":         4,
-		"HOST_OP_END_CALL":      5,
-		"HOST_OP_PLACE_CALL":    6,
-		"HOST_OP_CALLS":         7,
-		"HOST_OP_CALL_LOG":      8,
-		"HOST_OP_ANSWER_CALL":   9,
-		"HOST_OP_CODEC_OPEN":    10,
-		"HOST_OP_CODEC_PROCESS": 11,
-		"HOST_OP_CODEC_CLOSE":   12,
+		"HOST_OP_UNSPECIFIED":      0,
+		"HOST_OP_MESSAGES":         1,
+		"HOST_OP_BOOT":             2,
+		"HOST_OP_INSTALL":          3,
+		"HOST_OP_USAGE":            4,
+		"HOST_OP_END_CALL":         5,
+		"HOST_OP_PLACE_CALL":       6,
+		"HOST_OP_CALLS":            7,
+		"HOST_OP_CALL_LOG":         8,
+		"HOST_OP_ANSWER_CALL":      9,
+		"HOST_OP_CODEC_OPEN":       10,
+		"HOST_OP_CODEC_PROCESS":    11,
+		"HOST_OP_CODEC_CLOSE":      12,
+		"HOST_OP_MESSAGING_STATE":  13,
+		"HOST_OP_CONVERSATIONS":    14,
+		"HOST_OP_SEND_SMS":         15,
+		"HOST_OP_MARK_READ":        16,
+		"HOST_OP_SMS_ROLE_REFRESH": 17,
 	}
 )
 
@@ -229,7 +253,10 @@ type HostStartRequest struct {
 	// libscr01pty.so, is there.
 	NativeLibraryDir string `protobuf:"bytes,2,opt,name=native_library_dir,json=nativeLibraryDir,proto3" json:"native_library_dir,omitempty"`
 	// The app's APK (ApplicationInfo.sourceDir): the radio tool's CLASSPATH for app_process.
-	ApkPath       string `protobuf:"bytes,3,opt,name=apk_path,json=apkPath,proto3" json:"apk_path,omitempty"`
+	ApkPath string `protobuf:"bytes,3,opt,name=apk_path,json=apkPath,proto3" json:"apk_path,omitempty"`
+	// Listen on every interface ([::]:50551, IPv4 and IPv6): the companion app's
+	// "Allow remote connections", off by default.
+	AllowRemote   bool `protobuf:"varint,4,opt,name=allow_remote,json=allowRemote,proto3" json:"allow_remote,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -283,6 +310,13 @@ func (x *HostStartRequest) GetApkPath() string {
 		return x.ApkPath
 	}
 	return ""
+}
+
+func (x *HostStartRequest) GetAllowRemote() bool {
+	if x != nil {
+		return x.AllowRemote
+	}
+	return false
 }
 
 // host.state: the server, root and signed-in devices, for the app's screen.
@@ -347,8 +381,14 @@ type HostStateResponse struct {
 	// Two-way call audio is ready, or why not (as Capabilities.call_audio and _detail).
 	CallAudio       bool   `protobuf:"varint,8,opt,name=call_audio,json=callAudio,proto3" json:"call_audio,omitempty"`
 	CallAudioDetail string `protobuf:"bytes,9,opt,name=call_audio_detail,json=callAudioDetail,proto3" json:"call_audio_detail,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Listening on every interface (allow_remote).
+	Remote bool `protobuf:"varint,10,opt,name=remote,proto3" json:"remote,omitempty"`
+	// The certificate's SHA-256, hex, to compare with a client's.
+	Fingerprint string `protobuf:"bytes,11,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// Where ringing calls are pushed (no handle, no key).
+	PushTargets   []*HostPushTarget `protobuf:"bytes,12,rep,name=push_targets,json=pushTargets,proto3" json:"push_targets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *HostStateResponse) Reset() {
@@ -444,12 +484,35 @@ func (x *HostStateResponse) GetCallAudioDetail() string {
 	return ""
 }
 
+func (x *HostStateResponse) GetRemote() bool {
+	if x != nil {
+		return x.Remote
+	}
+	return false
+}
+
+func (x *HostStateResponse) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+func (x *HostStateResponse) GetPushTargets() []*HostPushTarget {
+	if x != nil {
+		return x.PushTargets
+	}
+	return nil
+}
+
 type HostSession struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	SignedInMs    int64                  `protobuf:"varint,3,opt,name=signed_in_ms,json=signedInMs,proto3" json:"signed_in_ms,omitempty"`
-	LastUsedMs    int64                  `protobuf:"varint,4,opt,name=last_used_ms,json=lastUsedMs,proto3" json:"last_used_ms,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name       string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	SignedInMs int64                  `protobuf:"varint,3,opt,name=signed_in_ms,json=signedInMs,proto3" json:"signed_in_ms,omitempty"`
+	LastUsedMs int64                  `protobuf:"varint,4,opt,name=last_used_ms,json=lastUsedMs,proto3" json:"last_used_ms,omitempty"`
+	// Signed in from outside the SCR01's Wi‑Fi (not a private IPv4 address).
+	Remote        bool `protobuf:"varint,5,opt,name=remote,proto3" json:"remote,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -512,6 +575,13 @@ func (x *HostSession) GetLastUsedMs() int64 {
 	return 0
 }
 
+func (x *HostSession) GetRemote() bool {
+	if x != nil {
+		return x.Remote
+	}
+	return false
+}
+
 // host.signOut: one device, or every device when id is empty. Empty out.
 type HostSignOutRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -560,8 +630,10 @@ func (x *HostSignOutRequest) GetId() string {
 // host.changed: Android said something changed. The app's listeners call it, and the
 // streams read again at once. Empty out.
 type HostChangedRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Change        HostChange             `protobuf:"varint,1,opt,name=change,proto3,enum=scr01.v1.HostChange" json:"change,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Change HostChange             `protobuf:"varint,1,opt,name=change,proto3,enum=scr01.v1.HostChange" json:"change,omitempty"`
+	// The SMS row that changed, when known.
+	MessageId     int64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -601,6 +673,13 @@ func (x *HostChangedRequest) GetChange() HostChange {
 		return x.Change
 	}
 	return HostChange_HOST_CHANGE_UNSPECIFIED
+}
+
+func (x *HostChangedRequest) GetMessageId() int64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
 }
 
 type HostCallLogRequest struct {
@@ -1275,8 +1354,13 @@ func (x *HostUsageResponse) GetBytes() []int64 {
 }
 
 type HostMessagesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Limit        int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	ThreadId     int64                  `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	BeforeDateMs int64                  `protobuf:"varint,3,opt,name=before_date_ms,json=beforeDateMs,proto3" json:"before_date_ms,omitempty"`
+	AllBoxes     bool                   `protobuf:"varint,4,opt,name=all_boxes,json=allBoxes,proto3" json:"all_boxes,omitempty"`
+	// Only these SMS ids, when set.
+	Ids           []int64 `protobuf:"varint,5,rep,packed,name=ids,proto3" json:"ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1316,6 +1400,34 @@ func (x *HostMessagesRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *HostMessagesRequest) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+func (x *HostMessagesRequest) GetBeforeDateMs() int64 {
+	if x != nil {
+		return x.BeforeDateMs
+	}
+	return 0
+}
+
+func (x *HostMessagesRequest) GetAllBoxes() bool {
+	if x != nil {
+		return x.AllBoxes
+	}
+	return false
+}
+
+func (x *HostMessagesRequest) GetIds() []int64 {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
 }
 
 type HostMessagesResponse struct {
@@ -1460,17 +1572,537 @@ func (x *HostInstallRequest) GetPath() string {
 	return ""
 }
 
+type HostMessagingStateResponse struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	DefaultPackage     string                 `protobuf:"bytes,1,opt,name=default_package,json=defaultPackage,proto3" json:"default_package,omitempty"`
+	RoleAvailable      bool                   `protobuf:"varint,2,opt,name=role_available,json=roleAvailable,proto3" json:"role_available,omitempty"`
+	RoleHeld           bool                   `protobuf:"varint,3,opt,name=role_held,json=roleHeld,proto3" json:"role_held,omitempty"`
+	SmsCapable         bool                   `protobuf:"varint,4,opt,name=sms_capable,json=smsCapable,proto3" json:"sms_capable,omitempty"`
+	MissingPermissions []string               `protobuf:"bytes,5,rep,name=missing_permissions,json=missingPermissions,proto3" json:"missing_permissions,omitempty"`
+	SmsFormat          string                 `protobuf:"bytes,6,opt,name=sms_format,json=smsFormat,proto3" json:"sms_format,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *HostMessagingStateResponse) Reset() {
+	*x = HostMessagingStateResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMessagingStateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMessagingStateResponse) ProtoMessage() {}
+
+func (x *HostMessagingStateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMessagingStateResponse.ProtoReflect.Descriptor instead.
+func (*HostMessagingStateResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *HostMessagingStateResponse) GetDefaultPackage() string {
+	if x != nil {
+		return x.DefaultPackage
+	}
+	return ""
+}
+
+func (x *HostMessagingStateResponse) GetRoleAvailable() bool {
+	if x != nil {
+		return x.RoleAvailable
+	}
+	return false
+}
+
+func (x *HostMessagingStateResponse) GetRoleHeld() bool {
+	if x != nil {
+		return x.RoleHeld
+	}
+	return false
+}
+
+func (x *HostMessagingStateResponse) GetSmsCapable() bool {
+	if x != nil {
+		return x.SmsCapable
+	}
+	return false
+}
+
+func (x *HostMessagingStateResponse) GetMissingPermissions() []string {
+	if x != nil {
+		return x.MissingPermissions
+	}
+	return nil
+}
+
+func (x *HostMessagingStateResponse) GetSmsFormat() string {
+	if x != nil {
+		return x.SmsFormat
+	}
+	return ""
+}
+
+type HostConversationsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	ThreadId      int64                  `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostConversationsRequest) Reset() {
+	*x = HostConversationsRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostConversationsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostConversationsRequest) ProtoMessage() {}
+
+func (x *HostConversationsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostConversationsRequest.ProtoReflect.Descriptor instead.
+func (*HostConversationsRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *HostConversationsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *HostConversationsRequest) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+type HostConversationsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Conversations []*Conversation        `protobuf:"bytes,1,rep,name=conversations,proto3" json:"conversations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostConversationsResponse) Reset() {
+	*x = HostConversationsResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostConversationsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostConversationsResponse) ProtoMessage() {}
+
+func (x *HostConversationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostConversationsResponse.ProtoReflect.Descriptor instead.
+func (*HostConversationsResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *HostConversationsResponse) GetConversations() []*Conversation {
+	if x != nil {
+		return x.Conversations
+	}
+	return nil
+}
+
+type HostSendSmsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Address       string                 `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+	Body          string                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostSendSmsRequest) Reset() {
+	*x = HostSendSmsRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostSendSmsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostSendSmsRequest) ProtoMessage() {}
+
+func (x *HostSendSmsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostSendSmsRequest.ProtoReflect.Descriptor instead.
+func (*HostSendSmsRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *HostSendSmsRequest) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *HostSendSmsRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+type HostSendSmsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 0 when another app is the SMS app (the framework writes the row).
+	Id            int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	ThreadId      int64 `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	Parts         int32 `protobuf:"varint,3,opt,name=parts,proto3" json:"parts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostSendSmsResponse) Reset() {
+	*x = HostSendSmsResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostSendSmsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostSendSmsResponse) ProtoMessage() {}
+
+func (x *HostSendSmsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostSendSmsResponse.ProtoReflect.Descriptor instead.
+func (*HostSendSmsResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *HostSendSmsResponse) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *HostSendSmsResponse) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+func (x *HostSendSmsResponse) GetParts() int32 {
+	if x != nil {
+		return x.Parts
+	}
+	return 0
+}
+
+type HostRoleRefreshResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Toggled       bool                   `protobuf:"varint,1,opt,name=toggled,proto3" json:"toggled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostRoleRefreshResponse) Reset() {
+	*x = HostRoleRefreshResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostRoleRefreshResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostRoleRefreshResponse) ProtoMessage() {}
+
+func (x *HostRoleRefreshResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostRoleRefreshResponse.ProtoReflect.Descriptor instead.
+func (*HostRoleRefreshResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *HostRoleRefreshResponse) GetToggled() bool {
+	if x != nil {
+		return x.Toggled
+	}
+	return false
+}
+
+// host.mmsNotification: the WAP push's data, MmsNotification out.
+type HostMmsPushRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Pdu           []byte                 `protobuf:"bytes,1,opt,name=pdu,proto3" json:"pdu,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsPushRequest) Reset() {
+	*x = HostMmsPushRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsPushRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsPushRequest) ProtoMessage() {}
+
+func (x *HostMmsPushRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsPushRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsPushRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *HostMmsPushRequest) GetPdu() []byte {
+	if x != nil {
+		return x.Pdu
+	}
+	return nil
+}
+
+type HostPushTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ClientId      string                 `protobuf:"bytes,1,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	RegisteredMs  int64                  `protobuf:"varint,3,opt,name=registered_ms,json=registeredMs,proto3" json:"registered_ms,omitempty"`
+	ExpiresMs     int64                  `protobuf:"varint,4,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	LastSentMs    int64                  `protobuf:"varint,5,opt,name=last_sent_ms,json=lastSentMs,proto3" json:"last_sent_ms,omitempty"`
+	LastResult    string                 `protobuf:"bytes,6,opt,name=last_result,json=lastResult,proto3" json:"last_result,omitempty"`
+	Sandbox       bool                   `protobuf:"varint,7,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostPushTarget) Reset() {
+	*x = HostPushTarget{}
+	mi := &file_scr01_v1_host_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostPushTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostPushTarget) ProtoMessage() {}
+
+func (x *HostPushTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostPushTarget.ProtoReflect.Descriptor instead.
+func (*HostPushTarget) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *HostPushTarget) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *HostPushTarget) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HostPushTarget) GetRegisteredMs() int64 {
+	if x != nil {
+		return x.RegisteredMs
+	}
+	return 0
+}
+
+func (x *HostPushTarget) GetExpiresMs() int64 {
+	if x != nil {
+		return x.ExpiresMs
+	}
+	return 0
+}
+
+func (x *HostPushTarget) GetLastSentMs() int64 {
+	if x != nil {
+		return x.LastSentMs
+	}
+	return 0
+}
+
+func (x *HostPushTarget) GetLastResult() string {
+	if x != nil {
+		return x.LastResult
+	}
+	return ""
+}
+
+func (x *HostPushTarget) GetSandbox() bool {
+	if x != nil {
+		return x.Sandbox
+	}
+	return false
+}
+
+// host.removePushTarget: Empty out.
+type HostRemovePushTargetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ClientId      string                 `protobuf:"bytes,1,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostRemovePushTargetRequest) Reset() {
+	*x = HostRemovePushTargetRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostRemovePushTargetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostRemovePushTargetRequest) ProtoMessage() {}
+
+func (x *HostRemovePushTargetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostRemovePushTargetRequest.ProtoReflect.Descriptor instead.
+func (*HostRemovePushTargetRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *HostRemovePushTargetRequest) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
 var File_scr01_v1_host_proto protoreflect.FileDescriptor
 
 const file_scr01_v1_host_proto_rawDesc = "" +
 	"\n" +
-	"\x13scr01/v1/host.proto\x12\bscr01.v1\x1a\x16scr01/v1/android.proto\x1a\x18scr01/v1/companion.proto\"v\n" +
+	"\x13scr01/v1/host.proto\x12\bscr01.v1\x1a\x16scr01/v1/android.proto\x1a\x18scr01/v1/companion.proto\x1a\x17scr01/v1/messages.proto\"\x99\x01\n" +
 	"\x10HostStartRequest\x12\x19\n" +
 	"\bdata_dir\x18\x01 \x01(\tR\adataDir\x12,\n" +
 	"\x12native_library_dir\x18\x02 \x01(\tR\x10nativeLibraryDir\x12\x19\n" +
-	"\bapk_path\x18\x03 \x01(\tR\aapkPath\"5\n" +
+	"\bapk_path\x18\x03 \x01(\tR\aapkPath\x12!\n" +
+	"\fallow_remote\x18\x04 \x01(\bR\vallowRemote\"5\n" +
 	"\x10HostStateRequest\x12!\n" +
-	"\frecheck_root\x18\x01 \x01(\bR\vrecheckRoot\"\xd9\x02\n" +
+	"\frecheck_root\x18\x01 \x01(\bR\vrecheckRoot\"\xd0\x03\n" +
 	"\x11HostStateResponse\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12#\n" +
 	"\rneeds_restart\x18\x02 \x01(\bR\fneedsRestart\x12%\n" +
@@ -1482,18 +2114,25 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\taddresses\x18\a \x03(\tR\taddresses\x12\x1d\n" +
 	"\n" +
 	"call_audio\x18\b \x01(\bR\tcallAudio\x12*\n" +
-	"\x11call_audio_detail\x18\t \x01(\tR\x0fcallAudioDetail\"u\n" +
+	"\x11call_audio_detail\x18\t \x01(\tR\x0fcallAudioDetail\x12\x16\n" +
+	"\x06remote\x18\n" +
+	" \x01(\bR\x06remote\x12 \n" +
+	"\vfingerprint\x18\v \x01(\tR\vfingerprint\x12;\n" +
+	"\fpush_targets\x18\f \x03(\v2\x18.scr01.v1.HostPushTargetR\vpushTargets\"\x8d\x01\n" +
 	"\vHostSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
 	"\fsigned_in_ms\x18\x03 \x01(\x03R\n" +
 	"signedInMs\x12 \n" +
 	"\flast_used_ms\x18\x04 \x01(\x03R\n" +
-	"lastUsedMs\"$\n" +
+	"lastUsedMs\x12\x16\n" +
+	"\x06remote\x18\x05 \x01(\bR\x06remote\"$\n" +
 	"\x12HostSignOutRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"B\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"a\n" +
 	"\x12HostChangedRequest\x12,\n" +
-	"\x06change\x18\x01 \x01(\x0e2\x14.scr01.v1.HostChangeR\x06change\"*\n" +
+	"\x06change\x18\x01 \x01(\x0e2\x14.scr01.v1.HostChangeR\x06change\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\x03R\tmessageId\"*\n" +
 	"\x12HostCallLogRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\"C\n" +
 	"\x13HostCallLogResponse\x12,\n" +
@@ -1530,9 +2169,13 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\x10HostUsageRequest\x126\n" +
 	"\awindows\x18\x01 \x03(\v2\x1c.scr01.v1.UsageWindowRequestR\awindows\")\n" +
 	"\x11HostUsageResponse\x12\x14\n" +
-	"\x05bytes\x18\x01 \x03(\x03R\x05bytes\"+\n" +
+	"\x05bytes\x18\x01 \x03(\x03R\x05bytes\"\x9d\x01\n" +
 	"\x13HostMessagesRequest\x12\x14\n" +
-	"\x05limit\x18\x01 \x01(\x05R\x05limit\"H\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\x12$\n" +
+	"\x0ebefore_date_ms\x18\x03 \x01(\x03R\fbeforeDateMs\x12\x1b\n" +
+	"\tall_boxes\x18\x04 \x01(\bR\ballBoxes\x12\x10\n" +
+	"\x03ids\x18\x05 \x03(\x03R\x03ids\"H\n" +
 	"\x14HostMessagesResponse\x120\n" +
 	"\bmessages\x18\x01 \x03(\v2\x14.scr01.v1.SmsMessageR\bmessages\"M\n" +
 	"\x10HostBootResponse\x12\x1d\n" +
@@ -1540,12 +2183,51 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"auto_start\x18\x01 \x01(\bR\tautoStart\x12\x1a\n" +
 	"\bverified\x18\x02 \x01(\bR\bverified\"(\n" +
 	"\x12HostInstallRequest\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path*[\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"\xfa\x01\n" +
+	"\x1aHostMessagingStateResponse\x12'\n" +
+	"\x0fdefault_package\x18\x01 \x01(\tR\x0edefaultPackage\x12%\n" +
+	"\x0erole_available\x18\x02 \x01(\bR\rroleAvailable\x12\x1b\n" +
+	"\trole_held\x18\x03 \x01(\bR\broleHeld\x12\x1f\n" +
+	"\vsms_capable\x18\x04 \x01(\bR\n" +
+	"smsCapable\x12/\n" +
+	"\x13missing_permissions\x18\x05 \x03(\tR\x12missingPermissions\x12\x1d\n" +
+	"\n" +
+	"sms_format\x18\x06 \x01(\tR\tsmsFormat\"M\n" +
+	"\x18HostConversationsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\"Y\n" +
+	"\x19HostConversationsResponse\x12<\n" +
+	"\rconversations\x18\x01 \x03(\v2\x16.scr01.v1.ConversationR\rconversations\"B\n" +
+	"\x12HostSendSmsRequest\x12\x18\n" +
+	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x12\n" +
+	"\x04body\x18\x02 \x01(\tR\x04body\"X\n" +
+	"\x13HostSendSmsResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\x12\x14\n" +
+	"\x05parts\x18\x03 \x01(\x05R\x05parts\"3\n" +
+	"\x17HostRoleRefreshResponse\x12\x18\n" +
+	"\atoggled\x18\x01 \x01(\bR\atoggled\"&\n" +
+	"\x12HostMmsPushRequest\x12\x10\n" +
+	"\x03pdu\x18\x01 \x01(\fR\x03pdu\"\xe2\x01\n" +
+	"\x0eHostPushTarget\x12\x1b\n" +
+	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
+	"\rregistered_ms\x18\x03 \x01(\x03R\fregisteredMs\x12\x1d\n" +
+	"\n" +
+	"expires_ms\x18\x04 \x01(\x03R\texpiresMs\x12 \n" +
+	"\flast_sent_ms\x18\x05 \x01(\x03R\n" +
+	"lastSentMs\x12\x1f\n" +
+	"\vlast_result\x18\x06 \x01(\tR\n" +
+	"lastResult\x12\x18\n" +
+	"\asandbox\x18\a \x01(\bR\asandbox\":\n" +
+	"\x1bHostRemovePushTargetRequest\x12\x1b\n" +
+	"\tclient_id\x18\x01 \x01(\tR\bclientId*|\n" +
 	"\n" +
 	"HostChange\x12\x1b\n" +
 	"\x17HOST_CHANGE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12HOST_CHANGE_STATUS\x10\x01\x12\x18\n" +
-	"\x14HOST_CHANGE_MESSAGES\x10\x02*\xad\x02\n" +
+	"\x14HOST_CHANGE_MESSAGES\x10\x02\x12\x1f\n" +
+	"\x1bHOST_CHANGE_MESSAGING_STATE\x10\x03*\xb0\x03\n" +
 	"\x06HostOp\x12\x17\n" +
 	"\x13HOST_OP_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10HOST_OP_MESSAGES\x10\x01\x12\x10\n" +
@@ -1560,7 +2242,12 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\x12HOST_OP_CODEC_OPEN\x10\n" +
 	"\x12\x19\n" +
 	"\x15HOST_OP_CODEC_PROCESS\x10\v\x12\x17\n" +
-	"\x13HOST_OP_CODEC_CLOSE\x10\fBZ\n" +
+	"\x13HOST_OP_CODEC_CLOSE\x10\f\x12\x1b\n" +
+	"\x17HOST_OP_MESSAGING_STATE\x10\r\x12\x19\n" +
+	"\x15HOST_OP_CONVERSATIONS\x10\x0e\x12\x14\n" +
+	"\x10HOST_OP_SEND_SMS\x10\x0f\x12\x15\n" +
+	"\x11HOST_OP_MARK_READ\x10\x10\x12\x1c\n" +
+	"\x18HOST_OP_SMS_ROLE_REFRESH\x10\x11BZ\n" +
 	"!me.alex4386.utils.scr01tray.protoP\x01Z3github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1b\x06proto3"
 
 var (
@@ -1576,53 +2263,65 @@ func file_scr01_v1_host_proto_rawDescGZIP() []byte {
 }
 
 var file_scr01_v1_host_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_scr01_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_scr01_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_scr01_v1_host_proto_goTypes = []any{
-	(HostChange)(0),                  // 0: scr01.v1.HostChange
-	(HostOp)(0),                      // 1: scr01.v1.HostOp
-	(HostCodecOpenRequest_Kind)(0),   // 2: scr01.v1.HostCodecOpenRequest.Kind
-	(*HostStartRequest)(nil),         // 3: scr01.v1.HostStartRequest
-	(*HostStateRequest)(nil),         // 4: scr01.v1.HostStateRequest
-	(*HostStateResponse)(nil),        // 5: scr01.v1.HostStateResponse
-	(*HostSession)(nil),              // 6: scr01.v1.HostSession
-	(*HostSignOutRequest)(nil),       // 7: scr01.v1.HostSignOutRequest
-	(*HostChangedRequest)(nil),       // 8: scr01.v1.HostChangedRequest
-	(*HostCallLogRequest)(nil),       // 9: scr01.v1.HostCallLogRequest
-	(*HostCallLogResponse)(nil),      // 10: scr01.v1.HostCallLogResponse
-	(*HostEndCallResponse)(nil),      // 11: scr01.v1.HostEndCallResponse
-	(*HostAnswerCallResponse)(nil),   // 12: scr01.v1.HostAnswerCallResponse
-	(*HostCodecOpenRequest)(nil),     // 13: scr01.v1.HostCodecOpenRequest
-	(*HostCodecOpenResponse)(nil),    // 14: scr01.v1.HostCodecOpenResponse
-	(*HostCodecProcessRequest)(nil),  // 15: scr01.v1.HostCodecProcessRequest
-	(*HostCodecProcessResponse)(nil), // 16: scr01.v1.HostCodecProcessResponse
-	(*HostCodecCloseRequest)(nil),    // 17: scr01.v1.HostCodecCloseRequest
-	(*HostPlaceCallRequest)(nil),     // 18: scr01.v1.HostPlaceCallRequest
-	(*HostCallsResponse)(nil),        // 19: scr01.v1.HostCallsResponse
-	(*HostCallRequest)(nil),          // 20: scr01.v1.HostCallRequest
-	(*HostUsageRequest)(nil),         // 21: scr01.v1.HostUsageRequest
-	(*HostUsageResponse)(nil),        // 22: scr01.v1.HostUsageResponse
-	(*HostMessagesRequest)(nil),      // 23: scr01.v1.HostMessagesRequest
-	(*HostMessagesResponse)(nil),     // 24: scr01.v1.HostMessagesResponse
-	(*HostBootResponse)(nil),         // 25: scr01.v1.HostBootResponse
-	(*HostInstallRequest)(nil),       // 26: scr01.v1.HostInstallRequest
-	(*CallLogEntry)(nil),             // 27: scr01.v1.CallLogEntry
-	(*Call)(nil),                     // 28: scr01.v1.Call
-	(*UsageWindowRequest)(nil),       // 29: scr01.v1.UsageWindowRequest
-	(*SmsMessage)(nil),               // 30: scr01.v1.SmsMessage
+	(HostChange)(0),                     // 0: scr01.v1.HostChange
+	(HostOp)(0),                         // 1: scr01.v1.HostOp
+	(HostCodecOpenRequest_Kind)(0),      // 2: scr01.v1.HostCodecOpenRequest.Kind
+	(*HostStartRequest)(nil),            // 3: scr01.v1.HostStartRequest
+	(*HostStateRequest)(nil),            // 4: scr01.v1.HostStateRequest
+	(*HostStateResponse)(nil),           // 5: scr01.v1.HostStateResponse
+	(*HostSession)(nil),                 // 6: scr01.v1.HostSession
+	(*HostSignOutRequest)(nil),          // 7: scr01.v1.HostSignOutRequest
+	(*HostChangedRequest)(nil),          // 8: scr01.v1.HostChangedRequest
+	(*HostCallLogRequest)(nil),          // 9: scr01.v1.HostCallLogRequest
+	(*HostCallLogResponse)(nil),         // 10: scr01.v1.HostCallLogResponse
+	(*HostEndCallResponse)(nil),         // 11: scr01.v1.HostEndCallResponse
+	(*HostAnswerCallResponse)(nil),      // 12: scr01.v1.HostAnswerCallResponse
+	(*HostCodecOpenRequest)(nil),        // 13: scr01.v1.HostCodecOpenRequest
+	(*HostCodecOpenResponse)(nil),       // 14: scr01.v1.HostCodecOpenResponse
+	(*HostCodecProcessRequest)(nil),     // 15: scr01.v1.HostCodecProcessRequest
+	(*HostCodecProcessResponse)(nil),    // 16: scr01.v1.HostCodecProcessResponse
+	(*HostCodecCloseRequest)(nil),       // 17: scr01.v1.HostCodecCloseRequest
+	(*HostPlaceCallRequest)(nil),        // 18: scr01.v1.HostPlaceCallRequest
+	(*HostCallsResponse)(nil),           // 19: scr01.v1.HostCallsResponse
+	(*HostCallRequest)(nil),             // 20: scr01.v1.HostCallRequest
+	(*HostUsageRequest)(nil),            // 21: scr01.v1.HostUsageRequest
+	(*HostUsageResponse)(nil),           // 22: scr01.v1.HostUsageResponse
+	(*HostMessagesRequest)(nil),         // 23: scr01.v1.HostMessagesRequest
+	(*HostMessagesResponse)(nil),        // 24: scr01.v1.HostMessagesResponse
+	(*HostBootResponse)(nil),            // 25: scr01.v1.HostBootResponse
+	(*HostInstallRequest)(nil),          // 26: scr01.v1.HostInstallRequest
+	(*HostMessagingStateResponse)(nil),  // 27: scr01.v1.HostMessagingStateResponse
+	(*HostConversationsRequest)(nil),    // 28: scr01.v1.HostConversationsRequest
+	(*HostConversationsResponse)(nil),   // 29: scr01.v1.HostConversationsResponse
+	(*HostSendSmsRequest)(nil),          // 30: scr01.v1.HostSendSmsRequest
+	(*HostSendSmsResponse)(nil),         // 31: scr01.v1.HostSendSmsResponse
+	(*HostRoleRefreshResponse)(nil),     // 32: scr01.v1.HostRoleRefreshResponse
+	(*HostMmsPushRequest)(nil),          // 33: scr01.v1.HostMmsPushRequest
+	(*HostPushTarget)(nil),              // 34: scr01.v1.HostPushTarget
+	(*HostRemovePushTargetRequest)(nil), // 35: scr01.v1.HostRemovePushTargetRequest
+	(*CallLogEntry)(nil),                // 36: scr01.v1.CallLogEntry
+	(*Call)(nil),                        // 37: scr01.v1.Call
+	(*UsageWindowRequest)(nil),          // 38: scr01.v1.UsageWindowRequest
+	(*SmsMessage)(nil),                  // 39: scr01.v1.SmsMessage
+	(*Conversation)(nil),                // 40: scr01.v1.Conversation
 }
 var file_scr01_v1_host_proto_depIdxs = []int32{
 	6,  // 0: scr01.v1.HostStateResponse.sessions:type_name -> scr01.v1.HostSession
-	0,  // 1: scr01.v1.HostChangedRequest.change:type_name -> scr01.v1.HostChange
-	27, // 2: scr01.v1.HostCallLogResponse.calls:type_name -> scr01.v1.CallLogEntry
-	2,  // 3: scr01.v1.HostCodecOpenRequest.kind:type_name -> scr01.v1.HostCodecOpenRequest.Kind
-	28, // 4: scr01.v1.HostCallRequest.call:type_name -> scr01.v1.Call
-	29, // 5: scr01.v1.HostUsageRequest.windows:type_name -> scr01.v1.UsageWindowRequest
-	30, // 6: scr01.v1.HostMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
-	7,  // [7:7] is the sub-list for method output_type
-	7,  // [7:7] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	34, // 1: scr01.v1.HostStateResponse.push_targets:type_name -> scr01.v1.HostPushTarget
+	0,  // 2: scr01.v1.HostChangedRequest.change:type_name -> scr01.v1.HostChange
+	36, // 3: scr01.v1.HostCallLogResponse.calls:type_name -> scr01.v1.CallLogEntry
+	2,  // 4: scr01.v1.HostCodecOpenRequest.kind:type_name -> scr01.v1.HostCodecOpenRequest.Kind
+	37, // 5: scr01.v1.HostCallRequest.call:type_name -> scr01.v1.Call
+	38, // 6: scr01.v1.HostUsageRequest.windows:type_name -> scr01.v1.UsageWindowRequest
+	39, // 7: scr01.v1.HostMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
+	40, // 8: scr01.v1.HostConversationsResponse.conversations:type_name -> scr01.v1.Conversation
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_scr01_v1_host_proto_init() }
@@ -1632,13 +2331,14 @@ func file_scr01_v1_host_proto_init() {
 	}
 	file_scr01_v1_android_proto_init()
 	file_scr01_v1_companion_proto_init()
+	file_scr01_v1_messages_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scr01_v1_host_proto_rawDesc), len(file_scr01_v1_host_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   24,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

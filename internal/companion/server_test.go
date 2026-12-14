@@ -115,15 +115,57 @@ func TestOtherCertificateIsRefused(t *testing.T) {
 func TestWrongPasswordIsRefusedThenSlowedDown(t *testing.T) {
 	server, _ := start(t)
 	conn := dial(t, server, server.Fingerprint(), "guess")
-	for i := 0; i < maxFailures; i++ {
+	for i := 0; i < freeTries; i++ {
 		if _, err := conn.Client.GetStatus(t.Context(), &pb.GetStatusRequest{}); status.Code(err) != codes.Unauthenticated {
 			t.Fatalf("try %d: want Unauthenticated, got %v", i, err)
 		}
 	}
 	// Even the right password waits now.
 	right := dial(t, server, server.Fingerprint(), adminPassword)
-	if _, err := right.Client.GetStatus(t.Context(), &pb.GetStatusRequest{}); status.Code(err) != codes.ResourceExhausted {
+	_, err := right.Client.GetStatus(t.Context(), &pb.GetStatusRequest{})
+	if kind, after := companionclient.Classify(err); kind != pb.ErrorKind_ERROR_KIND_SIGN_IN_LIMITED || after < 50*time.Second || after > time.Minute {
+		t.Fatalf("want sign-in limited for 1 min, got %v (%v %v)", err, kind, after)
+	}
+}
+
+func TestScreenOnGuessesCount(t *testing.T) {
+	server, page := start(t)
+	page.screenOn = true
+	conn := dial(t, server, server.Fingerprint(), "guess")
+	for i := 0; i < freeTries; i++ {
+		if _, err := conn.Client.GetStatus(t.Context(), &pb.GetStatusRequest{}); status.Code(err) != codes.Unavailable {
+			t.Fatalf("try %d: want Unavailable, got %v", i, err)
+		}
+	}
+	if _, err := conn.Client.GetStatus(t.Context(), &pb.GetStatusRequest{}); status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("want ResourceExhausted, got %v", err)
+	}
+}
+
+func TestLimiterOutlivesTheServer(t *testing.T) {
+	limiter := NewLimiter()
+	first := startServer(t, Config{Limiter: limiter})
+	conn := dial(t, first, first.Fingerprint(), "guess")
+	for i := 0; i < freeTries; i++ {
+		_, _ = conn.Client.GetStatus(t.Context(), &pb.GetStatusRequest{})
+	}
+	first.Stop()
+	second := startServer(t, Config{Limiter: limiter})
+	right := dial(t, second, second.Fingerprint(), adminPassword)
+	if _, err := right.Client.GetStatus(t.Context(), &pb.GetStatusRequest{}); status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("a restart reset the count: %v", err)
+	}
+}
+
+func TestRemoteAccessCapability(t *testing.T) {
+	server, _ := start(t)
+	conn := dial(t, server, server.Fingerprint(), adminPassword)
+	caps, err := companionclient.Capabilities(t.Context(), conn)
+	if err != nil || caps.RemoteAccess {
+		t.Fatalf("%v %v", caps, err)
+	}
+	if list := server.Sessions(); len(list) != 1 || list[0].Remote {
+		t.Fatalf("a loopback session is not remote: %v", list)
 	}
 }
 

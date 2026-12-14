@@ -23,25 +23,34 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CompanionService_SignIn_FullMethodName          = "/scr01.v1.CompanionService/SignIn"
-	CompanionService_GetCapabilities_FullMethodName = "/scr01.v1.CompanionService/GetCapabilities"
-	CompanionService_GetStatus_FullMethodName       = "/scr01.v1.CompanionService/GetStatus"
-	CompanionService_WatchStatus_FullMethodName     = "/scr01.v1.CompanionService/WatchStatus"
-	CompanionService_WatchDevice_FullMethodName     = "/scr01.v1.CompanionService/WatchDevice"
-	CompanionService_ListMessages_FullMethodName    = "/scr01.v1.CompanionService/ListMessages"
-	CompanionService_WatchMessages_FullMethodName   = "/scr01.v1.CompanionService/WatchMessages"
-	CompanionService_OpenTerminal_FullMethodName    = "/scr01.v1.CompanionService/OpenTerminal"
-	CompanionService_InstallUpdate_FullMethodName   = "/scr01.v1.CompanionService/InstallUpdate"
-	CompanionService_WatchCalls_FullMethodName      = "/scr01.v1.CompanionService/WatchCalls"
-	CompanionService_EndCall_FullMethodName         = "/scr01.v1.CompanionService/EndCall"
-	CompanionService_PlaceCall_FullMethodName       = "/scr01.v1.CompanionService/PlaceCall"
-	CompanionService_ListCalls_FullMethodName       = "/scr01.v1.CompanionService/ListCalls"
-	CompanionService_AnswerCall_FullMethodName      = "/scr01.v1.CompanionService/AnswerCall"
-	CompanionService_CallAudio_FullMethodName       = "/scr01.v1.CompanionService/CallAudio"
-	CompanionService_GetNetworkMode_FullMethodName  = "/scr01.v1.CompanionService/GetNetworkMode"
-	CompanionService_SetNetworkMode_FullMethodName  = "/scr01.v1.CompanionService/SetNetworkMode"
-	CompanionService_GetCallPolicy_FullMethodName   = "/scr01.v1.CompanionService/GetCallPolicy"
-	CompanionService_SetCallPolicy_FullMethodName   = "/scr01.v1.CompanionService/SetCallPolicy"
+	CompanionService_SignIn_FullMethodName               = "/scr01.v1.CompanionService/SignIn"
+	CompanionService_GetCapabilities_FullMethodName      = "/scr01.v1.CompanionService/GetCapabilities"
+	CompanionService_GetStatus_FullMethodName            = "/scr01.v1.CompanionService/GetStatus"
+	CompanionService_WatchStatus_FullMethodName          = "/scr01.v1.CompanionService/WatchStatus"
+	CompanionService_WatchDevice_FullMethodName          = "/scr01.v1.CompanionService/WatchDevice"
+	CompanionService_ListMessages_FullMethodName         = "/scr01.v1.CompanionService/ListMessages"
+	CompanionService_WatchMessages_FullMethodName        = "/scr01.v1.CompanionService/WatchMessages"
+	CompanionService_OpenTerminal_FullMethodName         = "/scr01.v1.CompanionService/OpenTerminal"
+	CompanionService_InstallUpdate_FullMethodName        = "/scr01.v1.CompanionService/InstallUpdate"
+	CompanionService_WatchCalls_FullMethodName           = "/scr01.v1.CompanionService/WatchCalls"
+	CompanionService_EndCall_FullMethodName              = "/scr01.v1.CompanionService/EndCall"
+	CompanionService_PlaceCall_FullMethodName            = "/scr01.v1.CompanionService/PlaceCall"
+	CompanionService_ListCalls_FullMethodName            = "/scr01.v1.CompanionService/ListCalls"
+	CompanionService_AnswerCall_FullMethodName           = "/scr01.v1.CompanionService/AnswerCall"
+	CompanionService_CallAudio_FullMethodName            = "/scr01.v1.CompanionService/CallAudio"
+	CompanionService_GetNetworkMode_FullMethodName       = "/scr01.v1.CompanionService/GetNetworkMode"
+	CompanionService_SetNetworkMode_FullMethodName       = "/scr01.v1.CompanionService/SetNetworkMode"
+	CompanionService_GetCallPolicy_FullMethodName        = "/scr01.v1.CompanionService/GetCallPolicy"
+	CompanionService_SetCallPolicy_FullMethodName        = "/scr01.v1.CompanionService/SetCallPolicy"
+	CompanionService_GetMessaging_FullMethodName         = "/scr01.v1.CompanionService/GetMessaging"
+	CompanionService_SetMessaging_FullMethodName         = "/scr01.v1.CompanionService/SetMessaging"
+	CompanionService_ListConversations_FullMethodName    = "/scr01.v1.CompanionService/ListConversations"
+	CompanionService_SendMessage_FullMethodName          = "/scr01.v1.CompanionService/SendMessage"
+	CompanionService_MarkRead_FullMethodName             = "/scr01.v1.CompanionService/MarkRead"
+	CompanionService_GetPushKey_FullMethodName           = "/scr01.v1.CompanionService/GetPushKey"
+	CompanionService_RegisterPushTarget_FullMethodName   = "/scr01.v1.CompanionService/RegisterPushTarget"
+	CompanionService_UnregisterPushTarget_FullMethodName = "/scr01.v1.CompanionService/UnregisterPushTarget"
+	CompanionService_ReportClientState_FullMethodName    = "/scr01.v1.CompanionService/ReportClientState"
 )
 
 // CompanionServiceClient is the client API for CompanionService service.
@@ -50,6 +59,8 @@ const (
 type CompanionServiceClient interface {
 	// The only call without a session. The password is the SCR01's admin password, the
 	// one its web page asks for: the companion checks it with that page.
+	// Wrong passwords are limited per source address: RESOURCE_EXHAUSTED with a
+	// google.rpc.RetryInfo while held back.
 	SignIn(ctx context.Context, in *SignInRequest, opts ...grpc.CallOption) (*SignInResponse, error)
 	GetCapabilities(ctx context.Context, in *GetCapabilitiesRequest, opts ...grpc.CallOption) (*GetCapabilitiesResponse, error)
 	GetStatus(ctx context.Context, in *GetStatusRequest, opts ...grpc.CallOption) (*GetStatusResponse, error)
@@ -98,6 +109,33 @@ type CompanionServiceClient interface {
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	SetCallPolicy(ctx context.Context, in *SetCallPolicyRequest, opts ...grpc.CallOption) (*CallPolicyResponse, error)
+	// The companion as the SCR01's SMS app, and the Enable SMS setting.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	GetMessaging(ctx context.Context, in *GetMessagingRequest, opts ...grpc.CallOption) (*MessagingResponse, error)
+	// Saves Enable SMS. The device steps run in the background (root). FAILED_PRECONDITION
+	// when turning it on without root.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	SetMessaging(ctx context.Context, in *SetMessagingRequest, opts ...grpc.CallOption) (*MessagingResponse, error)
+	// Conversations, newest first.
+	ListConversations(ctx context.Context, in *ListConversationsRequest, opts ...grpc.CallOption) (*ListConversationsResponse, error)
+	// One SMS to one number. INVALID_ARGUMENT for more than one recipient (MMS, later).
+	// RESOURCE_EXHAUSTED past 20 a minute. A repeat of client_ref answers the first send.
+	SendMessage(ctx context.Context, in *SendMessageRequest, opts ...grpc.CallOption) (*SendMessageResponse, error)
+	// Only while the companion is the SMS app (FAILED_PRECONDITION otherwise).
+	MarkRead(ctx context.Context, in *MarkReadRequest, opts ...grpc.CallOption) (*MarkReadResponse, error)
+	// The companion's Ed25519 public key, which signs its pushes to the relay: what a
+	// client registers its push token with at the relay (server_key).
+	GetPushKey(ctx context.Context, in *GetPushKeyRequest, opts ...grpc.CallOption) (*GetPushKeyResponse, error)
+	// Adds or replaces (by client_id) where this client wants ringing calls pushed.
+	RegisterPushTarget(ctx context.Context, in *RegisterPushTargetRequest, opts ...grpc.CallOption) (*RegisterPushTargetResponse, error)
+	UnregisterPushTarget(ctx context.Context, in *UnregisterPushTargetRequest, opts ...grpc.CallOption) (*UnregisterPushTargetResponse, error)
+	// The client's app moved to the foreground or the background (iOS). While a client
+	// has a live WatchCalls stream and its last report from the same session says
+	// foreground, ringing calls are not pushed to its push target: the stream shows them.
+	// A foreground report holds for valid_for_ms; the client renews it before then.
+	ReportClientState(ctx context.Context, in *ReportClientStateRequest, opts ...grpc.CallOption) (*ReportClientStateResponse, error)
 }
 
 type companionServiceClient struct {
@@ -343,12 +381,104 @@ func (c *companionServiceClient) SetCallPolicy(ctx context.Context, in *SetCallP
 	return out, nil
 }
 
+func (c *companionServiceClient) GetMessaging(ctx context.Context, in *GetMessagingRequest, opts ...grpc.CallOption) (*MessagingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessagingResponse)
+	err := c.cc.Invoke(ctx, CompanionService_GetMessaging_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) SetMessaging(ctx context.Context, in *SetMessagingRequest, opts ...grpc.CallOption) (*MessagingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessagingResponse)
+	err := c.cc.Invoke(ctx, CompanionService_SetMessaging_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) ListConversations(ctx context.Context, in *ListConversationsRequest, opts ...grpc.CallOption) (*ListConversationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListConversationsResponse)
+	err := c.cc.Invoke(ctx, CompanionService_ListConversations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) SendMessage(ctx context.Context, in *SendMessageRequest, opts ...grpc.CallOption) (*SendMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SendMessageResponse)
+	err := c.cc.Invoke(ctx, CompanionService_SendMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) MarkRead(ctx context.Context, in *MarkReadRequest, opts ...grpc.CallOption) (*MarkReadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MarkReadResponse)
+	err := c.cc.Invoke(ctx, CompanionService_MarkRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) GetPushKey(ctx context.Context, in *GetPushKeyRequest, opts ...grpc.CallOption) (*GetPushKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPushKeyResponse)
+	err := c.cc.Invoke(ctx, CompanionService_GetPushKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) RegisterPushTarget(ctx context.Context, in *RegisterPushTargetRequest, opts ...grpc.CallOption) (*RegisterPushTargetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterPushTargetResponse)
+	err := c.cc.Invoke(ctx, CompanionService_RegisterPushTarget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) UnregisterPushTarget(ctx context.Context, in *UnregisterPushTargetRequest, opts ...grpc.CallOption) (*UnregisterPushTargetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnregisterPushTargetResponse)
+	err := c.cc.Invoke(ctx, CompanionService_UnregisterPushTarget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) ReportClientState(ctx context.Context, in *ReportClientStateRequest, opts ...grpc.CallOption) (*ReportClientStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportClientStateResponse)
+	err := c.cc.Invoke(ctx, CompanionService_ReportClientState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CompanionServiceServer is the server API for CompanionService service.
 // All implementations must embed UnimplementedCompanionServiceServer
 // for forward compatibility.
 type CompanionServiceServer interface {
 	// The only call without a session. The password is the SCR01's admin password, the
 	// one its web page asks for: the companion checks it with that page.
+	// Wrong passwords are limited per source address: RESOURCE_EXHAUSTED with a
+	// google.rpc.RetryInfo while held back.
 	SignIn(context.Context, *SignInRequest) (*SignInResponse, error)
 	GetCapabilities(context.Context, *GetCapabilitiesRequest) (*GetCapabilitiesResponse, error)
 	GetStatus(context.Context, *GetStatusRequest) (*GetStatusResponse, error)
@@ -397,6 +527,33 @@ type CompanionServiceServer interface {
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	SetCallPolicy(context.Context, *SetCallPolicyRequest) (*CallPolicyResponse, error)
+	// The companion as the SCR01's SMS app, and the Enable SMS setting.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	GetMessaging(context.Context, *GetMessagingRequest) (*MessagingResponse, error)
+	// Saves Enable SMS. The device steps run in the background (root). FAILED_PRECONDITION
+	// when turning it on without root.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	SetMessaging(context.Context, *SetMessagingRequest) (*MessagingResponse, error)
+	// Conversations, newest first.
+	ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsResponse, error)
+	// One SMS to one number. INVALID_ARGUMENT for more than one recipient (MMS, later).
+	// RESOURCE_EXHAUSTED past 20 a minute. A repeat of client_ref answers the first send.
+	SendMessage(context.Context, *SendMessageRequest) (*SendMessageResponse, error)
+	// Only while the companion is the SMS app (FAILED_PRECONDITION otherwise).
+	MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error)
+	// The companion's Ed25519 public key, which signs its pushes to the relay: what a
+	// client registers its push token with at the relay (server_key).
+	GetPushKey(context.Context, *GetPushKeyRequest) (*GetPushKeyResponse, error)
+	// Adds or replaces (by client_id) where this client wants ringing calls pushed.
+	RegisterPushTarget(context.Context, *RegisterPushTargetRequest) (*RegisterPushTargetResponse, error)
+	UnregisterPushTarget(context.Context, *UnregisterPushTargetRequest) (*UnregisterPushTargetResponse, error)
+	// The client's app moved to the foreground or the background (iOS). While a client
+	// has a live WatchCalls stream and its last report from the same session says
+	// foreground, ringing calls are not pushed to its push target: the stream shows them.
+	// A foreground report holds for valid_for_ms; the client renews it before then.
+	ReportClientState(context.Context, *ReportClientStateRequest) (*ReportClientStateResponse, error)
 	mustEmbedUnimplementedCompanionServiceServer()
 }
 
@@ -463,6 +620,33 @@ func (UnimplementedCompanionServiceServer) GetCallPolicy(context.Context, *GetCa
 }
 func (UnimplementedCompanionServiceServer) SetCallPolicy(context.Context, *SetCallPolicyRequest) (*CallPolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetCallPolicy not implemented")
+}
+func (UnimplementedCompanionServiceServer) GetMessaging(context.Context, *GetMessagingRequest) (*MessagingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMessaging not implemented")
+}
+func (UnimplementedCompanionServiceServer) SetMessaging(context.Context, *SetMessagingRequest) (*MessagingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetMessaging not implemented")
+}
+func (UnimplementedCompanionServiceServer) ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConversations not implemented")
+}
+func (UnimplementedCompanionServiceServer) SendMessage(context.Context, *SendMessageRequest) (*SendMessageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendMessage not implemented")
+}
+func (UnimplementedCompanionServiceServer) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method MarkRead not implemented")
+}
+func (UnimplementedCompanionServiceServer) GetPushKey(context.Context, *GetPushKeyRequest) (*GetPushKeyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPushKey not implemented")
+}
+func (UnimplementedCompanionServiceServer) RegisterPushTarget(context.Context, *RegisterPushTargetRequest) (*RegisterPushTargetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterPushTarget not implemented")
+}
+func (UnimplementedCompanionServiceServer) UnregisterPushTarget(context.Context, *UnregisterPushTargetRequest) (*UnregisterPushTargetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnregisterPushTarget not implemented")
+}
+func (UnimplementedCompanionServiceServer) ReportClientState(context.Context, *ReportClientStateRequest) (*ReportClientStateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportClientState not implemented")
 }
 func (UnimplementedCompanionServiceServer) mustEmbedUnimplementedCompanionServiceServer() {}
 func (UnimplementedCompanionServiceServer) testEmbeddedByValue()                          {}
@@ -766,6 +950,168 @@ func _CompanionService_SetCallPolicy_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CompanionService_GetMessaging_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetMessagingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).GetMessaging(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_GetMessaging_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).GetMessaging(ctx, req.(*GetMessagingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_SetMessaging_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMessagingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).SetMessaging(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_SetMessaging_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).SetMessaging(ctx, req.(*SetMessagingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_ListConversations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListConversationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).ListConversations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_ListConversations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).ListConversations(ctx, req.(*ListConversationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_SendMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).SendMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_SendMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).SendMessage(ctx, req.(*SendMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_MarkRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).MarkRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_MarkRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).MarkRead(ctx, req.(*MarkReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_GetPushKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPushKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).GetPushKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_GetPushKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).GetPushKey(ctx, req.(*GetPushKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_RegisterPushTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterPushTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).RegisterPushTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_RegisterPushTarget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).RegisterPushTarget(ctx, req.(*RegisterPushTargetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_UnregisterPushTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnregisterPushTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).UnregisterPushTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_UnregisterPushTarget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).UnregisterPushTarget(ctx, req.(*UnregisterPushTargetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_ReportClientState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportClientStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).ReportClientState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_ReportClientState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).ReportClientState(ctx, req.(*ReportClientStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CompanionService_ServiceDesc is the grpc.ServiceDesc for CompanionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -820,6 +1166,42 @@ var CompanionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetCallPolicy",
 			Handler:    _CompanionService_SetCallPolicy_Handler,
+		},
+		{
+			MethodName: "GetMessaging",
+			Handler:    _CompanionService_GetMessaging_Handler,
+		},
+		{
+			MethodName: "SetMessaging",
+			Handler:    _CompanionService_SetMessaging_Handler,
+		},
+		{
+			MethodName: "ListConversations",
+			Handler:    _CompanionService_ListConversations_Handler,
+		},
+		{
+			MethodName: "SendMessage",
+			Handler:    _CompanionService_SendMessage_Handler,
+		},
+		{
+			MethodName: "MarkRead",
+			Handler:    _CompanionService_MarkRead_Handler,
+		},
+		{
+			MethodName: "GetPushKey",
+			Handler:    _CompanionService_GetPushKey_Handler,
+		},
+		{
+			MethodName: "RegisterPushTarget",
+			Handler:    _CompanionService_RegisterPushTarget_Handler,
+		},
+		{
+			MethodName: "UnregisterPushTarget",
+			Handler:    _CompanionService_UnregisterPushTarget_Handler,
+		},
+		{
+			MethodName: "ReportClientState",
+			Handler:    _CompanionService_ReportClientState_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

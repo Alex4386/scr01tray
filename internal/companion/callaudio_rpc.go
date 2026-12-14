@@ -101,7 +101,7 @@ type listener struct {
 
 func statusEvent(s voice.Status) *pb.CallAudioResponse {
 	return &pb.CallAudioResponse{Event: &pb.CallAudioResponse_Status{
-		Status: &pb.CallAudioStatus{Media: s.Media, Codec: s.Codec},
+		Status: &pb.CallAudioStatus{Media: s.Media, Codec: s.Codec, Detail: s.Detail},
 	}}
 }
 

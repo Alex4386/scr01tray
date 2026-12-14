@@ -2,8 +2,8 @@ name: SCR01Tray
 options:
   bundleIdPrefix: me.alex4386.utils
   deploymentTarget:
-    macOS: "14.0"
-    iOS: "17.0"
+    macOS: "15.0"
+    iOS: "18.0"
   createIntermediateGroups: true
   defaultConfig: Release
   groupSortPosition: top
@@ -90,7 +90,13 @@ targets:
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/cmd/libscr01tray/include
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/build/core/$(PLATFORM_NAME)
         OTHER_LDFLAGS: -lresolv -framework Security -framework CoreFoundation
+        # iOS VoIP pushes: the APNs environment in the iOS entitlements, and the push
+        # relay that registers this iPhone's token (Info.plist SCR01PushRelay).
+        SCR01_APS_ENVIRONMENT: production
+        SCR01_PUSH_RELAY: https://inaba-relay.alex4386.me
       configs:
+        Debug:
+          SCR01_APS_ENVIRONMENT: development
         AppStore:
           CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: SCR01Tray/SCR01Tray.entitlements
           SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]: $(inherited)
@@ -110,8 +116,10 @@ targets:
               NSExceptionRequiresForwardSecrecy: false
               NSIncludesSubdomains: false
         UILaunchScreen: {}
-        # iOS keeps call audio running in the background; macOS ignores it.
-        UIBackgroundModes: [audio]
+        # iOS keeps call audio running in the background and wakes for VoIP pushes
+        # (CallKit); macOS ignores it.
+        UIBackgroundModes: [audio, voip]
+        SCR01PushRelay: $(SCR01_PUSH_RELAY)
     scheme:
       testTargets: []
 schemes:

@@ -5,11 +5,14 @@ package companion
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/Alex4386/scr01tray/internal/model"
 	"github.com/Alex4386/scr01tray/internal/rtprelay"
 	"github.com/Alex4386/scr01tray/internal/voice"
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
@@ -46,6 +49,13 @@ type AudioConfig struct {
 	Helper string
 	// OverlayAPK is the voice overlay the app ships, copied to its data directory.
 	OverlayAPK string
+	// SMSOverlayAPK is its SMS variant (config_sms_capable too), bound while WantSMS.
+	SMSOverlayAPK string
+	WantSMS       func() bool
+	// AfterSetup runs right after the voice setup in each pass, while the phone is
+	// idle: the SMS steps (Messaging.AfterSetup). overlayDetail is why the SMS
+	// overlay is not bound, when it is not.
+	AfterSetup func(ctx context.Context, idle func() bool, voiceOK bool, overlayDetail string)
 	Shell      Shell
 	Root       func(context.Context) bool
 	// StartHelper defaults to running Helper under su.
@@ -64,19 +74,23 @@ type CallAudio struct {
 	wake    chan struct{}
 	stopped chan struct{}
 
-	mu         sync.Mutex
-	call       *pb.Call
-	helper     *voiceHelper
-	lastStart  time.Time
-	helperErr  string
-	noRoot     bool
-	setupOK    bool
-	setupInfo  string
-	testOK     bool
-	testInfo   string
-	keepalive  []byte
-	failed     string
-	imsChanged bool
+	mu        sync.Mutex
+	call      *pb.Call
+	helper    *voiceHelper
+	lastStart time.Time
+	helperErr string
+	noRoot    bool
+	setupOK   bool
+	setupInfo string
+	testOK    bool
+	testInfo  string
+	keepalive *voice.Frame
+	failed    string
+	// lastPass is the last pass's result as logged: only changes are logged.
+	lastPass string
+	// noMediaLogged: why media did not start was logged for this call.
+	noMediaLogged bool
+	imsChanged    bool
 	// unarmed: the active call began without sipserverDebug, so the modem has its media.
 	unarmed bool
 	session *callSession
@@ -119,8 +133,9 @@ func NewCallAudio(cfg AudioConfig) *CallAudio {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &CallAudio{
-		cfg:     cfg,
-		setup:   &voiceSetup{shell: cfg.Shell, overlayAPK: cfg.OverlayAPK},
+		cfg: cfg,
+		setup: &voiceSetup{shell: cfg.Shell, overlayAPK: cfg.OverlayAPK,
+			smsOverlayAPK: cfg.SMSOverlayAPK, wantSMS: cfg.WantSMS},
 		ctx:     ctx,
 		cancel:  cancel,
 		wake:    make(chan struct{}, 1),
@@ -241,9 +256,17 @@ func (a *CallAudio) SetCall(call *pb.Call) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	wasBusy := busy(a.call)
+	if call.State != a.call.GetState() {
+		h := a.helper
+		log.Printf("call audio: call %s->%s incoming=%t armed=%t hello=%t unarmed=%t session=%t",
+			stateName(a.call.GetState()), stateName(call.State), call.Incoming,
+			h != nil && h.armed, h != nil && h.helloSeen, a.unarmed, a.session != nil)
+	}
+	if !busy(call) {
+		a.noMediaLogged = false
+	}
 	a.call = proto.Clone(call).(*pb.Call)
-	close(a.changed)
-	a.changed = make(chan struct{})
+	a.wakeLocked()
 	if call.State == pb.Call_STATE_ACTIVE {
 		if h := a.helper; h != nil && h.helloSeen && !h.armed {
 			a.unarmed = true
@@ -263,18 +286,45 @@ func (a *CallAudio) SetCall(call *pb.Call) {
 	}
 }
 
+// wakeLocked wakes the joins waiting on a change.
+func (a *CallAudio) wakeLocked() {
+	close(a.changed)
+	a.changed = make(chan struct{})
+}
+
+func stateName(state pb.Call_State) string {
+	return strings.TrimPrefix(state.String(), "STATE_")
+}
+
 func (a *CallAudio) startMediaLocked() {
 	h := a.helper
-	if a.session != nil || h == nil || !h.armed || a.unarmed || a.call.GetState() != pb.Call_STATE_ACTIVE {
+	if a.session != nil || a.call.GetState() != pb.Call_STATE_ACTIVE {
+		return
+	}
+	if h == nil || !h.armed || a.unarmed {
+		if !a.noMediaLogged {
+			a.noMediaLogged = true
+			log.Printf("call audio: no media: helper=%t armed=%t unarmed=%t state=%s",
+				h != nil, h != nil && h.armed, a.unarmed, stateName(a.call.GetState()))
+		}
 		return
 	}
 	if err := h.client.MediaOn(); err != nil {
+		log.Printf("call audio: media on failed: %s", errnoName(err))
+		// The join gets this at once instead of waiting for media that won't come.
+		a.failed = "Couldn't start call audio"
+		a.wakeLocked()
 		return
 	}
+	log.Printf("call audio: media on")
 	ctx, cancel := context.WithCancel(a.ctx)
 	cs := &callSession{cancel: cancel, helper: h, mixer: voice.NewMixer(),
 		down: make(chan voice.Datagram, 256), listeners: map[*listener]struct{}{}}
 	cs.session = voice.NewSession(helperLink{client: h.client, down: cs.down}, a.cfg.Codecs, cs.mixer, cs.pcm, cs.setStatus)
+	if a.keepalive != nil {
+		cs.session.SetKeepalive(*a.keepalive)
+	}
+	cs.session.SetStats(func(line string) { log.Printf("call audio: %s", model.MaskDigits(line)) })
 	a.session = cs
 	close(a.started)
 	a.started = make(chan struct{})
@@ -327,6 +377,12 @@ func (a *CallAudio) events(h *voiceHelper) {
 			}
 			a.armedLocked(h)
 			a.mu.Unlock()
+		case rtprelay.KindStats:
+			text := string(event.Payload)
+			if len(text) > 400 {
+				text = text[:400]
+			}
+			log.Printf("voice helper: stats %s", model.MaskDigits(text))
 		case rtprelay.KindIMS:
 			a.mu.Lock()
 			a.imsChanged = true
@@ -346,7 +402,7 @@ func (a *CallAudio) events(h *voiceHelper) {
 			if len(text) > 200 {
 				text = text[:200]
 			}
-			log.Printf("voice helper: %s", text)
+			log.Printf("voice helper: %s", model.MaskDigits(text))
 			// A call being up is no failure: arming waits for the next pass.
 			if reason, ok := strings.CutPrefix(text, "arm: "); ok && reason != "a call is up" {
 				a.mu.Lock()
@@ -416,8 +472,10 @@ func (a *CallAudio) pass() {
 		}
 		return
 	}
+	// Without the helper (it failed to start, or waits for its retry) the device
+	// steps still run: Enable SMS, and turning it off, must not depend on it.
 	h := a.ensureHelper(ctx)
-	if h == nil || !a.idle() {
+	if !a.idle() {
 		return
 	}
 
@@ -425,7 +483,7 @@ func (a *CallAudio) pass() {
 	failed, kick := a.failed != "", a.imsChanged
 	a.imsChanged = false
 	a.mu.Unlock()
-	if failed {
+	if failed && h != nil {
 		// Start over: tested and armed again below, or left disarmed.
 		_ = h.client.Disarm()
 		a.mu.Lock()
@@ -434,6 +492,11 @@ func (a *CallAudio) pass() {
 	}
 
 	ok, info := a.setup.run(ctx, a.idle)
+	if info == waitingForCall {
+		// A call came during the setup: what the last pass found still holds, so
+		// the call is not taken for one without call audio.
+		return
+	}
 	if kick && a.idle() {
 		a.setup.kick(ctx)
 	}
@@ -441,31 +504,49 @@ func (a *CallAudio) pass() {
 	a.setupOK, a.setupInfo = ok, info
 	tested := a.testOK
 	a.mu.Unlock()
+	// The SMS steps come last, after arming: they can take minutes (an IMS
+	// restart and registration), and call audio must be ready before them.
+	defer a.afterSetup(ctx, ok)
+	if h == nil {
+		return
+	}
 	if !tested {
 		keepalive, err := a.selfTest()
 		a.mu.Lock()
 		if err != nil {
 			a.testInfo = "AMR-WB codec unavailable: " + err.Error()
 		} else {
-			a.testOK, a.testInfo, a.keepalive = true, "", keepalive
+			a.testOK, a.testInfo, a.keepalive = true, "", &keepalive
 		}
 		a.mu.Unlock()
 	}
 
 	a.mu.Lock()
 	tested, keepalive, armed, alive := a.testOK, a.keepalive, h.armed, a.helper == h
+	if line := fmt.Sprintf("call audio: setup ok=%t info=%q tested=%t armed=%t", ok, info, tested, armed); line != a.lastPass {
+		a.lastPass = line
+		log.Print(line)
+	}
 	a.mu.Unlock()
 	if !alive || !a.idle() {
 		return
 	}
-	if tested {
-		_ = h.client.KeepAlive(keepalive)
+	if tested && keepalive != nil {
+		// Octet-aligned between calls; a session repacks it for its stream.
+		_ = h.client.KeepAlive(voice.PackOctetAligned(voice.NoRequest, []voice.Frame{*keepalive}))
 	}
 	switch {
 	case ok && tested && !armed:
 		_ = h.client.Arm()
 	case !(ok && tested) && armed:
 		_ = h.client.Disarm()
+	}
+}
+
+// afterSetup runs the SMS steps (Messaging.AfterSetup) while idle.
+func (a *CallAudio) afterSetup(ctx context.Context, voiceOK bool) {
+	if a.cfg.AfterSetup != nil && a.idle() {
+		a.cfg.AfterSetup(ctx, a.idle, voiceOK, a.setup.smsDetail)
 	}
 }
 
@@ -508,13 +589,13 @@ func (a *CallAudio) ensureHelper(ctx context.Context) *voiceHelper {
 
 // selfTest encodes silence and decodes it once. The last frame of silence becomes
 // the helper's keepalive, so a call with no one listening still has an uplink.
-func (a *CallAudio) selfTest() ([]byte, error) {
+func (a *CallAudio) selfTest() (voice.Frame, error) {
 	if a.cfg.Codecs == nil {
-		return nil, errors.New("none in this build")
+		return voice.Frame{}, errors.New("none in this build")
 	}
 	enc, err := a.cfg.Codecs.Encoder(voice.BitRates[2])
 	if err != nil {
-		return nil, err
+		return voice.Frame{}, err
 	}
 	defer enc.Close()
 	silence := make([]byte, voice.FramePCMBytes)
@@ -522,12 +603,12 @@ func (a *CallAudio) selfTest() ([]byte, error) {
 	for i := 0; i < 15; i++ {
 		outs, err := enc.Process(silence)
 		if err != nil {
-			return nil, err
+			return voice.Frame{}, err
 		}
 		for _, out := range outs {
 			frames, err := voice.ParseStorage(out)
 			if err != nil {
-				return nil, err
+				return voice.Frame{}, err
 			}
 			if len(frames) > 0 {
 				last = &frames[len(frames)-1]
@@ -535,23 +616,43 @@ func (a *CallAudio) selfTest() ([]byte, error) {
 		}
 	}
 	if last == nil {
-		return nil, errors.New("the encoder gave nothing")
+		return voice.Frame{}, errors.New("the encoder gave nothing")
 	}
 	dec, err := a.cfg.Codecs.Decoder()
 	if err != nil {
-		return nil, err
+		return voice.Frame{}, err
 	}
 	defer dec.Close()
 	if _, err := dec.Process(last.Storage()); err != nil {
-		return nil, err
+		return voice.Frame{}, err
 	}
-	return voice.PackOctetAligned(voice.NoRequest, []voice.Frame{*last}), nil
+	frame := *last
+	frame.Data = append([]byte(nil), last.Data...)
+	return frame, nil
 }
 
 // join adds a listener to the call's audio. With no call yet it waits up to
 // joinWait for one; once the call rings or is active, up to ringJoinWait for media.
 // errCallEnded when the call it waited for ended.
-func (a *CallAudio) join(ctx context.Context) (*listener, error) {
+func (a *CallAudio) join(ctx context.Context) (l *listener, err error) {
+	a.mu.Lock()
+	ready, detail := a.readyLocked()
+	log.Printf("call audio: join state=%s ready=%t detail=%q", stateName(a.call.GetState()), ready, detail)
+	a.mu.Unlock()
+	defer func() {
+		switch {
+		case err == nil:
+			log.Printf("call audio: join: joined")
+		case errors.Is(err, errCallEnded):
+			log.Printf("call audio: join: ended")
+		default:
+			log.Printf("call audio: join: %s %q", status.Code(err), status.Convert(err).Message())
+		}
+	}()
+	return a.joinLoop(ctx)
+}
+
+func (a *CallAudio) joinLoop(ctx context.Context) (*listener, error) {
 	deadline := time.Now().Add(joinWait)
 	sawCall := false
 	for {
@@ -620,3 +721,23 @@ type helperLink struct {
 func (l helperLink) Downlink() <-chan voice.Datagram { return l.down }
 
 func (l helperLink) Uplink(port uint16, payload []byte) error { return l.client.Uplink(port, payload) }
+
+// SetKeepalive: the stream's format is known, so the helper's keepalive follows it.
+func (l helperLink) SetKeepalive(payload []byte) error { return l.client.KeepAlive(payload) }
+
+// errnoName is an error's errno name (EADDRINUSE) when it has one, else its text,
+// digits masked.
+func errnoName(err error) string {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		if name := errnoNames[errno]; name != "" {
+			return name
+		}
+	}
+	return model.MaskDigits(err.Error())
+}
+
+var errnoNames = map[syscall.Errno]string{
+	syscall.EPIPE: "EPIPE", syscall.EBADF: "EBADF", syscall.EIO: "EIO", syscall.EAGAIN: "EAGAIN",
+	syscall.EINVAL: "EINVAL", syscall.ENOSPC: "ENOSPC",
+}

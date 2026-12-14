@@ -12,6 +12,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.util.Log
+import me.alex4386.utils.scr01tray.companion.sms.MessageStore
+import me.alex4386.utils.scr01tray.companion.sms.Sender
+import me.alex4386.utils.scr01tray.companion.sms.SmsRole
 import me.alex4386.utils.scr01tray.core.Host
 import me.alex4386.utils.scr01tray.proto.HostAnswerCallResponse
 import me.alex4386.utils.scr01tray.proto.HostBootResponse
@@ -26,19 +30,31 @@ import me.alex4386.utils.scr01tray.proto.HostEndCallResponse
 import me.alex4386.utils.scr01tray.proto.HostPlaceCallRequest
 import me.alex4386.utils.scr01tray.proto.HostInstallRequest
 import me.alex4386.utils.scr01tray.proto.HostMessagesRequest
-import me.alex4386.utils.scr01tray.proto.HostMessagesResponse
+import me.alex4386.utils.scr01tray.proto.HostConversationsRequest
 import me.alex4386.utils.scr01tray.proto.HostOp
+import me.alex4386.utils.scr01tray.proto.HostRoleRefreshResponse
+import me.alex4386.utils.scr01tray.proto.HostSendSmsRequest
 import me.alex4386.utils.scr01tray.proto.HostUsageRequest
 import me.alex4386.utils.scr01tray.proto.HostUsageResponse
-import me.alex4386.utils.scr01tray.proto.SmsMessage
+import me.alex4386.utils.scr01tray.proto.MarkReadRequest
+import me.alex4386.utils.scr01tray.proto.MarkReadResponse
 
 /**
- * What only the app can answer the library: the SMS provider, its own settings, Android's
- * installer, Telecom and MediaCodec.
+ * What only the app can answer the library: the SMS provider, SmsManager and the SMS role,
+ * its own settings, Android's installer, Telecom and MediaCodec.
  */
 class AppHost(private val context: Context) : Host {
     override fun handle(op: Int, request: ByteArray): ByteArray = when (HostOp.forNumber(op)) {
-        HostOp.HOST_OP_MESSAGES -> messages(HostMessagesRequest.parseFrom(request).limit).toByteArray()
+        HostOp.HOST_OP_MESSAGES -> MessageStore.messages(context, HostMessagesRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_MESSAGING_STATE -> SmsRole.state(context).toByteArray()
+        HostOp.HOST_OP_CONVERSATIONS -> MessageStore.conversations(context, HostConversationsRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_SEND_SMS -> HostSendSmsRequest.parseFrom(request).let {
+            Sender.sendSms(context, it.address, it.body).toByteArray()
+        }
+        HostOp.HOST_OP_MARK_READ -> MarkReadRequest.parseFrom(request).let {
+            MarkReadResponse.newBuilder().setUpdated(MessageStore.markRead(context, it.threadId, it.idsList)).build().toByteArray()
+        }
+        HostOp.HOST_OP_SMS_ROLE_REFRESH -> HostRoleRefreshResponse.newBuilder().setToggled(SmsRole.refresh(context)).build().toByteArray()
         HostOp.HOST_OP_BOOT -> HostBootResponse.newBuilder()
             .setAutoStart(Prefs.autoStart(context))
             .setVerified(Prefs.bootVerified(context))
@@ -119,11 +135,14 @@ class AppHost(private val context: Context) : Host {
     /** Answers the ringing call, audio only (READ_PHONE_STATE, ANSWER_PHONE_CALLS); false when none rings. */
     @Suppress("DEPRECATION")
     private fun answerCall(): Boolean {
-        val telephony = context.getSystemService(TelephonyManager::class.java) ?: return false
-        if (telephony.callState != TelephonyManager.CALL_STATE_RINGING) return false
-        val telecom = context.getSystemService(TelecomManager::class.java) ?: return false
-        telecom.acceptRingingCall(VideoProfile.STATE_AUDIO_ONLY)
-        return true
+        val telephony = context.getSystemService(TelephonyManager::class.java)
+        val state = telephony?.callState ?: -1
+        val telecom = context.getSystemService(TelecomManager::class.java)
+        val accepted = state == TelephonyManager.CALL_STATE_RINGING && telecom != null
+        if (accepted) telecom?.acceptRingingCall(VideoProfile.STATE_AUDIO_ONLY)
+        // For the call audio log: Android's call state (0 idle, 1 ringing, 2 off hook).
+        Log.i(TAG, "answerCall: state=$state accepted=$accepted")
+        return accepted
     }
 
     /**
@@ -140,26 +159,8 @@ class AppHost(private val context: Context) : Host {
         }
     }
 
-    private fun messages(limit: Int): HostMessagesResponse {
-        val response = HostMessagesResponse.newBuilder()
-        val projection = arrayOf("_id", "address", "date", "body", "read")
-        context.contentResolver.query(INBOX, projection, null, null, "date DESC")?.use { cursor ->
-            while (cursor.moveToNext() && response.messagesCount < limit) {
-                response.addMessages(
-                    SmsMessage.newBuilder()
-                        .setId(cursor.getLong(0))
-                        .setAddress(cursor.getString(1) ?: "")
-                        .setDateMs(cursor.getLong(2))
-                        .setBody(cursor.getString(3) ?: "")
-                        .setRead(cursor.getInt(4) == 1)
-                )
-            }
-        } ?: throw SecurityException("SMS provider unavailable")
-        return response.build()
-    }
-
     private companion object {
-        val INBOX: Uri = Uri.parse("content://sms/inbox")
+        const val TAG = "SCR01Companion"
     }
 }
 

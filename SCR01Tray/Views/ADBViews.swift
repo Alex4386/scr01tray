@@ -47,7 +47,7 @@ struct RadioDetailCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("RSRP, last hour")
                             .font(.subheadline.weight(.semibold))
-                        RadioHistoryChart(samples: adb.radioHistory)
+                        RadioHistorySection()
                     }
                 }
             } else {
@@ -178,9 +178,24 @@ private struct BandMeter: View {
 }
 
 /// RSRP over the last hour, with dashed lines where good and poor begin.
-struct RadioHistoryChart: View {
+/// The RSRP chart, in a view of its own that reads only the chart's history: the live
+/// readings (every second) don't run its body, only a new history point (every 5 s).
+struct RadioHistorySection: View {
+    @Environment(ADBMonitor.self) private var adb
+
+    var body: some View {
+        RadioHistoryChart(samples: adb.radioChart)
+            .equatable()
+    }
+}
+
+struct RadioHistoryChart: View, Equatable {
     var samples: [RadioSample]
     @State private var selectedDate: Date?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.samples == rhs.samples
+    }
 
     private let good = SignalMetric.rsrp.thresholds.good
     private let fair = SignalMetric.rsrp.thresholds.fair
@@ -365,9 +380,10 @@ struct MessageRow: View {
     }
 }
 
-struct MessagesListView: View {
+/// The messages Android has, newest first, searchable: read-only (over ADB, or from a
+/// companion without the messaging RPCs). No navigation stack of its own.
+struct MessagesList: View {
     @Environment(ADBMonitor.self) private var adb
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
     private var filtered: [SMSMessage] {
@@ -378,25 +394,49 @@ struct MessagesListView: View {
     }
 
     var body: some View {
+        Group {
+            if !adb.hasReadings {
+                ContentUnavailableView {
+                    Label(adb.state.title, systemImage: adb.state.symbol)
+                }
+            } else if let error = adb.messagesError {
+                ContentUnavailableView {
+                    Label("Can't Read Messages", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error)
+                }
+            } else if adb.messages.isEmpty {
+                ContentUnavailableView(
+                    adb.lastUpdated == nil ? LocalizedStringKey("Reading Messages…") : LocalizedStringKey("No Messages"),
+                    systemImage: "message"
+                )
+            } else if filtered.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else {
+                List(filtered) { message in
+                    MessageRow(message: message, lineLimit: nil)
+                        .textSelection(.enabled)
+                        .padding(.vertical, 4)
+                }
+            }
+        }
+        .searchable(text: $query)
+    }
+}
+
+/// MessagesList as a sheet, with Done.
+struct MessagesListView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
         NavigationStack {
-            Group {
-                if filtered.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                } else {
-                    List(filtered) { message in
-                        MessageRow(message: message, lineLimit: nil)
-                            .textSelection(.enabled)
-                            .padding(.vertical, 4)
+            MessagesList()
+                .navigationTitle("Messages")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
                     }
                 }
-            }
-            .navigationTitle("Messages")
-            .searchable(text: $query)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
         }
         .frame(minWidth: 480, minHeight: 520)
     }
@@ -463,6 +503,12 @@ struct ADBSettingsPane: View {
     var body: some View {
         @Bindable var adb = adb
         Form {
+            if !adb.isRouter {
+                Section {
+                    Label("ADB is used only through a Local Network connection.", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section {
                 LabeledContent("Status") {
                     Label(adb.state.title, systemImage: adb.state.symbol)
@@ -507,11 +553,12 @@ struct ADBSettingsPane: View {
             }
         }
         .formStyle(.grouped)
+        .disabled(!adb.isRouter)
         .sheet(item: $setupStart) { start in
             ADBSetupAssistant(start: start)
                 .environment(adb)
         }
-        .task { await adb.scan() }
+        .task { if adb.isRouter { await adb.scan() } }
     }
 }
 
@@ -695,7 +742,7 @@ struct ADBSetupAssistant: View {
             case .failure(let error)?:
                 statusLine(.poor, error.message)
             case nil:
-                note("Optional. It installs SCR01 Tray Companion and lets it read messages. Your Mac, iPhone and iPad sign in to it with the SCR01's admin password from Settings › General.")
+                note("Optional. It installs SCR01 Tray Companion and lets it read messages. Your Mac, iPhone and iPad sign in to it with the SCR01's admin password from Settings › Connection.")
             }
 
         case .wireless:
@@ -765,7 +812,7 @@ struct ADBSetupAssistant: View {
         case nil:
             EmptyView()
         }
-        note("Once it runs, this Mac finds it on the SCR01's Wi‑Fi and signs in with the admin password from Settings › General.")
+        note("Once it runs, this Mac finds it on the SCR01's Wi‑Fi and signs in with the admin password from Settings › Connection.")
     }
 
     private func saveAPK() {

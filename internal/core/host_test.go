@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Alex4386/scr01tray/internal/companion"
 	"github.com/Alex4386/scr01tray/internal/companionclient"
@@ -175,5 +176,90 @@ func TestHostStartKeepsThePolicy(t *testing.T) {
 	}
 	if again := companion.NewPolicyStore(dir).Get(); !again.AutoAnswer || again.AutoAnswerAfterMs != 5000 {
 		t.Errorf("not kept: %v", again)
+	}
+}
+
+func hostCall(t *testing.T, method string, request proto.Message, response proto.Message) {
+	t.Helper()
+	var encoded []byte
+	if request != nil {
+		encoded, _ = proto.Marshal(request)
+	}
+	result := &pb.CallResult{}
+	if err := proto.Unmarshal(Call(method, encoded), result); err != nil || result.GetError() != "" {
+		t.Fatalf("%s: %v %q", method, err, result.GetError())
+	}
+	if response != nil {
+		_ = proto.Unmarshal(result.GetOk(), response)
+	}
+}
+
+// The call id stays from ringing to the end, push targets show on the screen, and
+// Sign Out All removes them.
+func TestHostCallIDsAndPushTargets(t *testing.T) {
+	hostAddresses = []string{"127.0.0.1:0"}
+	SetHost(func(pb.HostOp, []byte) ([]byte, error) { return nil, errors.New("no app here") })
+	defer func() {
+		Call("host.stop", nil)
+		SetHost(nil)
+		hostAddresses = nil
+		host.Lock()
+		host.policy, host.messaging, host.push, host.lastCall = nil, nil, nil, nil
+		host.Unlock()
+	}()
+	hostCall(t, "host.start", &pb.HostStartRequest{DataDir: t.TempDir(), AllowRemote: true}, nil)
+
+	hostCall(t, "host.call", &pb.HostCallRequest{Call: &pb.Call{State: pb.Call_STATE_RINGING, Incoming: true}}, nil)
+	host.Lock()
+	id := host.lastCall.GetId()
+	host.Unlock()
+	if len(id) != 32 || !ringing(id) || ringing("other") {
+		t.Fatalf("ringing id %q", id)
+	}
+	hostCall(t, "host.call", &pb.HostCallRequest{Call: &pb.Call{State: pb.Call_STATE_ACTIVE, Incoming: true}}, nil)
+	host.Lock()
+	same := host.lastCall.GetId()
+	host.Unlock()
+	if same != id || ringing(id) {
+		t.Fatalf("active id %q, want %q", same, id)
+	}
+	hostCall(t, "host.call", &pb.HostCallRequest{Call: &pb.Call{State: pb.Call_STATE_IDLE}}, nil)
+	host.Lock()
+	idle := host.lastCall.GetId()
+	host.Unlock()
+	if idle != "" {
+		t.Fatalf("idle id %q", idle)
+	}
+
+	push := currentPush()
+	if push == nil {
+		t.Fatal("no push sender")
+	}
+	target := &pb.PushTarget{ClientId: "phone", ClientName: "iPhone", Relay: "https://relay.example", Handle: "h",
+		SealKey: make([]byte, 32), ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}
+	if err := push.Register(target); err != nil {
+		t.Fatal(err)
+	}
+	state := &pb.HostStateResponse{}
+	hostCall(t, "host.state", &pb.HostStateRequest{}, state)
+	if len(state.PushTargets) != 1 || state.PushTargets[0].Name != "iPhone" {
+		t.Fatalf("state: %v", state)
+	}
+	hostCall(t, "host.removePushTarget", &pb.HostRemovePushTargetRequest{ClientId: "phone"}, nil)
+	if len(push.Targets()) != 0 {
+		t.Fatal("not removed")
+	}
+	_ = push.Register(target)
+	hostCall(t, "host.signOut", &pb.HostSignOutRequest{}, nil)
+	if len(push.Targets()) != 0 {
+		t.Fatal("Sign Out All kept the target")
+	}
+}
+
+func TestHostMMSNotification(t *testing.T) {
+	result := &pb.CallResult{}
+	encoded, _ := proto.Marshal(&pb.HostMmsPushRequest{Pdu: []byte{0x8c, 0x80}})
+	if err := proto.Unmarshal(Call("host.mmsNotification", encoded), result); err != nil || result.GetError() == "" {
+		t.Fatalf("a send-req was decoded: %v %v", err, result)
 	}
 }

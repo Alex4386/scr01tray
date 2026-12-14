@@ -3,6 +3,9 @@ package voice
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -35,7 +38,24 @@ type Codecs interface {
 type Status struct {
 	Media bool
 	Codec string
+	// Detail says why there is media but no sound.
+	Detail string
 }
+
+// KeepaliveSetter is a Link that takes the keepalive the helper sends when nothing
+// else is queued: repacked once the stream's payload format is known.
+type KeepaliveSetter interface {
+	SetKeepalive(payload []byte) error
+}
+
+// UnplayableDetail is the status detail for a stream that is not AMR-WB.
+const UnplayableDetail = "This call uses a codec SCR01 Tray can't play yet"
+
+// unplayableAfter packets in a row in no known format give UnplayableDetail.
+const unplayableAfter = 25
+
+// histogramPackets is how many first packets the length histogram counts.
+const histogramPackets = 50
 
 // ErrLinkClosed: the helper's downlink ended.
 var ErrLinkClosed = errors.New("voice: the helper's link closed")
@@ -67,6 +87,22 @@ type Session struct {
 	current     Status
 	speechFT    int
 	codecChange time.Time
+	// formats is each SSRC's payload format, fixed on its first exact packet;
+	// format is the one the uplink packs in.
+	formats    map[uint32]PayloadFormat
+	format     PayloadFormat
+	keepalive  *Frame
+	unknownRun int
+	stats      func(string)
+	counts     counts
+	lengths    map[int]int
+}
+
+// counts are the session's numbers for the debug log: no addresses, no audio.
+type counts struct {
+	rx, parsed, bad, speech, sid, nodata int
+	decoded, decErr, pcmOut, enc, encErr int
+	cmr, ft                              int
 }
 
 // NewSession makes a session: pcm gets the far side in 640-byte pieces while
@@ -75,7 +111,75 @@ func NewSession(link Link, codecs Codecs, mixer *Mixer, pcm func([]byte), status
 	return &Session{
 		link: link, codecs: codecs, mixer: mixer, pcm: pcm, status: status,
 		jitter: NewJitter(0, 0), mode: NewModeChooser(), speechFT: -1, quietSince: time.Now(),
+		formats: map[uint32]PayloadFormat{}, lengths: map[int]int{},
 	}
+}
+
+// SetKeepalive is the frame the helper sends when nothing else is queued, repacked
+// for the link (KeepaliveSetter) once the stream's format is known. Before Run.
+func (s *Session) SetKeepalive(f Frame) {
+	s.mu.Lock()
+	s.keepalive = &f
+	s.mu.Unlock()
+}
+
+// SetStats gets debug lines: the first packet's shape, its length histogram, and
+// the counters at 3 s, 10 s and the end. Before Run.
+func (s *Session) SetStats(stats func(string)) {
+	s.mu.Lock()
+	s.stats = stats
+	s.mu.Unlock()
+}
+
+// Format is the payload format the session found, FormatUnknown before.
+func (s *Session) Format() PayloadFormat {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.format
+}
+
+func (s *Session) report(line string) {
+	s.mu.Lock()
+	stats := s.stats
+	s.mu.Unlock()
+	if stats != nil {
+		stats(line)
+	}
+}
+
+// countersLine is the counters as one debug line.
+func (s *Session) countersLine(at string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.counts
+	return fmt.Sprintf("session: %s rx=%d parsed=%d bad=%d speech=%d sid=%d nodata=%d decoded=%d decErr=%d pcmOut=%d enc=%d encErr=%d cmr=%d ft=%d mode=%d format=%s listening=%t",
+		at, c.rx, c.parsed, c.bad, c.speech, c.sid, c.nodata, c.decoded, c.decErr, c.pcmOut, c.enc, c.encErr,
+		c.cmr, c.ft, s.mode.Wanted(), s.format, s.listening)
+}
+
+// histogramLine is the most common packet lengths of the first packets.
+func (s *Session) histogramLine() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type entry struct{ length, n int }
+	var list []entry
+	for length, n := range s.lengths {
+		list = append(list, entry{length, n})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].n != list[j].n {
+			return list[i].n > list[j].n
+		}
+		return list[i].length < list[j].length
+	})
+	var parts []string
+	for i, e := range list {
+		if i == 4 {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%d:%d", e.length, e.n))
+	}
+	return "session: lengths " + strings.Join(parts, " ")
 }
 
 // SetListening says whether any client listens: the codecs run only then.
@@ -97,10 +201,18 @@ func (s *Session) Run(ctx context.Context) error {
 	go func() { defer wg.Done(); s.uplink(ctx) }()
 	defer wg.Wait()
 	defer cancel()
+	defer func() { s.report(s.countersLine("end")) }()
+	at3, at10 := time.NewTimer(3*time.Second), time.NewTimer(10*time.Second)
+	defer at3.Stop()
+	defer at10.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-at3.C:
+			s.report(s.countersLine("3s"))
+		case <-at10.C:
+			s.report(s.countersLine("10s"))
 		case d, ok := <-s.link.Downlink():
 			if !ok {
 				return ErrLinkClosed
@@ -115,33 +227,112 @@ func (s *Session) receive(d Datagram, now time.Time) {
 	if err != nil {
 		return
 	}
-	cmr, frames, err := ParseOctetAligned(pkt.Payload)
+	s.mu.Lock()
+	s.counts.rx++
+	first := s.counts.rx == 1
+	if s.counts.rx <= histogramPackets {
+		s.lengths[len(pkt.Payload)]++
+	}
+	hint := s.formats[pkt.SSRC]
+	format, cmr, frames, err := ParsePayload(pkt.Payload, hint)
+	exact := err == nil && hint == FormatUnknown && s.exact(pkt.Payload, format)
+	var lines []string
+	if first {
+		head := []byte{0, 0}
+		copy(head, pkt.Payload)
+		lines = append(lines, fmt.Sprintf("session: first port=%d pt=%d len=%d head=%02x%02x format=%s",
+			d.Port, pkt.PayloadType, len(pkt.Payload), head[0], head[1], format))
+	}
+	if s.counts.rx == histogramPackets {
+		s.mu.Unlock()
+		lines = append(lines, s.histogramLine())
+		s.mu.Lock()
+	}
+	var keepalive []byte
+	if exact {
+		s.formats[pkt.SSRC] = format
+		if s.format != format {
+			s.format = format
+			lines = append(lines, "session: format "+format.String())
+			if s.keepalive != nil {
+				keepalive = format.Pack(NoRequest, []Frame{*s.keepalive})
+			}
+		}
+	}
 	if err != nil {
+		s.counts.bad++
+		s.unknownRun++
+		unplayable := s.unknownRun == unplayableAfter
+		next := Status{Media: true, Detail: UnplayableDetail}
+		if unplayable {
+			s.current, s.codecChange = next, now
+		}
+		s.mu.Unlock()
+		for _, line := range lines {
+			s.report(line)
+		}
+		if unplayable {
+			s.report(fmt.Sprintf("session: %d packets in no known format, pt=%d", unplayableAfter, pkt.PayloadType))
+			s.report(s.histogramLine())
+			if s.status != nil {
+				s.status(next)
+			}
+		}
 		return
 	}
-	s.mu.Lock()
+	s.unknownRun = 0
+	s.counts.parsed++
+	s.counts.cmr = int(cmr)
 	speech := false
 	for i, f := range frames {
 		s.mode.Observe(cmr, f.Type)
 		s.jitter.Put(pkt.SSRC, pkt.Timestamp+uint32(i*FrameTicks), f, now)
-		if f.Speech() {
+		s.counts.ft = int(f.Type)
+		switch {
+		case f.Speech():
 			speech = true
 			s.speechFT = int(f.Type)
+			s.counts.speech++
+		case f.Type == FTSID:
+			s.counts.sid++
+		default:
+			s.counts.nodata++
 		}
 	}
 	if speech || s.port == 0 {
 		s.port = d.Port
 	}
 	next := Status{Media: true, Codec: Describe(s.speechFT)}
-	changed := next != s.current && (!s.current.Media || now.Sub(s.codecChange) >= time.Second)
+	changed := next != s.current && (!s.current.Media || s.current.Detail != "" || now.Sub(s.codecChange) >= time.Second)
 	if changed {
 		s.current = next
 		s.codecChange = now
 	}
 	s.mu.Unlock()
+	for _, line := range lines {
+		s.report(line)
+	}
+	if keepalive != nil {
+		if setter, ok := s.link.(KeepaliveSetter); ok {
+			_ = setter.SetKeepalive(keepalive)
+		}
+	}
 	if changed && s.status != nil {
 		s.status(next)
 	}
+}
+
+// exact says whether payload parses exactly in format (not only leniently): only
+// then does it fix the stream's format.
+func (s *Session) exact(payload []byte, format PayloadFormat) bool {
+	switch format {
+	case FormatOctetAligned:
+		_, _, err := exactOctetAligned(payload)
+		return err == nil
+	case FormatBandwidthEfficient:
+		return true
+	}
+	return false
 }
 
 // listen reports whether someone listens, and whether codecs should close now.
@@ -193,9 +384,15 @@ func (s *Session) downlink(ctx context.Context) {
 		}
 		out := silence
 		if f.Speech() && !dec.stopped {
-			if decoded, ok := s.decode(&dec, f); ok {
+			decoded, ok := s.decode(&dec, f)
+			s.mu.Lock()
+			if ok {
 				out = decoded
+				s.counts.decoded++
+			} else {
+				s.counts.decErr++
 			}
+			s.mu.Unlock()
 		}
 		pending = append(pending, out...)
 		for len(pending) >= FramePCMBytes {
@@ -204,6 +401,9 @@ func (s *Session) downlink(ctx context.Context) {
 			if s.pcm != nil {
 				s.pcm(chunk)
 			}
+			s.mu.Lock()
+			s.counts.pcmOut++
+			s.mu.Unlock()
 		}
 		pending = append([]byte(nil), pending...)
 	}
@@ -281,8 +481,14 @@ func (s *Session) uplink(ctx context.Context) {
 		}
 		if err := s.encode(enc.open, port, Bytes(samples)); err != nil {
 			s.encodeFailed(&enc)
+			s.mu.Lock()
+			s.counts.encErr++
+			s.mu.Unlock()
 			continue
 		}
+		s.mu.Lock()
+		s.counts.enc++
+		s.mu.Unlock()
 		enc.errors = 0
 	}
 }
@@ -295,18 +501,22 @@ func (s *Session) encodeFailed(enc *codec) {
 	}
 }
 
+// encode packs in the stream's format: octet-aligned until one is known.
 func (s *Session) encode(enc Codec, port uint16, pcm []byte) error {
 	outs, err := enc.Process(pcm)
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	format := s.format
+	s.mu.Unlock()
 	for _, out := range outs {
 		frames, err := ParseStorage(out)
 		if err != nil {
 			return err
 		}
 		for _, f := range frames {
-			_ = s.link.Uplink(port, PackOctetAligned(NoRequest, []Frame{f}))
+			_ = s.link.Uplink(port, format.Pack(NoRequest, []Frame{f}))
 		}
 	}
 	return nil

@@ -4,272 +4,116 @@ import AppKit
 #endif
 
 struct SettingsView: View {
+    #if os(macOS)
+    @AppStorage(SettingsView.tabKey) private var tab: SettingsPane = .general
+    #else
+    /// The pane to open at, from the dashboard.
+    var initialPane: SettingsPane?
+    var done: (() -> Void)?
+    @State private var path: [SettingsPane] = []
+    #endif
+
+    #if os(macOS)
+    private static let tabKey = "settingsTab"
+
+    /// The pane the Settings window opens at next.
+    static func select(_ pane: SettingsPane) {
+        UserDefaults.standard.set(pane.rawValue, forKey: tabKey)
+    }
+    #endif
+
     var body: some View {
         #if os(macOS)
-        TabView {
+        TabView(selection: $tab) {
             GeneralSettingsPane()
                 .tabItem {
                     Label("General", systemImage: "gearshape")
                 }
+                .tag(SettingsPane.general)
 
-            NotificationSettingsPane()
+            ConnectionSettingsPane()
                 .tabItem {
-                    Label("Notifications", systemImage: "bell.badge")
+                    Label("Connection", systemImage: "network")
                 }
-
-            WiFiSettingsPane()
-                .tabItem {
-                    Label("Wi‑Fi", systemImage: "wifi")
-                }
+                .tag(SettingsPane.connection)
 
             CompanionSettingsPane()
                 .tabItem {
                     Label("Companion", systemImage: "app.badge.checkmark")
                 }
+                .tag(SettingsPane.companion)
+
+            NotificationSettingsPane()
+                .tabItem {
+                    Label("Notifications", systemImage: "bell.badge")
+                }
+                .tag(SettingsPane.notifications)
 
             #if ADB_SUPPORT
             ADBSettingsPane()
                 .tabItem {
                     Label("ADB", systemImage: "cable.connector")
                 }
+                .tag(SettingsPane.adb)
             #endif
         }
-        .frame(width: 540, height: 560)
+        .frame(width: 540, height: tab == .connection ? 640 : 600)
         .background(SettingsWindowMarker())
         #else
-        List {
-            NavigationLink {
-                GeneralSettingsPane()
-            } label: {
-                Label("General", systemImage: "gearshape")
-            }
+        NavigationStack(path: $path) {
+            List {
+                NavigationLink(value: SettingsPane.connection) {
+                    Label("Connection", systemImage: "network")
+                }
 
-            NavigationLink {
-                WiFiSettingsPane()
-            } label: {
-                Label("Wi‑Fi", systemImage: "wifi")
+                NavigationLink(value: SettingsPane.companion) {
+                    Label("Companion", systemImage: "app.badge.checkmark")
+                }
             }
-
-            NavigationLink {
-                CompanionSettingsPane()
-            } label: {
-                Label("Companion", systemImage: "app.badge.checkmark")
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: SettingsPane.self) { pane in
+                switch pane {
+                case .general, .connection: ConnectionSettingsPane()
+                case .companion, .notifications, .adb: CompanionSettingsPane()
+                }
+            }
+            .toolbar {
+                if let done {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: done)
+                    }
+                }
             }
         }
-        .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if let initialPane, path.isEmpty { path = [initialPane] }
+        }
         #endif
     }
 }
 
+#if os(macOS)
+/// The app's own items. The connection is in its own tab.
 private struct GeneralSettingsPane: View {
-    @Environment(DeviceStore.self) private var store
-    @State private var draftAddress = ""
-    @State private var draftPassword = ""
-    @FocusState private var isAddressFocused: Bool
-
     var body: some View {
         Form {
             Section {
-                TextField(text: $draftAddress) {
-                    Text("Host")
-                }
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
-                #endif
-                .autocorrectionDisabled()
-                .focused($isAddressFocused)
-                .onSubmit(commitAddress)
-            } header: {
-                Text("Connection")
-            } footer: {
-                if isDraftValid {
-                    Text("SCR01 address on your local network. Example: https://192.168.1.1")
-                } else {
-                    Text("Enter an address such as https://192.168.1.1")
-                        .foregroundStyle(.red)
-                }
-            }
-
-            Section {
-                SecureField(text: $draftPassword, prompt: Text(store.hasPassword ? "Saved in Keychain" : "Not set")) {
-                    Text("Admin Password")
-                }
-                .onSubmit(savePassword)
-                HStack {
-                    passwordStatus
-                    Spacer()
-                    if store.hasPassword {
-                        Button("Remove") {
-                            draftPassword = ""
-                            store.setPassword("")
-                        }
-                    }
-                    Button("Save", action: savePassword)
-                        .disabled(draftPassword.isEmpty)
-                }
-            } header: {
-                Text("Sign In")
-            } footer: {
-                Text("The password you use for the SCR01's admin page. Signal, data usage, SIM, battery and connected devices need it. It stays in your Keychain and is sent only to the SCR01.")
-            }
-
-        }
-        .onAppear {
-            draftAddress = store.baseAddress
-        }
-        .onChange(of: isAddressFocused) { _, focused in
-            if !focused { commitAddress() }
-        }
-        .onDisappear(perform: commitAddress)
-        .formStyle(.grouped)
-        #if os(macOS)
-        .padding()
-        #else
-        .navigationTitle("General")
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-    }
-}
-
-extension GeneralSettingsPane {
-    private var isDraftValid: Bool {
-        DeviceStore.normalizedAddress(draftAddress) != nil
-    }
-
-    /// Saves the address only when editing ends, so a half-typed address
-    /// is never polled.
-    @ViewBuilder
-    private var passwordStatus: some View {
-        switch store.issue {
-        case .wrongPassword?:
-            Label("Rejected by the SCR01", systemImage: "exclamationmark.lock.fill")
-                .foregroundStyle(SCRTheme.critical)
-                .labelStyle(StatusLabelStyle())
-        case .passwordReset?:
-            Label("Reset on the device", systemImage: "key.fill")
-                .foregroundStyle(SCRTheme.warning)
-                .labelStyle(StatusLabelStyle())
-        default:
-            if store.hasPassword, store.status.detailed {
-                Label("Signed in", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(SCRTheme.good)
-                    .labelStyle(StatusLabelStyle())
-            } else if store.hasPassword {
-                Label("Saved", systemImage: "key.fill")
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Not set")
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func savePassword() {
-        guard !draftPassword.isEmpty else { return }
-        store.setPassword(draftPassword)
-        draftPassword = ""
-    }
-
-    private func commitAddress() {
-        guard let address = DeviceStore.normalizedAddress(draftAddress)?.baseURL else { return }
-        draftAddress = address
-        guard address != store.baseAddress else { return }
-        store.baseAddress = address
-        store.retryNow()
-    }
-}
-
-private struct WiFiSettingsPane: View {
-    @Environment(DeviceStore.self) private var store
-    @State private var draftSSID = ""
-
-    var body: some View {
-        Form {
-            Section {
-                if store.wifiWhitelist.isEmpty {
-                    Text("Any Wi‑Fi network")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(store.wifiWhitelist, id: \.self) { ssid in
-                        HStack {
-                            Text(ssid)
-                            Spacer()
-                            Button {
-                                store.removeWiFiNetwork(ssid)
-                            } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .foregroundStyle(.red)
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                }
-
-                HStack {
-                    TextField("Network name", text: $draftSSID)
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .autocorrectionDisabled()
-                        .onSubmit(addDraft)
-
-                    Button("Add", action: addDraft)
-                        .disabled(draftSSID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-
-                Button("Add Current Network") {
-                    store.addCurrentWiFiNetwork()
-                }
-                .disabled(!canAddCurrent)
-
-                LabeledContent("Current Network") {
-                    Text(currentNetworkLabel)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            } header: {
-                Text("Allowed Networks")
-            } footer: {
-                Text("When the list is empty, any network is allowed. Otherwise the app only works on listed networks. Detecting the current network name requires Location access.")
+                LabeledContent("Version", value: Self.version)
             }
         }
         .formStyle(.grouped)
-        #if os(macOS)
         .padding()
-        #else
-        .navigationTitle("Wi‑Fi")
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .onAppear {
-            store.wifiMonitor.start()
-            store.wifiMonitor.requestAuthorization()
-        }
     }
 
-    private var canAddCurrent: Bool {
-        guard let ssid = store.wifiMonitor.currentSSID?.trimmingCharacters(in: .whitespacesAndNewlines), !ssid.isEmpty else {
-            return false
-        }
-        return !store.wifiWhitelist.contains { $0.caseInsensitiveCompare(ssid) == .orderedSame }
-    }
-
-    private var currentNetworkLabel: String {
-        if let ssid = store.wifiMonitor.currentSSID?.trimmingCharacters(in: .whitespacesAndNewlines), !ssid.isEmpty {
-            return ssid
-        }
-        if !store.wifiMonitor.isLocationReady {
-            return String(localized: "Location access needed")
-        }
-        return "—"
-    }
-
-    private func addDraft() {
-        store.addWiFiNetwork(draftSSID)
-        draftSSID = ""
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(version) (\(build))"
     }
 }
+#endif
 
 #if os(macOS)
 private struct SettingsWindowMarker: NSViewRepresentable {

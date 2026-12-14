@@ -115,3 +115,59 @@ func TestVoiceSetupDoesNothingDuringACall(t *testing.T) {
 		t.Fatalf("%v %q %v", ok, detail, shell.commands)
 	}
 }
+
+// A stock image that is already SMS capable is left alone with Enable SMS off.
+func TestVoiceSetupLeavesAnSMSCapableStockImage(t *testing.T) {
+	stock := readyProbe + "smscap=true\ncinsha=" + voice.StockCinnamonSHA + "\n"
+	shell := &scriptedShell{probes: []string{stock}}
+	v := &voiceSetup{shell: shell.run, wantSMS: func() bool { return false }}
+	for range 3 {
+		if ok, detail := v.run(t.Context(), always); !ok || detail != "" {
+			t.Fatalf("%v %q", ok, detail)
+		}
+	}
+	if len(shell.commands) != 0 {
+		t.Fatalf("commands: %q", shell.commands)
+	}
+}
+
+func TestVoiceSetupSwitchesToTheSMSOverlayOnce(t *testing.T) {
+	assets := filepath.Join("..", "..", "android", "companion", "src", "main", "assets")
+	smsAPK := filepath.Join(assets, "voice-sms-cinnamon.apk")
+	if _, err := os.Stat(smsAPK); err != nil {
+		t.Skip("no SMS overlay asset")
+	}
+	saved := []time.Duration{overlaySettle, phoneRestart}
+	overlaySettle, phoneRestart = time.Millisecond, time.Millisecond
+	t.Cleanup(func() { overlaySettle, phoneRestart = saved[0], saved[1] })
+
+	voiceBound := readyProbe + "cinsha=" + voice.OurCinnamonSHA + "\n"
+	shell := &scriptedShell{probes: []string{voiceBound}}
+	v := &voiceSetup{shell: shell.run, overlayAPK: filepath.Join(assets, "voice-cinnamon.apk"),
+		smsOverlayAPK: smsAPK, wantSMS: func() bool { return true }}
+	// The device does not take it (still the voice one): one try in 10 minutes.
+	for range 3 {
+		if ok, _ := v.run(t.Context(), always); !ok {
+			t.Fatal("voice broken by the SMS switch")
+		}
+	}
+	binds := 0
+	for _, command := range shell.commands {
+		if command == voice.OverlayBindCommand(smsAPK, voice.OurSMSCinnamonSHA) {
+			binds++
+		}
+	}
+	if binds != 1 || v.smsDetail != "Waiting to switch the overlay again" {
+		t.Fatalf("%d binds, %q: %q", binds, v.smsDetail, shell.commands)
+	}
+	if shell.commands[1] != voice.OverlayEnableCommand(true) {
+		t.Errorf("not disabled first: %q", shell.commands[1])
+	}
+
+	// Without the asset: the voice overlay stays, and the SMS state says why.
+	missing := &voiceSetup{shell: (&scriptedShell{probes: []string{voiceBound}}).run,
+		smsOverlayAPK: filepath.Join(t.TempDir(), "none.apk"), wantSMS: func() bool { return true }}
+	if ok, _ := missing.run(t.Context(), always); !ok || missing.smsDetail != "This companion has no SMS overlay: update it" {
+		t.Fatalf("missing: %v %q", ok, missing.smsDetail)
+	}
+}

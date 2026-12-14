@@ -21,7 +21,7 @@ struct InCallControls: View {
         } else {
             HStack(spacing: 12) {
                 RoundToggle(
-                    isOn: $audio.isMuted,
+                    isOn: Binding(get: { audio.isMuted }, set: { adb.requestMute($0) }),
                     systemImage: audio.isMuted ? "mic.slash.fill" : "mic.fill",
                     label: audio.isMuted ? "Unmute" : "Mute"
                 )
@@ -32,10 +32,19 @@ struct InCallControls: View {
                     .frame(width: 44, height: 44)
                     .accessibilityLabel("Audio Output")
                 #endif
-                status
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    status
+                    // Media but no sound, e.g. a codec SCR01 Tray can't play yet.
+                    if let detail = adb.callAudio.detail, !detail.isEmpty {
+                        Text(detail)
+                            .foregroundStyle(SCRTheme.warning)
+                            .lineLimit(2)
+                            .textSelection(.enabled)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

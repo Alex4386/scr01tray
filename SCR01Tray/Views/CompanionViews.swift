@@ -150,6 +150,9 @@ struct CompanionSettingsPane: View {
                     CallPolicySection()
                 }
             }
+            if adb.companionLogin != nil, adb.companionCapabilities?.messaging == true {
+                TextMessagesSection()
+            }
         }
         .formStyle(.grouped)
         #if os(macOS) && ADB_SUPPORT
@@ -178,19 +181,28 @@ struct CompanionSettingsPane: View {
     }
 
     private var companionSection: some View {
-        @Bindable var adb = adb
         return Section {
-            Toggle(isOn: $adb.usesGateway) {
-                Text("Connect at the Wi‑Fi's Gateway")
-                Text(adb.usesGateway
-                     ? "Now \(adb.companionAddress)\(adb.gatewayAddress == nil ? String(localized: " (no gateway found: the SCR01's address)") : "")"
-                     : "Uses the gateway of the network this device is on instead of the SCR01's address from General.")
-            }
-            if adb.companionLogin == nil {
+            if adb.connections.active == nil {
                 LabeledContent("Status") {
-                    Label("Needs the admin password", systemImage: "key")
+                    Label("No connection", systemImage: "network.slash")
                 }
-                Text("Set the SCR01's admin password in Settings › General. SCR01 Tray signs in to the companion with it.")
+                Text("Turn on Local Network or Remote Companion App in Settings › Connection.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if adb.remoteLoginProblem == .notTrusted {
+                LabeledContent("Status") {
+                    Label("Certificate not trusted yet", systemImage: "checkmark.shield")
+                }
+                Text("Compare the companion's certificate with its screen in Settings › Connection, then trust it. Nothing is sent before that.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if adb.companionLogin == nil {
+                LabeledContent("Status") {
+                    Label(adb.isRemote && adb.remoteCompanion == nil ? LocalizedStringKey("Needs the address") : LocalizedStringKey("Needs the admin password"), systemImage: "key")
+                }
+                Text(adb.isRemote
+                     ? LocalizedStringKey("Set the companion's address and the SCR01's admin password in Settings › Connection. SCR01 Tray signs in to the companion with it.")
+                     : LocalizedStringKey("Set the SCR01's admin password in Settings › Connection. SCR01 Tray signs in to the companion with it."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else if let capabilities = adb.companionCapabilities {
@@ -247,6 +259,7 @@ struct CompanionSettingsPane: View {
                 if let boot = adb.tier.boot {
                     LabeledContent("Start at Boot", value: boot.label)
                 }
+                LabeledContent("Remote Connections", value: capabilities.remoteAccess ? String(localized: "On") : String(localized: "Off"))
                 HStack {
                     Spacer()
                     UpdateCompanionButton()
@@ -256,12 +269,18 @@ struct CompanionSettingsPane: View {
                     Label("Certificate changed", systemImage: "exclamationmark.shield.fill")
                         .foregroundStyle(SCRTheme.critical)
                 }
-                Text("The companion answering at this address is not the one SCR01 Tray met before. If you reinstalled it, trust it again.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Trust Again") { adb.forgetCompanionCertificate() }
+                if adb.isRemote {
+                    Text("The companion answering at this address is not the one SCR01 Tray met before. If you reinstalled it, compare its certificate and trust it again in Settings › Connection.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("The companion answering at this address is not the one SCR01 Tray met before. If you reinstalled it, trust it again.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Spacer()
+                        Button("Trust Again") { adb.forgetCompanionCertificate() }
+                    }
                 }
             } else {
                 LabeledContent("Status") {
@@ -285,14 +304,19 @@ struct CompanionSettingsPane: View {
                             }
                         }
                         Spacer()
-                        Button("Retry Now") { adb.retryCompanionNow() }
+                        Button("Retry Now") { adb.retryCompanionNow(userAsked: true) }
                     }
                 }
             }
         } header: {
             Text("Companion")
         } footer: {
-            Text("An app on the SCR01 that serves radio details, messages and a shell over its Wi‑Fi, also while its screen is on. Every Mac, iPhone and iPad with the admin password can sign in; the companion app lists them and signs them out.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("An app on the SCR01 that serves radio details, messages and a shell over its Wi‑Fi, also while its screen is on. Every Mac, iPhone and iPad with the admin password can sign in; the companion app lists them and signs them out.")
+                if adb.isRemote, let remote = adb.remoteCompanion {
+                    Text("Connected over \(remote.host).")
+                }
+            }
         }
     }
 }

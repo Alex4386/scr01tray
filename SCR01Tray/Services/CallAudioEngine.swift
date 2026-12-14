@@ -32,6 +32,26 @@ final class CallAudioEngine: @unchecked Sendable {
     private var rebuildPending = false
     #if os(iOS)
     private var speaker = false
+    private var externalSession = false
+    #endif
+
+    #if os(iOS)
+    /// CallKit activates and deactivates the audio session (a CallKit call): the engine
+    /// sets the category but never calls setActive. Set before start: the queue is
+    /// serial, so a start enqueued after this sees it. Asynchronous, so the main actor
+    /// never waits for an engine build in progress.
+    func setSessionManagedExternally(_ external: Bool) {
+        queue.async { [self] in externalSession = external }
+    }
+
+    /// CallKit activated its session: an engine that already runs builds again on it.
+    func sessionActivated() {
+        queue.async { [self] in
+            externalSession = true
+            guard engine != nil else { return }
+            scheduleRebuild()
+        }
+    }
     #endif
 
     /// Starts playing what receive gets, and, when capturing, sends the microphone.
@@ -49,13 +69,18 @@ final class CallAudioEngine: @unchecked Sendable {
         }
     }
 
+    /// Asynchronous on the engine's serial queue: the main actor never waits for an
+    /// engine build in progress, and a start enqueued later still runs after it.
     func stop() {
-        queue.sync {
+        queue.async { [self] in
             stopLocked()
             send = nil
             removeSessionObservers()
             #if os(iOS)
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            // CallKit deactivates its own session.
+            if !externalSession {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
             #endif
         }
     }
@@ -66,14 +91,12 @@ final class CallAudioEngine: @unchecked Sendable {
     }
 
     /// Mutes the microphone in voice processing, and sends nothing while muted.
-    var isMuted: Bool {
-        get { queue.sync { muted } }
-        set {
-            queue.async { [self] in
-                muted = newValue
-                // Not on a playback-only engine: reading inputNode would add an input.
-                if capture != nil { engine?.inputNode.isVoiceProcessingInputMuted = newValue }
-            }
+    /// CallAudio keeps the value shown; this only applies it on the engine's queue.
+    func setMuted(_ on: Bool) {
+        queue.async { [self] in
+            muted = on
+            // Not on a playback-only engine: reading inputNode would add an input.
+            if capture != nil { engine?.inputNode.isVoiceProcessingInputMuted = on }
         }
     }
 
@@ -103,7 +126,8 @@ final class CallAudioEngine: @unchecked Sendable {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
         try? session.setPreferredIOBufferDuration(0.01)
-        try session.setActive(true)
+        // With CallKit, CallKit activates the session (before this runs).
+        if !externalSession { try session.setActive(true) }
         if speaker { try? session.overrideOutputAudioPort(.speaker) }
         #endif
         let engine = AVAudioEngine()
@@ -146,6 +170,19 @@ final class CallAudioEngine: @unchecked Sendable {
         builtAt = Date()
         observe(engine)
         if capture != nil { startTimer() }
+        Self.log(capturing: capture != nil, engine: engine)
+    }
+
+    private static func log(capturing: Bool, engine: AVAudioEngine) {
+        let rate = capturing ? engine.inputNode.outputFormat(forBus: 0).sampleRate : 0
+        let processing = capturing && engine.inputNode.isVoiceProcessingEnabled
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        let route = session.currentRoute.outputs.first?.portType.rawValue ?? "none"
+        CallAudio.log.info("engine started: capturing \(capturing, privacy: .public), input \(rate, privacy: .public) Hz, voice processing \(processing, privacy: .public), session \(session.sampleRate, privacy: .public) Hz, output \(route, privacy: .public)")
+        #else
+        CallAudio.log.info("engine started: capturing \(capturing, privacy: .public), input \(rate, privacy: .public) Hz, voice processing \(processing, privacy: .public)")
+        #endif
     }
 
     private func stopLocked() {
@@ -173,6 +210,7 @@ final class CallAudioEngine: @unchecked Sendable {
             do {
                 try build()
             } catch {
+                CallAudio.log.error("engine rebuild failed: \(CallLogText.scrub(String(describing: error)), privacy: .public)")
                 // No device for a moment: try again.
                 queue.asyncAfter(deadline: .now() + 1) { [self] in scheduleRebuild() }
             }

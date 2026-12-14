@@ -21,8 +21,9 @@ void *scr01_call(const char *method, const void *request, int32_t request_len, i
 void scr01_free(void *pointer);
 
 // Receives a stream's protobuf-encoded scr01.v1.StreamEvent, on a thread of the
-// library's. Copy the bytes: they are freed when it returns. Do not call
-// scr01_stream_close from it.
+// library's. Copy the bytes: they are freed when it returns. Avoid calling
+// scr01_stream_close from it: it is safe (it returns at once and this call is the
+// last), but `context` must then stay valid until the callback returns.
 typedef void (*scr01_event_fn)(void *context, const void *event, int32_t event_len);
 
 // Opens a stream and returns its id. Failures arrive as an error event. After an
@@ -32,7 +33,7 @@ int64_t scr01_stream_open(const char *method, const void *request, int32_t reque
                           scr01_event_fn callback, void *context);
 
 // Sends input to a stream that takes it (companion.terminal). Returns 0 when the
-// stream is gone or its buffer is full.
+// stream is gone or its buffer is full. Never waits for a callback in progress.
 int32_t scr01_stream_send(int64_t id, const void *data, int32_t data_len);
 
 void scr01_stream_close(int64_t id);

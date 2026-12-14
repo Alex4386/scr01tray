@@ -1,11 +1,15 @@
 import Foundation
 import Network
 import Observation
+import os
 #if os(iOS)
 import UIKit
 #endif
+#if os(macOS)
+import SystemConfiguration
+#endif
 
-struct RadioSample: Identifiable, Sendable {
+struct RadioSample: Identifiable, Equatable, Sendable {
     let date: Date
     let rsrp: Int
     let sinr: Int?
@@ -47,7 +51,10 @@ final class ADBMonitor {
     private(set) var radio: RadioMetrics?
     private(set) var battery: ADBBattery?
     private(set) var telephony: ADBTelephony?
-    private(set) var radioHistory: [RadioSample] = []
+    /// The last hour of RSRP for the chart: at most one point per 5 s, bucketed to at
+    /// most 240 points. Changes at most once per 5 s, not with every reading.
+    private(set) var radioChart: [RadioSample] = []
+    @ObservationIgnored private var radioRecorder = HistoryRecorder<RadioSample>()
     private(set) var lastUpdated: Date?
 
     var device: ADBDevice? { state.device }
@@ -59,46 +66,212 @@ final class ADBMonitor {
     /// Whether radio, battery and messages have a source right now.
     var hasReadings: Bool { companionCapabilities != nil || device != nil }
 
-    /// The companion's certificate fingerprint per SCR01 host, pinned on the first
-    /// connection.
-    private var companionPins: [String: String] = UserDefaults.standard.dictionary(forKey: "companionPins") as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(companionPins, forKey: "companionPins") }
+    /// The last fingerprint the SCR01's companion answered with, pinned, at its own
+    /// address: a companion entry without a pin of its own uses it (ConnectionStore),
+    /// instead of trusting a first answer over the internet.
+    private var knownFingerprint: String? {
+        get { UserDefaults.standard.string(forKey: ConnectionStore.knownFingerprintKey).flatMap { $0.isEmpty ? nil : $0 } }
+        set { UserDefaults.standard.set(newValue, forKey: ConnectionStore.knownFingerprintKey) }
     }
 
-    /// How to reach the companion: the SCR01's address and the admin password from
-    /// Settings › General. No pairing: the companion checks the password with the
-    /// SCR01's web page. Nil without a password.
+    // MARK: Connection
+
+    /// The saved connections and the one in use.
+    let connections: ConnectionStore
+
+    /// The connection in use is a Companion (Remote) entry.
+    var isRemote: Bool { connections.active?.kind == .companion }
+    /// The connection in use is a Router entry: only then is anything sent to the
+    /// router's address (ADB, the companion there or at the gateway).
+    var isRouter: Bool { connections.active?.kind == .router }
+    /// The companion's address when a companion entry is in use.
+    var remoteCompanion: RemoteCompanion? { isRemote ? connections.activeRemote : nil }
+
+    /// ADB is used: the disk image build, switched on, and a router in use.
+    var usesADB: Bool { Self.isSupported && isEnabled && isRouter }
+
+    /// The SCR01's admin password for the remote companion: its own, else the router
+    /// entry's (set up at home). Cached by ConnectionStore.
+    var remotePassword: String? {
+        guard isRemote, let active = connections.active else { return nil }
+        return connections.password(for: active.id)
+    }
+
+    /// The certificate pinned for the remote companion; nil until one is trusted.
+    var remotePin: String? {
+        guard isRemote, let active = connections.active else { return nil }
+        return connections.effectivePin(for: active)
+    }
+
+    /// Why there is no login for a companion entry; nil when there is one, or for a router.
+    var remoteLoginProblem: CompanionFailure? {
+        guard isRemote else { return nil }
+        guard remoteCompanion != nil, remotePassword != nil else { return .notSet }
+        return remotePin == nil ? .notTrusted : nil
+    }
+
+    /// The certificate pinned for where the companion is reached through a router:
+    /// the router entry's own at its host, the gateway's by address.
+    private func routerPin(_ address: String) -> String {
+        guard let active = connections.active, active.kind == .router else { return "" }
+        if address == ConnectionStore.routerHost(of: active) { return active.fingerprint }
+        return connections.gatewayPin(address) ?? ""
+    }
+
+    /// How to reach the companion: the router's address (or the gateway), or the
+    /// companion entry's address, and the admin password from Settings › Connection. No
+    /// pairing: the companion checks the password with the SCR01's web page. Nil with
+    /// no connection in use, without a password, and for a companion entry without a
+    /// trusted certificate: nothing is sent unpinned over another network.
     var companionLogin: Scr01_V1_CompanionLogin? {
-        let host = wirelessHost
-        guard let password = PasswordStore.password(for: host), !password.isEmpty else { return nil }
+        guard let active = connections.active else { return nil }
         var login = Scr01_V1_CompanionLogin()
-        login.address = companionAddress
-        login.fingerprint = companionPins[companionAddress] ?? ""
-        login.password = password
+        if active.kind == .companion {
+            guard let remote = remoteCompanion, let password = remotePassword, let pin = remotePin else { return nil }
+            login.address = remote.address
+            login.fingerprint = pin
+            login.password = password
+            login.requirePin = true
+        } else {
+            guard let password = connections.password(for: active.id) else { return nil }
+            login.address = companionAddress
+            login.fingerprint = routerPin(companionAddress)
+            login.password = password
+        }
         login.clientName = Self.clientName
         return login
     }
 
-    private static var clientName: String {
+    /// The companion's state, for DeviceStore in remote mode (the page decides in router
+    /// mode).
+    enum CompanionState: Equatable {
+        case connecting
+        case live
+        case failed(CompanionFailure)
+    }
+
+    /// Why the companion did not answer, from the Go core's error kinds.
+    enum CompanionFailure: Equatable {
+        case notSet
+        case unreachable(String)
+        case wrongPassword
+        case signInLimited(until: Date)
+        case certificateChanged
+        case notTrusted
+        case other(String)
+    }
+
+    @ObservationIgnored var onCompanionState: ((CompanionState) -> Void)?
+    /// Remote mode, a companion without device readings: an Android reading came, for
+    /// DeviceStore to build the status from.
+    @ObservationIgnored var onAndroidReading: (() -> Void)?
+
+    /// The last failure, kept until the companion answers.
+    private(set) var companionFailure: CompanionFailure?
+    /// The companion refused the password: it is not tried again until the password
+    /// changes or the user asks, so the poll does not lock itself out.
+    private(set) var companionPasswordRejected = false
+    /// While the companion holds sign-in back.
+    private(set) var signInLimitedUntil: Date?
+
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "SCR01Tray", category: "CallAudio")
+
+    /// The failure an error from the Go core stands for.
+    static func failure(_ error: Error) -> CompanionFailure {
+        let text = message(error)
+        guard let failure = error as? Core.Failure else { return .other(text) }
+        switch failure.kind {
+        case .unreachable: return .unreachable(text)
+        case .wrongPassword: return .wrongPassword
+        case .signInLimited: return .signInLimited(until: Date().addingTimeInterval(failure.retryAfter ?? 60))
+        case .certificateChanged: return .certificateChanged
+        case .notTrusted: return .notTrusted
+        default:
+            return failure.description.contains("certificate changed") ? .certificateChanged : .other(text)
+        }
+    }
+
+    /// The SCR01's admin password changed in Settings: try the companion with it now.
+    func companionPasswordChanged() {
+        companionPasswordRejected = false
+        retryCompanionNow()
+    }
+
+    /// Trusts this certificate for a companion entry (compared with the companion's
+    /// screen), and connects when it is the one in use.
+    func trustCompanion(fingerprint: String, for id: String) {
+        guard !fingerprint.isEmpty else { return }
+        connections.update(id) { $0.fingerprint = fingerprint.lowercased() }
+        guard connections.active?.id == id else { return }
+        companionFailure = nil
+        companionError = nil
+        retryCompanionNow()
+    }
+
+    /// The connection in use changed: drop what was connected and start again.
+    func connectionChanged() {
+        // A refresh still in flight was for the previous connection: it drops its answer.
+        connectionGeneration += 1
+        onConnectionChanged?()
+        stopWatching()
+        stopClientStateRenewal()
+        messagesStore.disconnect()
+        companionCapabilities = nil
+        companionError = nil
+        companionFailure = nil
+        companionFailures = 0
+        companionRetryAt = nil
+        companionPasswordRejected = false
+        signInLimitedUntil = nil
+        foundAtGateway = false
+        messages = []
+        messagesError = nil
+        radio = nil
+        battery = nil
+        telephony = nil
+        radioRecorder.reset()
+        radioChart = []
+        recentCalls = []
+        network = nil
+        callPolicy = nil
+        lastMessageID = nil
+        if callAudio.state != .idle { callAudio.leave() }
+        if !isRouter { state = .off }
+        start()
+        retryCompanionNow()
+    }
+
+    /// This device's name, for the companion's list of clients. Once: on the Mac from
+    /// SystemConfiguration (no network; Host.current() resolves names and can block).
+    private static let clientName: String = {
         #if os(macOS)
-        Host.current().localizedName ?? "Mac"
+        (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
         #else
         UIDevice.current.name
         #endif
-    }
+    }()
 
     /// Whether the last answer failed on the certificate: the companion was reinstalled,
     /// or something else answers at its address.
     var companionCertificateChanged: Bool {
-        companionError?.contains("certificate changed") == true
+        companionFailure == .certificateChanged
     }
 
     /// Trusts the companion's certificate again on the next connection: after
-    /// reinstalling it.
+    /// reinstalling it. In remote mode this leaves no pin: Settings then shows the
+    /// certificate to compare before anything is sent.
     func forgetCompanionCertificate() {
-        companionPins[companionAddress] = nil
+        if let active = connections.active {
+            if active.kind == .companion || companionAddress == ConnectionStore.routerHost(of: active) {
+                connections.update(active.id) { $0.fingerprint = "" }
+            } else {
+                connections.forgetGatewayPin(companionAddress)
+            }
+        }
+        knownFingerprint = nil
         companionCapabilities = nil
         companionError = nil
+        companionFailure = nil
         refreshNow()
     }
 
@@ -121,7 +294,7 @@ final class ADBMonitor {
         }
         var adbShell: ShellRoute?
         #if os(macOS) && ADB_SUPPORT
-        if isEnabled, let toolPath, let device {
+        if usesADB, let toolPath, let device {
             adbShell = .adb(executable: toolPath, serial: device.serial, root: adbRoot)
         }
         #endif
@@ -129,7 +302,12 @@ final class ADBMonitor {
         if case .adb(_, _, root: true)? = adbShell { return adbShell }
         return companion ?? adbShell
     }
-    var unreadCount: Int { messages.filter { !$0.read }.count }
+    var unreadCount: Int {
+        messagesStore.isConnected ? messagesStore.unreadCount : messages.filter { !$0.read }.count
+    }
+
+    /// Conversations, sending and marking read, with a companion that serves them.
+    let messagesStore: MessagesStore
 
     private var pollTask: Task<Void, Never>?
     /// When the poll loop next runs: moved earlier to retry the companion now.
@@ -139,6 +317,26 @@ final class ADBMonitor {
     /// When the next attempt to reach the companion is due, while it can't be reached.
     private(set) var companionRetryAt: Date?
     private var isRefreshing = false
+    /// Bumped when the connection in use changes, so a refresh in flight can tell.
+    private var connectionGeneration = 0
+
+    /// The connection a refresh started for. Its answers are used only while it is
+    /// still the one in use (and, for a router, no network change came since).
+    private struct RefreshToken {
+        let connection: Int
+        let network: Int
+        let id: String
+    }
+
+    private func refreshToken() -> RefreshToken? {
+        guard let id = connections.active?.id else { return nil }
+        return RefreshToken(connection: connectionGeneration, network: connections.networkGeneration, id: id)
+    }
+
+    private func isCurrent(_ token: RefreshToken) -> Bool {
+        guard token.connection == connectionGeneration, token.id == connections.active?.id else { return false }
+        return isRemote || (connections.isSettled && token.network == connections.networkGeneration)
+    }
 
     /// The companion's streams (companion.watchStatus, companion.watchMessages): it
     /// sends a reading as soon as Android says it changed, so with them open the poll
@@ -161,22 +359,22 @@ final class ADBMonitor {
     private static let pollInterval: Duration = .seconds(15)
     private static let wirelessPort = 5555
 
-    init() {
+    init(messages: MessagesStore, connections: ConnectionStore) {
+        messagesStore = messages
+        self.connections = connections
+        #if os(iOS)
+        isForeground = UIApplication.shared.applicationState == .active
+        #endif
         locateTool()
         watchGateway()
-        #if os(iOS)
-        watchAppState()
-        #endif
     }
 
     /// Whether to reach the companion at the gateway of the network this device is on,
-    /// rather than at the SCR01's address from Settings › General: for an SCR01 whose
-    /// Wi‑Fi has another address.
-    var usesGateway: Bool = UserDefaults.standard.bool(forKey: "companionUsesGateway") {
-        didSet {
-            UserDefaults.standard.set(usesGateway, forKey: "companionUsesGateway")
-            retryCompanionNow()
-        }
+    /// rather than at the router entry's address: for an SCR01 whose Wi‑Fi has another
+    /// address. A setting of the router entry in use (Settings › Connection).
+    var usesGateway: Bool {
+        guard let active = connections.active, active.kind == .router else { return false }
+        return active.useGateway
     }
 
     /// The current network's IPv4 gateway, as the system reports it.
@@ -213,10 +411,11 @@ final class ADBMonitor {
         pathMonitor = monitor
     }
 
-    /// The SCR01's address, from the host set in Settings.
+    /// The SCR01's address: the router entry in use's host (else the first router
+    /// entry's, for ADB's texts). Nothing is sent there unless a router is in use.
     var wirelessHost: String {
-        let address = UserDefaults.standard.string(forKey: "hostAddress") ?? "https://192.168.1.1"
-        return DeviceStore.normalizedAddress(address)?.host ?? "192.168.1.1"
+        let router = isRouter ? connections.active : connections.firstRouter
+        return router.flatMap(ConnectionStore.routerHost(of:)) ?? "192.168.1.1"
     }
 
     /// A device the user picked by hand, when it does not name itself an SCR01.
@@ -226,12 +425,15 @@ final class ADBMonitor {
     }
 
     func start() {
-        guard pollTask == nil, (Self.isSupported && isEnabled) || companionLogin != nil else { return }
+        guard pollTask == nil, usesADB || isRemote || companionLogin != nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
+                // A retry asked for while refresh() runs (the connection changed, a
+                // stream ended) moves nextRefresh earlier; keep it.
+                self?.nextRefresh = .distantFuture
                 await self?.refresh()
                 guard let self else { return }
-                self.nextRefresh = Date().addingTimeInterval(self.nextDelay())
+                self.nextRefresh = min(self.nextRefresh, Date().addingTimeInterval(self.nextDelay()))
                 // In short steps, so retryCompanionNow and a dropped stream can bring
                 // the next attempt forward.
                 while !Task.isCancelled, Date() < self.nextRefresh {
@@ -245,6 +447,10 @@ final class ADBMonitor {
     /// (2, 4, 8, then 15 s), the usual interval otherwise.
     private func nextDelay() -> TimeInterval {
         let usual = TimeInterval(Self.pollInterval.components.seconds)
+        if let until = signInLimitedUntil, until > Date() {
+            companionRetryAt = until
+            return until.timeIntervalSinceNow
+        }
         guard companionLogin != nil, companionCapabilities == nil, companionFailures > 0 else {
             companionRetryAt = nil
             return usual
@@ -271,31 +477,16 @@ final class ADBMonitor {
         return id
     }()
 
-    #if os(iOS)
-    /// iOS: call audio only starts while the app is active.
-    @ObservationIgnored private var isAppActive = true
-
-    private func watchAppState() {
-        let center = NotificationCenter.default
-        for (name, active) in [
-            (UIApplication.didBecomeActiveNotification, true),
-            (UIApplication.didEnterBackgroundNotification, false),
-        ] {
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.isAppActive != active else { return }
-                    self.isAppActive = active
-                    self.reopenCallsWatch()
-                }
-            }
-        }
-    }
-    #endif
+    /// iOS: the app is in the foreground (the scene's phase, set by SCR01TrayApp). Call
+    /// audio only starts then, and the companion pushes no ringing call to this iPhone
+    /// while it says so on a live calls stream. Always false on the Mac, which gets no
+    /// pushes.
+    @ObservationIgnored private(set) var isForeground = false
 
     /// Whether this device tells the companion it plays call audio now.
     private var wantsCallAudio: Bool {
         #if os(iOS)
-        canUseCallAudio && isAppActive
+        canUseCallAudio && isForeground
         #else
         canUseCallAudio
         #endif
@@ -336,7 +527,11 @@ final class ADBMonitor {
 
     /// This device placed or answered the call: its audio joins once it is active.
     /// Other devices offer "Use This Device for Audio" instead.
-    @ObservationIgnored private var joinsNextActiveCall = false
+    @ObservationIgnored private var joinsNextActiveCall = false {
+        didSet { if !joinsNextActiveCall { joinReason = .manual } }
+    }
+    /// Why joinsNextActiveCall was set: answered or placed here.
+    @ObservationIgnored private var joinReason: CallAudio.JoinReason = .manual
     @ObservationIgnored private var joinExpiry: Task<Void, Never>?
     /// The ringing call (its since) whose audio this device joined for auto-answer.
     @ObservationIgnored private var autoAnswerJoin: Int64?
@@ -396,7 +591,7 @@ final class ADBMonitor {
         if picked, carriesAudio(call), canUseCallAudio, callAudio.state == .idle, let login = companionLogin {
             joinsNextActiveCall = false
             autoAnswerJoin = call.sinceMs
-            callAudio.join(login: login)
+            callAudio.join(login: login, reason: .autoAnswer)
         } else if !picked, autoAnswerJoin != nil {
             autoAnswerJoin = nil
             if callAudio.state != .idle { callAudio.leave() }
@@ -406,8 +601,9 @@ final class ADBMonitor {
     private func joinIfWanted() {
         guard call?.state == .active, joinsNextActiveCall, canUseCallAudio, callAudio.state == .idle,
               let login = companionLogin else { return }
+        let reason = joinReason
         joinsNextActiveCall = false
-        callAudio.join(login: login)
+        callAudio.join(login: login, reason: reason)
     }
 
     /// Without a call for 10 s, a placed or answered call is not coming back.
@@ -424,7 +620,7 @@ final class ADBMonitor {
     /// Plays and records the active call here, though another device placed it.
     func useThisDeviceForAudio() {
         guard let login = companionLogin else { return }
-        callAudio.join(login: login)
+        callAudio.join(login: login, reason: .manual)
     }
 
     /// The SCR01's recent calls, newest first, when loaded.
@@ -438,6 +634,49 @@ final class ADBMonitor {
             recentCallsError = nil
         } catch {
             recentCallsError = Self.message(error)
+        }
+    }
+
+    // MARK: Call actions from the UI
+
+    /// iOS: CallKit, when it holds the call, takes the actions below. Set by PhoneCalls.
+    @ObservationIgnored weak var callRouter: (any CallRouting)?
+    /// iOS: the call CallKit holds now, kept by PhoneCalls. Observed, so the call card
+    /// shows Answer and Decline again when CallKit lets go (refused under Do Not Disturb).
+    var callKitHold: CallKitHold?
+    /// Every companion.watchCalls message (IDLE included), before it is shown. Set by
+    /// PhoneCalls.
+    @ObservationIgnored var onCallStream: ((Scr01_V1_Call) -> Void)?
+    /// The companion answered, with the login the streams use (its pin set) and its
+    /// capabilities. Set by PhoneCalls.
+    @ObservationIgnored var onCompanionReady: ((Scr01_V1_CompanionLogin, Scr01_V1_Capabilities) -> Void)?
+    /// The connection mode or address changed: what was connected is gone. Set by PhoneCalls.
+    @ObservationIgnored var onConnectionChanged: (() -> Void)?
+
+    /// What views and notifications call to answer: through CallKit when it routes calls.
+    func requestAnswer() async -> String? {
+        if let callRouter { return await callRouter.answer() }
+        return await answerCall()
+    }
+
+    /// Declines or hangs up, through CallKit when it routes calls.
+    func requestEnd() async -> String? {
+        if let callRouter { return await callRouter.end() }
+        return await endCall()
+    }
+
+    /// Dials, through CallKit when it routes calls.
+    func requestCall(_ number: String) async -> String? {
+        if let callRouter { return await callRouter.place(number) }
+        return await placeCall(number)
+    }
+
+    /// Mutes this device's microphone in the call, through CallKit when it routes calls.
+    func requestMute(_ on: Bool) {
+        if let callRouter {
+            callRouter.setMuted(on)
+        } else {
+            callAudio.isMuted = on
         }
     }
 
@@ -461,9 +700,13 @@ final class ADBMonitor {
         guard let login = companionLogin else { return String(localized: "Not signed in to the companion.") }
         let ringing = call
         joinsNextActiveCall = true
+        joinReason = .answer
+        // No number: the state, and what decides whether this device joins the audio.
+        Self.log.info("answerCall: ringing=\(ringing != nil, privacy: .public) callPolicy=\(self.companionCapabilities?.callPolicy == true, privacy: .public) callAudio=\(self.companionCapabilities?.callAudio == true, privacy: .public) carries=\(ringing.map { self.carriesAudio($0) } ?? false, privacy: .public) canAnswerWithAudio=\(ringing.map { self.canAnswerWithAudio($0) } ?? false, privacy: .public) audioState=\(String(describing: self.callAudio.state), privacy: .public)")
         do {
             guard try await Core.companionAnswerCall(login).answered else {
                 joinsNextActiveCall = false
+                Self.log.info("answerCall: the companion had no ringing call")
                 return String(localized: "No call is ringing.")
             }
             autoAnswerJoin = nil
@@ -471,8 +714,10 @@ final class ADBMonitor {
             // media starts: join now rather than when the call shows as active.
             if let ringing, companionCapabilities?.callPolicy == true, canAnswerWithAudio(ringing) {
                 joinsNextActiveCall = false
-                callAudio.join(login: login)
+                Self.log.info("answerCall: joining call audio now")
+                callAudio.join(login: login, reason: .answer)
             } else {
+                Self.log.info("answerCall: joining when the call is active (\(self.joinsNextActiveCall, privacy: .public))")
                 joinIfWanted()
             }
             return nil
@@ -487,6 +732,7 @@ final class ADBMonitor {
         guard let login = companionLogin else { return String(localized: "Not signed in to the companion.") }
         // Before the call: PlaceCall returns once it is already active.
         joinsNextActiveCall = true
+        joinReason = .placed
         do {
             try await Core.companionPlaceCall(login, number: number)
             joinIfWanted()
@@ -591,8 +837,14 @@ final class ADBMonitor {
     }
 
     /// Tries the companion again now, from the start of the backoff: the user asked,
-    /// the network changed, or the Mac woke.
-    func retryCompanionNow() {
+    /// the network changed, or the Mac woke. Only the user's ask tries a refused
+    /// password again, and nothing goes before a sign-in hold ends.
+    func retryCompanionNow(userAsked: Bool = false) {
+        if userAsked { companionPasswordRejected = false }
+        if let until = signInLimitedUntil, until > Date() {
+            if pollTask == nil { start() }
+            return
+        }
         companionFailures = 0
         companionRetryAt = nil
         if pollTask == nil {
@@ -604,7 +856,7 @@ final class ADBMonitor {
 
     func stop() {
         // The companion keeps polling while ADB is off.
-        if companionLogin != nil {
+        if companionLogin != nil || isRemote {
             state = .off
             return
         }
@@ -616,7 +868,8 @@ final class ADBMonitor {
         radio = nil
         battery = nil
         telephony = nil
-        radioHistory = []
+        radioRecorder.reset()
+        radioChart = []
         lastMessageID = nil
     }
 
@@ -741,44 +994,82 @@ final class ADBMonitor {
     #endif
 
     private func refresh() async {
-        guard !isRefreshing else { return }
+        guard !isRefreshing else {
+            // Another refresh is in flight (maybe for a connection no longer in use):
+            // come back soon rather than at the next poll.
+            nextRefresh = min(nextRefresh, Date().addingTimeInterval(1))
+            return
+        }
         isRefreshing = true
         defer { isRefreshing = false }
 
-        if let companionLogin, await refreshTryingGateway(companionLogin) {
+        // No connection in use, or a router held back while the connection is chosen
+        // again after a network change: nothing is sent.
+        guard let token = refreshToken(), isRemote || connections.isSettled else {
+            if connections.active == nil, companionCapabilities != nil || isLive {
+                companionCapabilities = nil
+                stopWatching()
+            }
+            return
+        }
+        if let problem = remoteLoginProblem {
+            companionCapabilities = nil
+            companionFailure = problem
+            stopWatching()
+            onCompanionState?(.failed(problem))
+            return
+        }
+        if companionPasswordRejected {
+            onCompanionState?(.failed(.wrongPassword))
+        } else if let companionLogin, await refreshTryingGateway(companionLogin, token: token) {
+            guard isCurrent(token) else { return }
             lastUpdated = Date()
             // ADB still counts for the tier, and for root over ADB.
             #if os(macOS) && ADB_SUPPORT
-            if isEnabled {
+            if usesADB {
                 await scan(reconnect: true)
                 await probeADBRoot()
             }
             #endif
             return
         }
+        guard isCurrent(token) else { return }
         #if os(macOS) && ADB_SUPPORT
-        if isEnabled { await refreshOverADB() }
+        if usesADB { await refreshOverADB(token: token) }
         #endif
     }
 
     /// The companion at its address, and when it doesn't answer there, at the gateway:
     /// kept once it answers there.
-    private func refreshTryingGateway(_ login: Scr01_V1_CompanionLogin) async -> Bool {
-        if await localNetworkDenied(login.address) { return false }
-        if await refresh(from: login) { return true }
-        guard !usesGateway, !foundAtGateway, let gatewayAddress, gatewayAddress != login.address else {
+    private func refreshTryingGateway(_ login: Scr01_V1_CompanionLogin, token: RefreshToken) async -> Bool {
+        guard isRouter || isRemote else { return false }
+        if isRemote {
+            // Only a local-network address needs the system's Local Network access.
+            if let remote = remoteCompanion, remote.local,
+               await localNetworkDenied(remote.host, port: UInt16(clamping: remote.port), token: token) {
+                return false
+            }
+            guard isCurrent(token) else { return false }
+            return await refresh(from: login, token: token)
+        }
+        if await localNetworkDenied(login.address, token: token) { return false }
+        guard isCurrent(token) else { return false }
+        if await refresh(from: login, token: token) { return true }
+        guard isCurrent(token), !usesGateway, !foundAtGateway, let gatewayAddress, gatewayAddress != login.address else {
             return false
         }
-        if await localNetworkDenied(gatewayAddress) { return false }
+        if await localNetworkDenied(gatewayAddress, token: token) { return false }
+        guard isCurrent(token) else { return false }
         var atGateway = login
         atGateway.address = gatewayAddress
-        atGateway.fingerprint = companionPins[gatewayAddress] ?? ""
+        atGateway.fingerprint = connections.gatewayPin(gatewayAddress) ?? ""
         let failure = companionError
         let failures = companionFailures
-        if await refresh(from: atGateway) {
+        if await refresh(from: atGateway, token: token) {
             foundAtGateway = true
             return true
         }
+        guard isCurrent(token) else { return false }
         // Report the SCR01's address's failure, and count the attempt once.
         companionError = failure
         companionFailures = failures
@@ -788,30 +1079,56 @@ final class ADBMonitor {
     /// Whether the system holds this app back from the local network, asked through
     /// Network.framework until the companion answers once: that also makes the system
     /// ask for access, which the Go core's sockets don't.
-    private func localNetworkDenied(_ address: String) async -> Bool {
+    private func localNetworkDenied(_ address: String, port: UInt16 = 50551, token: RefreshToken) async -> Bool {
         guard companionCapabilities == nil else { return false }
-        guard await LocalNetwork.access(host: address, port: 50551) == .denied else { return false }
+        guard await LocalNetwork.access(host: address, port: port) == .denied else { return false }
+        // Asked for a connection no longer in use: its answer says nothing now.
+        guard isCurrent(token) else { return true }
         companionCapabilities = nil
-        companionError = String(localized: "SCR01 Tray isn't allowed on the local network. Turn it on in System Settings › Privacy & Security › Local Network.")
+        let text = String(localized: "SCR01 Tray isn't allowed on the local network. Turn it on in System Settings › Privacy & Security › Local Network.")
+        companionError = text
+        companionFailure = .other(text)
         companionFailures += 1
         stopWatching()
+        onCompanionState?(.failed(.other(text)))
         return true
     }
 
-    /// False when the companion did not answer, so ADB can try.
-    private func refresh(from login: Scr01_V1_CompanionLogin) async -> Bool {
+    /// False when the companion did not answer, so ADB can try. After every await, an
+    /// answer for a connection no longer in use (see isCurrent) changes nothing.
+    private func refresh(from login: Scr01_V1_CompanionLogin, token: RefreshToken) async -> Bool {
+        if companionCapabilities == nil { onCompanionState?(.connecting) }
         do {
             let answer = try await Core.companionCapabilities(login)
+            guard isCurrent(token) else { return false }
             let capabilities = answer.capabilities
-            if login.fingerprint.isEmpty, !answer.fingerprint.isEmpty {
-                companionPins[login.address] = answer.fingerprint
+            if login.fingerprint.isEmpty, !answer.fingerprint.isEmpty, isRouter {
+                connections.learnedPin(answer.fingerprint, address: login.address)
+            }
+            // Remote mode trusts knownFingerprint without the compare step, so only a
+            // pinned answer from the SCR01's own address (or the gateway the user chose)
+            // sets it: never a first answer, nor the gateway fallback on another network.
+            let fromSCR01 = isRemote || login.address == wirelessHost || usesGateway
+            if fromSCR01, !login.fingerprint.isEmpty, !answer.fingerprint.isEmpty {
+                knownFingerprint = answer.fingerprint
             }
             companionCapabilities = capabilities
             companionError = nil
+            companionFailure = nil
             companionFailures = 0
             companionRetryAt = nil
+            companionPasswordRejected = false
+            signInLimitedUntil = nil
+            connections.markLive()
             var login = login
             login.fingerprint = answer.fingerprint
+            onCompanionReady?(login, capabilities)
+            onCompanionState?(.live)
+            if capabilities.messaging {
+                messagesStore.connect(login)
+            } else if messagesStore.isConnected {
+                messagesStore.disconnect()
+            }
             let key = Self.watchKey(login, messages: capabilities.messages, device: capabilities.deviceReadings) + "|\(capabilities.calls)"
             // The streams keep the readings and messages current: no need to ask.
             if key == watchKey, isLive {
@@ -819,9 +1136,14 @@ final class ADBMonitor {
                 reopenCallsWatch()
                 return true
             }
-            apply(try await Core.companionStatus(login))
+            let androidStatus = try await Core.companionStatus(login)
+            guard isCurrent(token) else { return false }
+            apply(androidStatus)
+            if isRemote, !capabilities.deviceReadings { onAndroidReading?() }
             if capabilities.messages {
-                apply(try await Core.companionMessages(login, limit: 200))
+                let recent = try await Core.companionMessages(login, limit: 200)
+                guard isCurrent(token) else { return false }
+                apply(recent)
                 messagesError = nil
             } else {
                 messagesError = String(localized: "The companion can't read messages. Install it again from Settings › ADB to grant access.")
@@ -829,10 +1151,24 @@ final class ADBMonitor {
             watch(login, messages: capabilities.messages, device: capabilities.deviceReadings, calls: capabilities.calls, key: key)
             return true
         } catch {
+            guard isCurrent(token) else { return false }
+            let failure = Self.failure(error)
             companionCapabilities = nil
             companionError = String(describing: error)
+            companionFailure = failure
             companionFailures += 1
+            switch failure {
+            case .wrongPassword:
+                companionPasswordRejected = true
+            case .signInLimited(let until):
+                signInLimitedUntil = until
+                companionRetryAt = until
+                nextRefresh = until
+            default:
+                break
+            }
             stopWatching()
+            onCompanionState?(.failed(failure))
             return false
         }
     }
@@ -864,12 +1200,14 @@ final class ADBMonitor {
             })
         }
         let status = CoreStream<Scr01_V1_AndroidStatus>("companion.watchStatus", request)
+        let androidOnly = isRemote && !device
         watchTasks.append(Task { [weak self] in
             for await event in status.events {
                 guard let self, case .message(let reading) = event else { continue }
                 self.apply(reading)
                 self.isLive = true
                 self.lastUpdated = Date()
+                if androidOnly { self.onAndroidReading?() }
             }
             status.close()
             self?.streamEnded(key)
@@ -895,17 +1233,21 @@ final class ADBMonitor {
 
     private func watchCalls(_ login: Scr01_V1_CompanionLogin, key: String) {
         let audio = wantsCallAudio
-        let callsKey = "\(key)|\(audio)"
+        let foreground = isForeground
+        // The foreground flag too: the stream reopens when it changes.
+        let callsKey = "\(key)|\(audio)|\(foreground)"
         guard callsKey != self.callsKey else { return }
         callsTask?.cancel()
         self.callsKey = callsKey
         let changes = CoreStream<Scr01_V1_Call>(
             "companion.watchCalls",
-            Core.companionWatchCallsRequest(login, callAudio: audio, clientID: Self.clientID)
+            Core.companionWatchCallsRequest(login, callAudio: audio, clientID: Self.clientID, foreground: foreground)
         )
+        renewClientState()
         callsTask = Task { [weak self] in
             for await event in changes.events {
                 guard let self, case .message(let call) = event else { continue }
+                self.onCallStream?(call)
                 self.setCall(call)
             }
             changes.close()
@@ -933,6 +1275,9 @@ final class ADBMonitor {
     }
 
     private func stopWatching() {
+        stopClientStateRenewal()
+        if radioRecorder.flush() { radioChart = radioRecorder.drawn }
+        messagesStore.disconnect(keepingData: true)
         for task in watchTasks { task.cancel() }
         watchTasks = []
         callsTask?.cancel()
@@ -979,9 +1324,10 @@ final class ADBMonitor {
         await probeADBRoot(force: true)
     }
 
-    private func refreshOverADB() async {
+    private func refreshOverADB(token: RefreshToken) async {
         await scan(reconnect: true)
         await probeADBRoot()
+        guard isCurrent(token) else { return }
         guard let runner, let device else {
             radio = nil
             battery = nil
@@ -996,7 +1342,7 @@ final class ADBMonitor {
         if let output = try? await runner.shell(
             device.serial,
             "\(commands.battery); echo \(split); \(commands.telephonyRegistry); echo \(split); \(commands.props)"
-        ) {
+        ), isCurrent(token) {
             let parts = output.components(separatedBy: split)
             apply(Core.parseStatus(
                 battery: parts[0],
@@ -1007,6 +1353,7 @@ final class ADBMonitor {
 
         do {
             let text = try await runner.shell(device.serial, commands.messages, timeout: 20)
+            guard isCurrent(token) else { return }
             let parsed = Core.parseMessages(text)
             if parsed.denied.isEmpty {
                 apply(Array(parsed.messages.prefix(200)))
@@ -1015,9 +1362,10 @@ final class ADBMonitor {
                 messagesError = String(localized: "The SCR01 does not let ADB read messages: \(parsed.denied)")
             }
         } catch {
+            guard isCurrent(token) else { return }
             messagesError = error.localizedDescription
         }
-
+        guard isCurrent(token) else { return }
         lastUpdated = Date()
     }
 
@@ -1105,11 +1453,82 @@ final class ADBMonitor {
         }
     }
 
+    /// At most one chart point per 5 s: the chart changes only when the history does.
     private func record(_ metrics: RadioMetrics) {
         guard let rsrp = metrics.primary?.value(.rsrp) else { return }
-        let now = Date()
-        radioHistory.append(RadioSample(date: now, rsrp: rsrp, sinr: metrics.primary?.value(.sinr)))
-        let cutoff = now.addingTimeInterval(-3600)
-        radioHistory.removeAll { $0.date < cutoff }
+        if radioRecorder.record(RadioSample(date: Date(), rsrp: rsrp, sinr: metrics.primary?.value(.sinr))) {
+            radioChart = radioRecorder.drawn
+        }
+    }
+
+    // MARK: - Foreground (iOS)
+
+    /// The app's scene moved to the foreground or the background (iOS). The companion
+    /// then pushes ringing calls to this iPhone only while it is in the background: a
+    /// report first (it counts while call audio is joined, when the calls stream is not
+    /// reopened), then the calls stream reopens with the new flag.
+    func setForeground(_ foreground: Bool) {
+        #if os(iOS)
+        guard foreground != isForeground else { return }
+        isForeground = foreground
+        if foreground {
+            reportClientState()
+        } else {
+            stopClientStateRenewal()
+            // Before the app is suspended. Not retried in the background: the
+            // companion's report expires by itself (45 s).
+            endClientStateBackgroundTask()
+            clientStateBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Client state") { [weak self] in
+                MainActor.assumeIsolated { self?.endClientStateBackgroundTask() }
+            }
+            reportClientState { [weak self] in self?.endClientStateBackgroundTask() }
+        }
+        reopenCallsWatch()
+        #endif
+    }
+
+    @ObservationIgnored private var clientStateRenewal: Task<Void, Never>?
+    #if os(iOS)
+    @ObservationIgnored private var clientStateBackgroundTask = UIBackgroundTaskIdentifier.invalid
+
+    private func endClientStateBackgroundTask() {
+        guard clientStateBackgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(clientStateBackgroundTask)
+        clientStateBackgroundTask = .invalid
+    }
+    #endif
+
+    /// Tells the companion whether this app is in the foreground, when it serves that.
+    private func reportClientState(done: (@MainActor () -> Void)? = nil) {
+        guard companionCapabilities?.clientState == true, let login = watchLogin ?? companionLogin else {
+            done?()
+            return
+        }
+        let foreground = isForeground
+        Task { [weak self] in
+            let validFor = try? await Core.companionReportClientState(login, clientID: Self.clientID, foreground: foreground)
+            done?()
+            if foreground, let validFor { self?.renewClientState(every: validFor) }
+        }
+    }
+
+    /// While in the foreground with the calls stream open, the report is renewed before
+    /// it expires (every third of its validity; 15 s when the companion doesn't say).
+    private func renewClientState(every validForMs: Int64 = 0) {
+        #if os(iOS)
+        guard isForeground, callsTask != nil, companionCapabilities?.clientState == true else { return }
+        let interval: Duration = validForMs > 0 ? .milliseconds(max(validForMs / 3, 5000)) : .seconds(15)
+        clientStateRenewal?.cancel()
+        clientStateRenewal = Task { [weak self] in
+            try? await Task.sleep(for: interval)
+            guard !Task.isCancelled, let self, self.isForeground, self.callsTask != nil else { return }
+            self.reportClientState()
+        }
+        #endif
+    }
+
+    private func stopClientStateRenewal() {
+        clientStateRenewal?.cancel()
+        clientStateRenewal = nil
     }
 }

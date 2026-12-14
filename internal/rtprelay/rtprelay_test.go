@@ -114,7 +114,9 @@ func TestClientDropsPacketsButKeepsState(t *testing.T) {
 		last = event
 	}
 	<-sent
-	if packets != 256 || last.Kind != KindProp || last.Payload[0] != 1 {
+	// 256 fit the channel; the frame the reader holds as the loop starts reading
+	// may find room too.
+	if packets < 256 || packets > 257 || last.Kind != KindProp || last.Payload[0] != 1 {
 		t.Fatalf("%d packets, last %+v", packets, last)
 	}
 	select {

@@ -6,6 +6,7 @@ syntax = "proto3";
 package scr01.v1;
 
 import "scr01/v1/android.proto";
+import "scr01/v1/messages.proto";
 import "scr01/v1/status.proto";
 
 option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
@@ -15,6 +16,8 @@ option java_package = "me.alex4386.utils.scr01tray.proto";
 service CompanionService {
   // The only call without a session. The password is the SCR01's admin password, the
   // one its web page asks for: the companion checks it with that page.
+  // Wrong passwords are limited per source address: RESOURCE_EXHAUSTED with a
+  // google.rpc.RetryInfo while held back.
   rpc SignIn(SignInRequest) returns (SignInResponse);
   rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
@@ -63,6 +66,33 @@ service CompanionService {
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc SetCallPolicy(SetCallPolicyRequest) returns (CallPolicyResponse);
+  // The companion as the SCR01's SMS app, and the Enable SMS setting.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetMessaging(GetMessagingRequest) returns (MessagingResponse);
+  // Saves Enable SMS. The device steps run in the background (root). FAILED_PRECONDITION
+  // when turning it on without root.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc SetMessaging(SetMessagingRequest) returns (MessagingResponse);
+  // Conversations, newest first.
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+  // One SMS to one number. INVALID_ARGUMENT for more than one recipient (MMS, later).
+  // RESOURCE_EXHAUSTED past 20 a minute. A repeat of client_ref answers the first send.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  // Only while the companion is the SMS app (FAILED_PRECONDITION otherwise).
+  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
+  // The companion's Ed25519 public key, which signs its pushes to the relay: what a
+  // client registers its push token with at the relay (server_key).
+  rpc GetPushKey(GetPushKeyRequest) returns (GetPushKeyResponse);
+  // Adds or replaces (by client_id) where this client wants ringing calls pushed.
+  rpc RegisterPushTarget(RegisterPushTargetRequest) returns (RegisterPushTargetResponse);
+  rpc UnregisterPushTarget(UnregisterPushTargetRequest) returns (UnregisterPushTargetResponse);
+  // The client's app moved to the foreground or the background (iOS). While a client
+  // has a live WatchCalls stream and its last report from the same session says
+  // foreground, ringing calls are not pushed to its push target: the stream shows them.
+  // A foreground report holds for valid_for_ms; the client renews it before then.
+  rpc ReportClientState(ReportClientStateRequest) returns (ReportClientStateResponse);
 }
 
 // One call in the SCR01's call log.
@@ -119,6 +149,9 @@ message Call {
   // The client_id (WatchCallsRequest) that should join the audio now; the companion answers
   // only while a CallAudio stream waits for this call.
   string auto_answer_client = 8;
+  // Random per call (16 bytes, hex), from its first ring or dial until idle. iOS uses it
+  // as the CallKit call's UUID. Empty from older companions.
+  string id = 9;
 }
 
 message WatchCallsRequest {
@@ -126,6 +159,20 @@ message WatchCallsRequest {
   bool call_audio = 1;
   // Random per install.
   string client_id = 2;
+  // The client's app is in the foreground as the stream opens (iOS). Counts as a
+  // ReportClientState(foreground) from this session at that moment.
+  bool foreground = 3;
+}
+
+message ReportClientStateRequest {
+  // WatchCallsRequest.client_id.
+  string client_id = 1;
+  bool foreground = 2;
+}
+
+message ReportClientStateResponse {
+  // How long a foreground report holds without a new one (45 s in this build).
+  int64 valid_for_ms = 1;
 }
 
 message WatchCallsResponse {
@@ -175,6 +222,8 @@ message CallAudioStatus {
   bool media = 1;
   // As people read it, e.g. "AMR-WB 23.85 kbit/s"; "AMR-WB" before speech; empty before media.
   string codec = 2;
+  // Why there is media but no sound, e.g. a codec SCR01 Tray can't play yet.
+  string detail = 3;
 }
 
 message GetCapabilitiesRequest {
@@ -223,6 +272,18 @@ message Capabilities {
   string network_mode_detail = 16;
   // GetCallPolicy/SetCallPolicy, auto-answer and the LTE hold for calls are served.
   bool call_policy = 17;
+  // The companion listens on every interface ("Allow remote connections" is on).
+  bool remote_access = 18;
+  // GetPushKey, RegisterPushTarget and UnregisterPushTarget are served; ringing calls
+  // are pushed to registered targets.
+  bool call_push = 19;
+  // The messaging RPCs are served (GetMessaging ... MarkRead).
+  bool messaging = 20;
+  MessagingMode messaging_mode = 21;
+  bool can_send_messages = 22;
+  string messaging_detail = 23;
+  // ReportClientState is served, and pushes skip clients in the foreground.
+  bool client_state = 24;
 }
 
 enum NetworkMode {
@@ -355,16 +416,27 @@ message WatchStatusResponse {
 
 message ListMessagesRequest {
   int32 limit = 1;
+  // With either of these the companion reads every box, not only the inbox.
+  int64 thread_id = 2;
+  int64 before_date_ms = 3;
+  bool all_boxes = 4;
 }
 
 message ListMessagesResponse {
   repeated SmsMessage messages = 1;
 }
 
-message WatchMessagesRequest {}
+message WatchMessagesRequest {
+  // Every box, with ADDED and UPDATED events. Off: new inbox SMS only, as before.
+  bool all_boxes = 1;
+}
 
 message WatchMessagesResponse {
   SmsMessage message = 1;
+  // ADDED when unset.
+  MessageEvent event = 2;
+  // The message's conversation after the change (all_boxes only).
+  Conversation conversation = 3;
 }
 
 message TerminalSize {
@@ -385,4 +457,111 @@ message OpenTerminalResponse {
     // The shell exited with this code; nothing follows.
     int32 exit_code = 2;
   }
+}
+
+message GetMessagingRequest {}
+
+message SetMessagingRequest {
+  MessagingSettings settings = 1;
+}
+
+message MessagingResponse {
+  MessagingState state = 1;
+}
+
+message ListConversationsRequest {
+  int32 limit = 1;
+  // Only this conversation, when set.
+  int64 thread_id = 2;
+}
+
+message ListConversationsResponse {
+  repeated Conversation conversations = 1;
+  MessagingState state = 2;
+}
+
+message SendMessageRequest {
+  // One number in this build.
+  repeated string to = 1;
+  string body = 2;
+  // Random per send: a retry with the same ref within 10 min is not sent twice.
+  string client_ref = 3;
+}
+
+message SendMessageResponse {
+  SmsMessage message = 1;
+  int32 parts = 2;
+}
+
+message MarkReadRequest {
+  // Every unread message of the conversation, when set.
+  int64 thread_id = 1;
+  // SMS ids (not MMS).
+  repeated int64 ids = 2;
+}
+
+message MarkReadResponse {
+  int32 updated = 1;
+}
+
+message GetPushKeyRequest {}
+
+message GetPushKeyResponse {
+  // Ed25519 public key, base64url without padding, as the relay's register takes it.
+  string server_key = 1;
+}
+
+// Where one client wants ringing calls pushed. Kept by the companion in push-targets.pb.
+message PushTarget {
+  // WatchCallsRequest.client_id of the client: one target per client.
+  string client_id = 1;
+  // Shown on the companion's screen.
+  string client_name = 2;
+  // The relay the handle is from, https.
+  string relay = 3;
+  // The relay's handle for the client's push token.
+  string handle = 4;
+  // 32 bytes: CallPush is sealed with it.
+  bytes seal_key = 5;
+  // When the handle stops working (the relay's expires, in ms).
+  int64 expires_ms = 6;
+  // A development build (APNs sandbox), for the companion's screen.
+  bool sandbox = 7;
+  // Set by the companion; clients leave them empty.
+  int64 registered_ms = 8;
+  int64 last_sent_ms = 9;
+  // "ok", "gone", "refused", "unreachable", for the companion's screen.
+  string last_result = 10;
+}
+
+message RegisterPushTargetRequest {
+  PushTarget target = 1;
+}
+
+message RegisterPushTargetResponse {}
+
+message UnregisterPushTargetRequest {
+  string client_id = 1;
+}
+
+message UnregisterPushTargetResponse {
+  bool removed = 1;
+}
+
+// The companion's file of targets.
+message PushTargets {
+  repeated PushTarget targets = 1;
+}
+
+// What a VoIP push carries, sealed: a ringing call. Calls only: Apple allows VoIP pushes
+// for calls alone.
+message CallPush {
+  string call_id = 1;
+  string number = 2;
+  string display_number = 3;
+  int64 since_ms = 4;
+  // When the companion sent it: older than 90 s, or more than 5 min ahead, is reported
+  // and ended at once.
+  int64 sent_ms = 5;
+  bool call_audio = 6;
 }

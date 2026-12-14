@@ -11,18 +11,26 @@
 		01833B73FD4DDAB97583C02E /* CoreStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC6402FAE35110D8F7FB79A /* CoreStream.swift */; };
 		041DDB8249A08C7FC44119E4 /* DashboardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD8D38C211B0FA76EE32C3A /* DashboardComponents.swift */; };
 		04C4B152316EBBAC5A69593E /* DevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA04E26FA93CE9CFA84185E1 /* DevicesView.swift */; };
+		0AD1BD9CC83A4FA5BABBE6B1 /* History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45571B17622DAE21D0085B5D /* History.swift */; };
 		0B8F6A7F34D6168235B8F758 /* host.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47DDB276EFC70BDC1883E87F /* host.pb.swift */; };
 		0C8AE911097524BE3A241A7A /* CompanionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A49246A54C05771DDACD24 /* CompanionViews.swift */; };
+		0FE9F06CAEC8C8655D7F6B64 /* MessagingSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7D87E20311B1975CBC3782 /* MessagingSettingsViews.swift */; };
 		103F09EA8B81A06F40E090CD /* DeviceIssue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB271C070A3DDC3BBBD0E17F /* DeviceIssue.swift */; };
+		127F1F1F0677FCF88EE191B1 /* PhoneCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9644FB36235C64F44C58029B /* PhoneCalls.swift */; };
 		12D011869C3DA38E2BF870A6 /* CallBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7D91CF6999087FB44D99C6 /* CallBanner.swift */; };
+		12EA94608B94EA7B70DC8493 /* NewMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58F5E56F53E8DCD92BE8270B /* NewMessageView.swift */; };
 		153C72EB344F74DAF0EF16A9 /* android.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F05E14E8AB2CE81BF9A0CA7 /* android.pb.swift */; };
+		162C75823666A9DC2B830DD7 /* RemoteCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED4C7CCEAD23CD28A966E27 /* RemoteCompanion.swift */; };
 		16733D017FD5F9CD1BAC1412 /* alerts.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84BC632CEB5D848713D31CA1 /* alerts.pb.swift */; };
 		174CA3B66FEF2D2DF8F951DE /* CallAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17EF578D365538403E83552 /* CallAudio.swift */; };
 		19C1140E589E458D7E151CFF /* CallAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29C5BED30012B05619943263 /* CallAudioEngine.swift */; };
 		1B6ADBF17A764923E9212209 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B125042B2372CC9475D1EA /* ContentView.swift */; };
 		1DDF990F131AA0573DA5587F /* companion.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E15685C70FFBA1534AD5D5 /* companion.pb.swift */; };
 		1E1ED52A0838B8388B4656A1 /* CallSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E22DB8C4039F6EE658AA0B /* CallSettingsViews.swift */; };
+		1F0C750AB274D65EB0EB0667 /* messages.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E9159E59BAB1FCB90E194C9 /* messages.pb.swift */; };
 		2152C4158FE7D38136B7C88E /* core.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03D68258153CD99FC1BE2647 /* core.pb.swift */; };
+		22AF3DBD2C275977A76CAA2F /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0F86AFB18D7F03AE32FF83B /* AppModel.swift */; };
+		24613A9FE4E4224CC00CC68C /* ConnectionSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A26C37D1847CB63B423BC04 /* ConnectionSettingsViews.swift */; };
 		248A915534D0C2762A381071 /* InCallControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7AD3EC10FA88E09BC73A66E /* InCallControls.swift */; };
 		2552EAED998428588470BF36 /* Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9462AC25E62961FB36728C23 /* Core.swift */; };
 		25740F4D9EB5A4CEAB0FBDAF /* TerminalWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6827DA962831C28A8526550 /* TerminalWindow.swift */; };
@@ -32,6 +40,7 @@
 		2B6D22EBF037862AEE0E2687 /* CompanionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A49246A54C05771DDACD24 /* CompanionViews.swift */; };
 		2BE4714BFE17B91B54ABDD63 /* DeviceStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = B99CD8FA365971C188F4B2E1 /* DeviceStatus.swift */; };
 		2F1BFC5BD7352E0257FAD814 /* WiFiShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55BEC61E82A4A4D9238595ED /* WiFiShareView.swift */; };
+		317DCFCE3ACDC09DE6CFCA92 /* ThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9CB7E32C341730B703FBCD /* ThreadView.swift */; };
 		33C7CB300B31B73CCCAF4548 /* status.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = E642D4531D50EB5092A69ED2 /* status.pb.swift */; };
 		33F5DDA839146378D57650EF /* PCMRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C5AA60427954A3E03F3A07B /* PCMRing.swift */; };
 		34FDA5323DA93EE9982CA0A7 /* companion.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E15685C70FFBA1534AD5D5 /* companion.pb.swift */; };
@@ -39,53 +48,77 @@
 		3CEF430B5F65A846ED8E2F28 /* SCR01TrayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BDF8DAF34D6DB576AAD2B81 /* SCR01TrayApp.swift */; };
 		3CF4AAF92B54726EA30D2D34 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B125042B2372CC9475D1EA /* ContentView.swift */; };
 		3FE95FF0F6A304CC1D931265 /* ADBRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67A74797D4F3E2BEB9034514 /* ADBRunner.swift */; };
+		4794635786BC9E68CEEC3021 /* ConnectionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59843598BB1840137B39F396 /* ConnectionStore.swift */; };
 		48EA643C10195BCCE8C8D072 /* Core.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9462AC25E62961FB36728C23 /* Core.swift */; };
 		4D874750D6E5CF0D7E515401 /* host.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47DDB276EFC70BDC1883E87F /* host.pb.swift */; };
 		52B78A75A0093969F05A8C41 /* Charts.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE291CFF53827A27DC4854A /* Charts.swift */; };
 		53F141B9F60FD3AE66F98AED /* DTMFTones.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3ACDC91979769743B98FB4 /* DTMFTones.swift */; };
 		5812D4A20D85FCE772306A1D /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = 92D2E6503DEC2BFF9BC91B35 /* SwiftTerm */; };
+		58A23B6CE14835C9351C4213 /* MessagesTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4214C1FDCD084C82C578BD /* MessagesTab.swift */; };
 		58A6E2709A6A3A7CB179C2BE /* AndroidModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC773B4F20C19E2D4F62B6F /* AndroidModels.swift */; };
 		58DCC46A92076D32083F542A /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37F5316D1E2A9FD6C6CBA1B2 /* Notifier.swift */; };
 		58FA5C4656D5C063AF75B8EA /* CallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 841A3BEA160B97225F187FEE /* CallViews.swift */; };
 		6297B1BD88CF94C60303F53B /* NotificationSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FAE5F240C60FB1ACE38798 /* NotificationSettingsPane.swift */; };
+		632DDD3E021252CB18B8AB5F /* PhoneCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9644FB36235C64F44C58029B /* PhoneCalls.swift */; };
 		6468BC0B8028C0F591EC4137 /* TerminalWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6827DA962831C28A8526550 /* TerminalWindow.swift */; };
 		695B1F800CC5D470007D6168 /* CompanionUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D2432687370CF88099C4D4 /* CompanionUpdate.swift */; };
 		6E1D36A1ED3CBBAA5ED23AA4 /* ADBMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 049B0777BC9822A47DC78F2E /* ADBMonitor.swift */; };
 		6F08607E93D4D4ADD34576EC /* SCR01TrayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BDF8DAF34D6DB576AAD2B81 /* SCR01TrayApp.swift */; };
+		719B01C1FE518EF5A330B71F /* NewMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58F5E56F53E8DCD92BE8270B /* NewMessageView.swift */; };
 		73ACE772F2E00A9E73464516 /* CallAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17EF578D365538403E83552 /* CallAudio.swift */; };
 		73DC631C548BA4F611BCDD2A /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7FF30082F78315FBE0980009 /* AppIcon.icon */; };
 		79606D4055A1A793825782FD /* ADBViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDB77D2B9DE3D6B99D183E7C /* ADBViews.swift */; };
 		7C86B0E7C585252BC3642AF7 /* DeviceIssue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB271C070A3DDC3BBBD0E17F /* DeviceIssue.swift */; };
 		7CBA0FEAD298598C7FD0043C /* CompanionUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D2432687370CF88099C4D4 /* CompanionUpdate.swift */; };
+		7E9B48DAA53E3C1190F7EEFB /* DashboardTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E2107265EF004E42CE9BFFD /* DashboardTabs.swift */; };
 		7F45E8E5F1F55C38A95E6C78 /* DevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA04E26FA93CE9CFA84185E1 /* DevicesView.swift */; };
 		807ECFBC0AD9F844FBF7EE30 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 46A29B574F449E3458EA38FD /* SwiftProtobuf */; };
 		826E9719ADB8D107E3B7AA22 /* CallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 841A3BEA160B97225F187FEE /* CallViews.swift */; };
+		870185B56F88CCABC3B2AC5C /* ThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9CB7E32C341730B703FBCD /* ThreadView.swift */; };
 		897D8F6E1DB83172D67249D5 /* android.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F05E14E8AB2CE81BF9A0CA7 /* android.pb.swift */; };
 		89D41FA65866A7C949BE58E2 /* CallBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7D91CF6999087FB44D99C6 /* CallBanner.swift */; };
 		8AC0EEF733DFB6A29D801C00 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */; };
 		8CD487D5E992B2241235896B /* PasswordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0770399D1F717105A2E150B5 /* PasswordStore.swift */; };
+		8FFD565E6A0C0900CD7B6B97 /* MessagesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F815B0EA8FA1A9634148A4CB /* MessagesStore.swift */; };
+		917C1E21E10CDE20BA2526CA /* DashboardTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E2107265EF004E42CE9BFFD /* DashboardTabs.swift */; };
 		91C1D99E8E2C6AAA71F21B0B /* AccessTier.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA80DFC07F5B87B4433071C3 /* AccessTier.swift */; };
+		927E41701EDD4AFAC0DF63D0 /* messages.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E9159E59BAB1FCB90E194C9 /* messages.pb.swift */; };
+		98088F56A4F1178CFB7F0F9A /* ConnectionSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A26C37D1847CB63B423BC04 /* ConnectionSettingsViews.swift */; };
 		9A6BE450E322B3A702D965FC /* CallSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E22DB8C4039F6EE658AA0B /* CallSettingsViews.swift */; };
+		9ACBFC1BF7CFC98879E5EAA4 /* RemoteCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED4C7CCEAD23CD28A966E27 /* RemoteCompanion.swift */; };
+		9BB7D6FBCA7F0225DD19EA87 /* CallRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D295626CC001D4E53D6A48 /* CallRouting.swift */; };
 		9F96A517C34F0E6D7491687E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66C243AAF8ACAFF621302E0 /* SettingsView.swift */; };
+		9FABEAD1EDDD21625C9275F4 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0F86AFB18D7F03AE32FF83B /* AppModel.swift */; };
 		9FC1F14F32202158E4461D97 /* WiFiNetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */; };
+		A0EE10B83DD6D34E6EEEA8E0 /* History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45571B17622DAE21D0085B5D /* History.swift */; };
 		A1FF11E004E420E17295DC0E /* PCMRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C5AA60427954A3E03F3A07B /* PCMRing.swift */; };
 		A26B01782FD78894E6E3139C /* ADBMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 049B0777BC9822A47DC78F2E /* ADBMonitor.swift */; };
 		A4E9FAA838FC7B7B58453926 /* NotificationSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FAE5F240C60FB1ACE38798 /* NotificationSettingsPane.swift */; };
+		A84F332049093A9417E0882E /* MessagingSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7D87E20311B1975CBC3782 /* MessagingSettingsViews.swift */; };
+		AA60AA2D2FDB18D5B90DA925 /* ConnectionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59843598BB1840137B39F396 /* ConnectionStore.swift */; };
+		AA91CE14966A95BAFAD4B1B2 /* CallRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D295626CC001D4E53D6A48 /* CallRouting.swift */; };
 		AB944E0F1A39B1245934F069 /* AndroidModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC773B4F20C19E2D4F62B6F /* AndroidModels.swift */; };
+		AC5265E9C7FD40483C23E1B1 /* MessagesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F815B0EA8FA1A9634148A4CB /* MessagesStore.swift */; };
+		AEBAD92E7A853B48E6D26E77 /* ConversationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7AC1FC8A2252EA62236B618 /* ConversationsView.swift */; };
 		AF8EB8529BF85E7A48A904E5 /* CallNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E3685F918B8BDF2FAB68912 /* CallNotifications.swift */; };
 		B0F33E31AD9A92F168DAA010 /* WiFiNetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */; };
 		BF60B6426F4BD09FD049F305 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = BAA9D17F1C92D895DC086B02 /* SwiftProtobuf */; };
 		C1E867CAD6BFABD0DA350B51 /* LocalNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A87278408B548DE8E57BD346 /* LocalNetwork.swift */; };
+		C2C977F40B329654DDB38890 /* ConversationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7AC1FC8A2252EA62236B618 /* ConversationsView.swift */; };
 		C3B9418B97EEF304AFD9F3F1 /* InCallControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7AD3EC10FA88E09BC73A66E /* InCallControls.swift */; };
 		C43733F15D53FAB001AE2CB4 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 65D1BAE52486014EE38025FB /* Localizable.xcstrings */; };
 		C5194507E838DE3F7696CEC7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66C243AAF8ACAFF621302E0 /* SettingsView.swift */; };
+		C683D853F9519B881F228A58 /* CallPushRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 148D98F0CCAE84BA305A0599 /* CallPushRegistration.swift */; };
 		CB077D23E2DE4AFE3D2BFBD7 /* CallAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29C5BED30012B05619943263 /* CallAudioEngine.swift */; };
 		CCA4B58817E741A05D4B4B17 /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37F5316D1E2A9FD6C6CBA1B2 /* Notifier.swift */; };
+		CF0777EA931EB7594F9AC9D3 /* Core+Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6ADEC4CACAC164E5BC59FFC /* Core+Push.swift */; };
 		D1A59AC3BB878AF328AF1AC6 /* AccessTier.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA80DFC07F5B87B4433071C3 /* AccessTier.swift */; };
 		D4F6CE2F595E0F537FEC8D05 /* AlertPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FBDD55B104B2A522EFB1AE6 /* AlertPreferences.swift */; };
 		D63E65EF5E3F7D1FAC884A96 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7FF30082F78315FBE0980009 /* AppIcon.icon */; };
 		D79774C1933E153E24EB1A05 /* DTMFTones.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3ACDC91979769743B98FB4 /* DTMFTones.swift */; };
 		D88010EF769F06099EF37BDD /* ADBRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67A74797D4F3E2BEB9034514 /* ADBRunner.swift */; };
+		DBE92210CB4D262FD770BD33 /* Core+Connection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09873EC9B7A71C487526C29 /* Core+Connection.swift */; };
+		DD9B021A428924CE89D81272 /* Core+Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6ADEC4CACAC164E5BC59FFC /* Core+Push.swift */; };
 		DECA12F367BA0D34C3C79C52 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */; };
 		E255B1EB838960AC0F1C2728 /* WiFiShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55BEC61E82A4A4D9238595ED /* WiFiShareView.swift */; };
 		E55EFCCE324FDDA9657E2DFC /* AlertPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FBDD55B104B2A522EFB1AE6 /* AlertPreferences.swift */; };
@@ -95,10 +128,13 @@
 		EA4F7DAD20716E3ACC38A79B /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40F6251824FD14353B975233 /* AppDelegate.swift */; };
 		EE8C873E9D0D39B75D33B901 /* ADBViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDB77D2B9DE3D6B99D183E7C /* ADBViews.swift */; };
 		EF8D5C3BEDFBDE6C3DF98B09 /* LocalNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A87278408B548DE8E57BD346 /* LocalNetwork.swift */; };
+		F1C72FA0E2E4BB145328FB6A /* CallPushRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 148D98F0CCAE84BA305A0599 /* CallPushRegistration.swift */; };
 		F278BF4B7A0B8A559667E48C /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = F6CB905BAA497E6EE900DD98 /* SwiftTerm */; };
+		F7826E0E97DCA00067F92200 /* Core+Connection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09873EC9B7A71C487526C29 /* Core+Connection.swift */; };
 		F9B94CADA812194D3FF92A53 /* core.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03D68258153CD99FC1BE2647 /* core.pb.swift */; };
 		FA7FFCFAB27F5299B115B99B /* Charts.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE291CFF53827A27DC4854A /* Charts.swift */; };
 		FD1D20E241737C2E7C2820E0 /* PasswordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0770399D1F717105A2E150B5 /* PasswordStore.swift */; };
+		FE5F3C6632326E8B7C373DBB /* MessagesTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4214C1FDCD084C82C578BD /* MessagesTab.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -108,23 +144,31 @@
 		0BDF8DAF34D6DB576AAD2B81 /* SCR01TrayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SCR01TrayApp.swift; sourceTree = "<group>"; };
 		0D3ACDC91979769743B98FB4 /* DTMFTones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DTMFTones.swift; sourceTree = "<group>"; };
 		0E3685F918B8BDF2FAB68912 /* CallNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallNotifications.swift; sourceTree = "<group>"; };
+		148D98F0CCAE84BA305A0599 /* CallPushRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPushRegistration.swift; sourceTree = "<group>"; };
 		17E15685C70FFBA1534AD5D5 /* companion.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = companion.pb.swift; sourceTree = "<group>"; };
 		29C5BED30012B05619943263 /* CallAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudioEngine.swift; sourceTree = "<group>"; };
 		2F05E14E8AB2CE81BF9A0CA7 /* android.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = android.pb.swift; sourceTree = "<group>"; };
 		35FAE5F240C60FB1ACE38798 /* NotificationSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsPane.swift; sourceTree = "<group>"; };
 		37F5316D1E2A9FD6C6CBA1B2 /* Notifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifier.swift; sourceTree = "<group>"; };
+		3A26C37D1847CB63B423BC04 /* ConnectionSettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSettingsViews.swift; sourceTree = "<group>"; };
 		3FFBED44B661DB971774923B /* SCR01Tray.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SCR01Tray.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		40F6251824FD14353B975233 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		45571B17622DAE21D0085B5D /* History.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = History.swift; sourceTree = "<group>"; };
 		47DDB276EFC70BDC1883E87F /* host.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = host.pb.swift; sourceTree = "<group>"; };
 		4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiNetworkMonitor.swift; sourceTree = "<group>"; };
+		53D295626CC001D4E53D6A48 /* CallRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallRouting.swift; sourceTree = "<group>"; };
 		55BEC61E82A4A4D9238595ED /* WiFiShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiShareView.swift; sourceTree = "<group>"; };
+		58F5E56F53E8DCD92BE8270B /* NewMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewMessageView.swift; sourceTree = "<group>"; };
+		59843598BB1840137B39F396 /* ConnectionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStore.swift; sourceTree = "<group>"; };
 		5C5AA60427954A3E03F3A07B /* PCMRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCMRing.swift; sourceTree = "<group>"; };
+		5E2107265EF004E42CE9BFFD /* DashboardTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardTabs.swift; sourceTree = "<group>"; };
 		5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
 		5FBDD55B104B2A522EFB1AE6 /* AlertPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertPreferences.swift; sourceTree = "<group>"; };
 		65D1BAE52486014EE38025FB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		67A74797D4F3E2BEB9034514 /* ADBRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBRunner.swift; sourceTree = "<group>"; };
 		688DBC49F045C509138B450E /* SCR01Tray.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SCR01Tray.entitlements; sourceTree = "<group>"; };
 		7BC773B4F20C19E2D4F62B6F /* AndroidModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AndroidModels.swift; sourceTree = "<group>"; };
+		7E9159E59BAB1FCB90E194C9 /* messages.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = messages.pb.swift; sourceTree = "<group>"; };
 		7FF30082F78315FBE0980009 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		841A3BEA160B97225F187FEE /* CallViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallViews.swift; sourceTree = "<group>"; };
 		84BC632CEB5D848713D31CA1 /* alerts.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = alerts.pb.swift; sourceTree = "<group>"; };
@@ -132,11 +176,15 @@
 		8C13765F7C541D3ACA3C1105 /* SCR01Tray-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SCR01Tray-iOS.entitlements"; sourceTree = "<group>"; };
 		8FD8D38C211B0FA76EE32C3A /* DashboardComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardComponents.swift; sourceTree = "<group>"; };
 		9462AC25E62961FB36728C23 /* Core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Core.swift; sourceTree = "<group>"; };
+		9644FB36235C64F44C58029B /* PhoneCalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCalls.swift; sourceTree = "<group>"; };
 		9A7D91CF6999087FB44D99C6 /* CallBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallBanner.swift; sourceTree = "<group>"; };
 		A0B125042B2372CC9475D1EA /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A0F86AFB18D7F03AE32FF83B /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		A6ADEC4CACAC164E5BC59FFC /* Core+Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core+Push.swift"; sourceTree = "<group>"; };
 		A87278408B548DE8E57BD346 /* LocalNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNetwork.swift; sourceTree = "<group>"; };
 		B99CD8FA365971C188F4B2E1 /* DeviceStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStatus.swift; sourceTree = "<group>"; };
 		BB271C070A3DDC3BBBD0E17F /* DeviceIssue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceIssue.swift; sourceTree = "<group>"; };
+		BB4214C1FDCD084C82C578BD /* MessagesTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesTab.swift; sourceTree = "<group>"; };
 		BCE291CFF53827A27DC4854A /* Charts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Charts.swift; sourceTree = "<group>"; };
 		BFEECEF65C7505B5F068C752 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C5A49246A54C05771DDACD24 /* CompanionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionViews.swift; sourceTree = "<group>"; };
@@ -144,10 +192,16 @@
 		C6827DA962831C28A8526550 /* TerminalWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalWindow.swift; sourceTree = "<group>"; };
 		C7AD3EC10FA88E09BC73A66E /* InCallControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InCallControls.swift; sourceTree = "<group>"; };
 		CA04E26FA93CE9CFA84185E1 /* DevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicesView.swift; sourceTree = "<group>"; };
+		CB9CB7E32C341730B703FBCD /* ThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadView.swift; sourceTree = "<group>"; };
+		CED4C7CCEAD23CD28A966E27 /* RemoteCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCompanion.swift; sourceTree = "<group>"; };
+		D09873EC9B7A71C487526C29 /* Core+Connection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core+Connection.swift"; sourceTree = "<group>"; };
 		D17EF578D365538403E83552 /* CallAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudio.swift; sourceTree = "<group>"; };
+		D7AC1FC8A2252EA62236B618 /* ConversationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationsView.swift; sourceTree = "<group>"; };
 		D8D2432687370CF88099C4D4 /* CompanionUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionUpdate.swift; sourceTree = "<group>"; };
 		DDB77D2B9DE3D6B99D183E7C /* ADBViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBViews.swift; sourceTree = "<group>"; };
 		E642D4531D50EB5092A69ED2 /* status.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = status.pb.swift; sourceTree = "<group>"; };
+		EE7D87E20311B1975CBC3782 /* MessagingSettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingSettingsViews.swift; sourceTree = "<group>"; };
+		F815B0EA8FA1A9634148A4CB /* MessagesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesStore.swift; sourceTree = "<group>"; };
 		F85A5DFE1CC0A1E6A4150611 /* SCR01Tray-Direct.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SCR01Tray-Direct.entitlements"; sourceTree = "<group>"; };
 		FA80DFC07F5B87B4433071C3 /* AccessTier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessTier.swift; sourceTree = "<group>"; };
 		FAC6402FAE35110D8F7FB79A /* CoreStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreStream.swift; sourceTree = "<group>"; };
@@ -188,6 +242,8 @@
 			isa = PBXGroup;
 			children = (
 				9462AC25E62961FB36728C23 /* Core.swift */,
+				D09873EC9B7A71C487526C29 /* Core+Connection.swift */,
+				A6ADEC4CACAC164E5BC59FFC /* Core+Push.swift */,
 				FAC6402FAE35110D8F7FB79A /* CoreStream.swift */,
 			);
 			path = Core;
@@ -231,6 +287,7 @@
 				17E15685C70FFBA1534AD5D5 /* companion.pb.swift */,
 				03D68258153CD99FC1BE2647 /* core.pb.swift */,
 				47DDB276EFC70BDC1883E87F /* host.pb.swift */,
+				7E9159E59BAB1FCB90E194C9 /* messages.pb.swift */,
 				E642D4531D50EB5092A69ED2 /* status.pb.swift */,
 			);
 			path = Generated;
@@ -239,16 +296,20 @@
 		64E99B530AC23FFD62BBE161 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				E9236084859840390A34A027 /* Messages */,
 				DDB77D2B9DE3D6B99D183E7C /* ADBViews.swift */,
 				9A7D91CF6999087FB44D99C6 /* CallBanner.swift */,
 				89E22DB8C4039F6EE658AA0B /* CallSettingsViews.swift */,
 				841A3BEA160B97225F187FEE /* CallViews.swift */,
 				BCE291CFF53827A27DC4854A /* Charts.swift */,
 				C5A49246A54C05771DDACD24 /* CompanionViews.swift */,
+				3A26C37D1847CB63B423BC04 /* ConnectionSettingsViews.swift */,
 				A0B125042B2372CC9475D1EA /* ContentView.swift */,
 				8FD8D38C211B0FA76EE32C3A /* DashboardComponents.swift */,
+				5E2107265EF004E42CE9BFFD /* DashboardTabs.swift */,
 				CA04E26FA93CE9CFA84185E1 /* DevicesView.swift */,
 				C7AD3EC10FA88E09BC73A66E /* InCallControls.swift */,
+				EE7D87E20311B1975CBC3782 /* MessagingSettingsViews.swift */,
 				35FAE5F240C60FB1ACE38798 /* NotificationSettingsPane.swift */,
 				C66C243AAF8ACAFF621302E0 /* SettingsView.swift */,
 				C6827DA962831C28A8526550 /* TerminalWindow.swift */,
@@ -262,6 +323,7 @@
 			children = (
 				BB271C070A3DDC3BBBD0E17F /* DeviceIssue.swift */,
 				B99CD8FA365971C188F4B2E1 /* DeviceStatus.swift */,
+				CED4C7CCEAD23CD28A966E27 /* RemoteCompanion.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -270,15 +332,22 @@
 			isa = PBXGroup;
 			children = (
 				5FBDD55B104B2A522EFB1AE6 /* AlertPreferences.swift */,
+				A0F86AFB18D7F03AE32FF83B /* AppModel.swift */,
 				D17EF578D365538403E83552 /* CallAudio.swift */,
 				29C5BED30012B05619943263 /* CallAudioEngine.swift */,
 				0E3685F918B8BDF2FAB68912 /* CallNotifications.swift */,
+				148D98F0CCAE84BA305A0599 /* CallPushRegistration.swift */,
+				53D295626CC001D4E53D6A48 /* CallRouting.swift */,
+				59843598BB1840137B39F396 /* ConnectionStore.swift */,
 				5E749B5811DD3B30E473FEF3 /* DeviceStore.swift */,
 				0D3ACDC91979769743B98FB4 /* DTMFTones.swift */,
+				45571B17622DAE21D0085B5D /* History.swift */,
 				A87278408B548DE8E57BD346 /* LocalNetwork.swift */,
+				F815B0EA8FA1A9634148A4CB /* MessagesStore.swift */,
 				37F5316D1E2A9FD6C6CBA1B2 /* Notifier.swift */,
 				0770399D1F717105A2E150B5 /* PasswordStore.swift */,
 				5C5AA60427954A3E03F3A07B /* PCMRing.swift */,
+				9644FB36235C64F44C58029B /* PhoneCalls.swift */,
 				4DF44E6F87AC5CA311D8FA3D /* WiFiNetworkMonitor.swift */,
 			);
 			path = Services;
@@ -294,6 +363,17 @@
 				D8D2432687370CF88099C4D4 /* CompanionUpdate.swift */,
 			);
 			path = ADB;
+			sourceTree = "<group>";
+		};
+		E9236084859840390A34A027 /* Messages */ = {
+			isa = PBXGroup;
+			children = (
+				D7AC1FC8A2252EA62236B618 /* ConversationsView.swift */,
+				BB4214C1FDCD084C82C578BD /* MessagesTab.swift */,
+				58F5E56F53E8DCD92BE8270B /* NewMessageView.swift */,
+				CB9CB7E32C341730B703FBCD /* ThreadView.swift */,
+			);
+			path = Messages;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -502,33 +582,50 @@
 				D4F6CE2F595E0F537FEC8D05 /* AlertPreferences.swift in Sources */,
 				AB944E0F1A39B1245934F069 /* AndroidModels.swift in Sources */,
 				25E1255311BF71ABEED11492 /* AppDelegate.swift in Sources */,
+				9FABEAD1EDDD21625C9275F4 /* AppModel.swift in Sources */,
 				174CA3B66FEF2D2DF8F951DE /* CallAudio.swift in Sources */,
 				19C1140E589E458D7E151CFF /* CallAudioEngine.swift in Sources */,
 				89D41FA65866A7C949BE58E2 /* CallBanner.swift in Sources */,
 				28318753F6E6EA3C1B1911AE /* CallNotifications.swift in Sources */,
+				F1C72FA0E2E4BB145328FB6A /* CallPushRegistration.swift in Sources */,
+				9BB7D6FBCA7F0225DD19EA87 /* CallRouting.swift in Sources */,
 				9A6BE450E322B3A702D965FC /* CallSettingsViews.swift in Sources */,
 				58FA5C4656D5C063AF75B8EA /* CallViews.swift in Sources */,
 				FA7FFCFAB27F5299B115B99B /* Charts.swift in Sources */,
 				695B1F800CC5D470007D6168 /* CompanionUpdate.swift in Sources */,
 				0C8AE911097524BE3A241A7A /* CompanionViews.swift in Sources */,
+				98088F56A4F1178CFB7F0F9A /* ConnectionSettingsViews.swift in Sources */,
+				4794635786BC9E68CEEC3021 /* ConnectionStore.swift in Sources */,
 				3CF4AAF92B54726EA30D2D34 /* ContentView.swift in Sources */,
+				C2C977F40B329654DDB38890 /* ConversationsView.swift in Sources */,
+				F7826E0E97DCA00067F92200 /* Core+Connection.swift in Sources */,
+				CF0777EA931EB7594F9AC9D3 /* Core+Push.swift in Sources */,
 				2552EAED998428588470BF36 /* Core.swift in Sources */,
 				01833B73FD4DDAB97583C02E /* CoreStream.swift in Sources */,
 				53F141B9F60FD3AE66F98AED /* DTMFTones.swift in Sources */,
 				041DDB8249A08C7FC44119E4 /* DashboardComponents.swift in Sources */,
+				917C1E21E10CDE20BA2526CA /* DashboardTabs.swift in Sources */,
 				7C86B0E7C585252BC3642AF7 /* DeviceIssue.swift in Sources */,
 				2BE4714BFE17B91B54ABDD63 /* DeviceStatus.swift in Sources */,
 				DECA12F367BA0D34C3C79C52 /* DeviceStore.swift in Sources */,
 				04C4B152316EBBAC5A69593E /* DevicesView.swift in Sources */,
+				A0EE10B83DD6D34E6EEEA8E0 /* History.swift in Sources */,
 				248A915534D0C2762A381071 /* InCallControls.swift in Sources */,
 				C1E867CAD6BFABD0DA350B51 /* LocalNetwork.swift in Sources */,
+				8FFD565E6A0C0900CD7B6B97 /* MessagesStore.swift in Sources */,
+				58A23B6CE14835C9351C4213 /* MessagesTab.swift in Sources */,
+				A84F332049093A9417E0882E /* MessagingSettingsViews.swift in Sources */,
+				12EA94608B94EA7B70DC8493 /* NewMessageView.swift in Sources */,
 				6297B1BD88CF94C60303F53B /* NotificationSettingsPane.swift in Sources */,
 				58DCC46A92076D32083F542A /* Notifier.swift in Sources */,
 				33F5DDA839146378D57650EF /* PCMRing.swift in Sources */,
 				8CD487D5E992B2241235896B /* PasswordStore.swift in Sources */,
+				127F1F1F0677FCF88EE191B1 /* PhoneCalls.swift in Sources */,
+				9ACBFC1BF7CFC98879E5EAA4 /* RemoteCompanion.swift in Sources */,
 				3CEF430B5F65A846ED8E2F28 /* SCR01TrayApp.swift in Sources */,
 				C5194507E838DE3F7696CEC7 /* SettingsView.swift in Sources */,
 				6468BC0B8028C0F591EC4137 /* TerminalWindow.swift in Sources */,
+				870185B56F88CCABC3B2AC5C /* ThreadView.swift in Sources */,
 				B0F33E31AD9A92F168DAA010 /* WiFiNetworkMonitor.swift in Sources */,
 				2F1BFC5BD7352E0257FAD814 /* WiFiShareView.swift in Sources */,
 				E9C148797409D758861096A9 /* alerts.pb.swift in Sources */,
@@ -536,6 +633,7 @@
 				1DDF990F131AA0573DA5587F /* companion.pb.swift in Sources */,
 				2152C4158FE7D38136B7C88E /* core.pb.swift in Sources */,
 				4D874750D6E5CF0D7E515401 /* host.pb.swift in Sources */,
+				1F0C750AB274D65EB0EB0667 /* messages.pb.swift in Sources */,
 				33C7CB300B31B73CCCAF4548 /* status.pb.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -551,33 +649,50 @@
 				E55EFCCE324FDDA9657E2DFC /* AlertPreferences.swift in Sources */,
 				58A6E2709A6A3A7CB179C2BE /* AndroidModels.swift in Sources */,
 				EA4F7DAD20716E3ACC38A79B /* AppDelegate.swift in Sources */,
+				22AF3DBD2C275977A76CAA2F /* AppModel.swift in Sources */,
 				73ACE772F2E00A9E73464516 /* CallAudio.swift in Sources */,
 				CB077D23E2DE4AFE3D2BFBD7 /* CallAudioEngine.swift in Sources */,
 				12D011869C3DA38E2BF870A6 /* CallBanner.swift in Sources */,
 				AF8EB8529BF85E7A48A904E5 /* CallNotifications.swift in Sources */,
+				C683D853F9519B881F228A58 /* CallPushRegistration.swift in Sources */,
+				AA91CE14966A95BAFAD4B1B2 /* CallRouting.swift in Sources */,
 				1E1ED52A0838B8388B4656A1 /* CallSettingsViews.swift in Sources */,
 				826E9719ADB8D107E3B7AA22 /* CallViews.swift in Sources */,
 				52B78A75A0093969F05A8C41 /* Charts.swift in Sources */,
 				7CBA0FEAD298598C7FD0043C /* CompanionUpdate.swift in Sources */,
 				2B6D22EBF037862AEE0E2687 /* CompanionViews.swift in Sources */,
+				24613A9FE4E4224CC00CC68C /* ConnectionSettingsViews.swift in Sources */,
+				AA60AA2D2FDB18D5B90DA925 /* ConnectionStore.swift in Sources */,
 				1B6ADBF17A764923E9212209 /* ContentView.swift in Sources */,
+				AEBAD92E7A853B48E6D26E77 /* ConversationsView.swift in Sources */,
+				DBE92210CB4D262FD770BD33 /* Core+Connection.swift in Sources */,
+				DD9B021A428924CE89D81272 /* Core+Push.swift in Sources */,
 				48EA643C10195BCCE8C8D072 /* Core.swift in Sources */,
 				E8E9E85EA1FC4E027F544714 /* CoreStream.swift in Sources */,
 				D79774C1933E153E24EB1A05 /* DTMFTones.swift in Sources */,
 				291E6FDB75011A68D6D987D0 /* DashboardComponents.swift in Sources */,
+				7E9B48DAA53E3C1190F7EEFB /* DashboardTabs.swift in Sources */,
 				103F09EA8B81A06F40E090CD /* DeviceIssue.swift in Sources */,
 				00A0B823E3E10F4C5A20DB6B /* DeviceStatus.swift in Sources */,
 				8AC0EEF733DFB6A29D801C00 /* DeviceStore.swift in Sources */,
 				7F45E8E5F1F55C38A95E6C78 /* DevicesView.swift in Sources */,
+				0AD1BD9CC83A4FA5BABBE6B1 /* History.swift in Sources */,
 				C3B9418B97EEF304AFD9F3F1 /* InCallControls.swift in Sources */,
 				EF8D5C3BEDFBDE6C3DF98B09 /* LocalNetwork.swift in Sources */,
+				AC5265E9C7FD40483C23E1B1 /* MessagesStore.swift in Sources */,
+				FE5F3C6632326E8B7C373DBB /* MessagesTab.swift in Sources */,
+				0FE9F06CAEC8C8655D7F6B64 /* MessagingSettingsViews.swift in Sources */,
+				719B01C1FE518EF5A330B71F /* NewMessageView.swift in Sources */,
 				A4E9FAA838FC7B7B58453926 /* NotificationSettingsPane.swift in Sources */,
 				CCA4B58817E741A05D4B4B17 /* Notifier.swift in Sources */,
 				A1FF11E004E420E17295DC0E /* PCMRing.swift in Sources */,
 				FD1D20E241737C2E7C2820E0 /* PasswordStore.swift in Sources */,
+				632DDD3E021252CB18B8AB5F /* PhoneCalls.swift in Sources */,
+				162C75823666A9DC2B830DD7 /* RemoteCompanion.swift in Sources */,
 				6F08607E93D4D4ADD34576EC /* SCR01TrayApp.swift in Sources */,
 				9F96A517C34F0E6D7491687E /* SettingsView.swift in Sources */,
 				25740F4D9EB5A4CEAB0FBDAF /* TerminalWindow.swift in Sources */,
+				317DCFCE3ACDC09DE6CFCA92 /* ThreadView.swift in Sources */,
 				9FC1F14F32202158E4461D97 /* WiFiNetworkMonitor.swift in Sources */,
 				E255B1EB838960AC0F1C2728 /* WiFiShareView.swift in Sources */,
 				16733D017FD5F9CD1BAC1412 /* alerts.pb.swift in Sources */,
@@ -585,6 +700,7 @@
 				34FDA5323DA93EE9982CA0A7 /* companion.pb.swift in Sources */,
 				F9B94CADA812194D3FF92A53 /* core.pb.swift in Sources */,
 				0B8F6A7F34D6168235B8F758 /* host.pb.swift in Sources */,
+				927E41701EDD4AFAC0DF63D0 /* messages.pb.swift in Sources */,
 				E987684C6E68CD88A0E79E31 /* status.pb.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -628,6 +744,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
 				PRODUCT_NAME = SCR01Tray;
 				PROVISIONING_PROFILE_SPECIFIER = "$(SCR01TRAY_PROFILE)";
+				SCR01_APS_ENVIRONMENT = development;
+				SCR01_PUSH_RELAY = "https://inaba-relay.alex4386.me";
 				SDKROOT = macosx;
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]" = "$(inherited) ADB_SUPPORT";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/cmd/libscr01tray/include";
@@ -671,6 +789,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
 				PRODUCT_NAME = SCR01Tray;
 				PROVISIONING_PROFILE_SPECIFIER = "$(SCR01TRAY_PROFILE)";
+				SCR01_APS_ENVIRONMENT = production;
+				SCR01_PUSH_RELAY = "https://inaba-relay.alex4386.me";
 				SDKROOT = macosx;
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]" = "$(inherited) ADB_SUPPORT";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/cmd/libscr01tray/include";
@@ -713,6 +833,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
 				PRODUCT_NAME = SCR01Tray;
 				PROVISIONING_PROFILE_SPECIFIER = "$(SCR01TRAY_PROFILE)";
+				SCR01_APS_ENVIRONMENT = production;
+				SCR01_PUSH_RELAY = "https://inaba-relay.alex4386.me";
 				SDKROOT = iphoneos;
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]" = "$(inherited) ADB_SUPPORT";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/cmd/libscr01tray/include";
@@ -773,8 +895,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -832,8 +954,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -879,6 +1001,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
 				PRODUCT_NAME = SCR01Tray;
 				PROVISIONING_PROFILE_SPECIFIER = "$(SCR01TRAY_PROFILE)";
+				SCR01_APS_ENVIRONMENT = production;
+				SCR01_PUSH_RELAY = "https://inaba-relay.alex4386.me";
 				SDKROOT = iphoneos;
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]" = "$(inherited)";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/cmd/libscr01tray/include";
@@ -922,6 +1046,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
 				PRODUCT_NAME = SCR01Tray;
 				PROVISIONING_PROFILE_SPECIFIER = "$(SCR01TRAY_PROFILE)";
+				SCR01_APS_ENVIRONMENT = development;
+				SCR01_PUSH_RELAY = "https://inaba-relay.alex4386.me";
 				SDKROOT = iphoneos;
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]" = "$(inherited) ADB_SUPPORT";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/cmd/libscr01tray/include";
@@ -966,6 +1092,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = me.alex4386.utils.scr01tray;
 				PRODUCT_NAME = SCR01Tray;
 				PROVISIONING_PROFILE_SPECIFIER = "$(SCR01TRAY_PROFILE)";
+				SCR01_APS_ENVIRONMENT = production;
+				SCR01_PUSH_RELAY = "https://inaba-relay.alex4386.me";
 				SDKROOT = macosx;
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*]" = "$(inherited)";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/cmd/libscr01tray/include";
@@ -1019,8 +1147,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;

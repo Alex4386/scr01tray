@@ -39,6 +39,16 @@ var clientHandlers = map[string]handler{
 		baseURL, host, ok := model.NormalizeAddress(request.Text)
 		return &pb.NormalizeAddressResponse{Valid: ok, BaseUrl: baseURL, Host: host}, nil
 	},
+	"address.companion": func(_ context.Context, data []byte) (proto.Message, error) {
+		request := &pb.NormalizeCompanionAddressRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		address, host, port, local, ok := model.NormalizeCompanionAddressWithPort(request.Text, int(request.Port))
+		return &pb.NormalizeCompanionAddressResponse{
+			Valid: ok, Address: address, Host: host, Port: uint32(port), Local: local,
+		}, nil
+	},
 
 	"mhs.fetch": func(ctx context.Context, data []byte) (proto.Message, error) {
 		request := &pb.FetchRequest{}
@@ -66,6 +76,19 @@ var clientHandlers = map[string]handler{
 		}
 		if client := sessions.Forget(request.BaseUrl); client != nil {
 			client.SignOut(ctx)
+			client.Close()
+		}
+		return &pb.Empty{}, nil
+	},
+
+	// mhs.drop drops the session without a request: for when the page may not be the
+	// SCR01's any more (remote mode, another network). The page ends it by itself.
+	"mhs.drop": func(_ context.Context, data []byte) (proto.Message, error) {
+		request := &pb.ForgetRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		if client := sessions.Forget(request.BaseUrl); client != nil {
 			client.Close()
 		}
 		return &pb.Empty{}, nil

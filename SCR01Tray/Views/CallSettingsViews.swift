@@ -118,6 +118,17 @@ struct CallPolicySection: View {
     private static let delays: [Int32] = [0, 1000, 3000, 5000, 10000]
 
     var body: some View {
+        Group {
+            policySection
+            #if os(iOS)
+            if PhoneCalls.isAvailable {
+                CallPushSection()
+            }
+            #endif
+        }
+    }
+
+    private var policySection: some View {
         Section {
             if let policy = adb.callPolicy {
                 Toggle(isOn: binding(\.lteForOutgoingCalls)) {
@@ -143,12 +154,15 @@ struct CallPolicySection: View {
                 ProgressView()
             }
             #if os(iOS)
-            Toggle(isOn: $notifiesCalls) {
-                Text("Show Incoming Calls in Notifications")
-                Text("While SCR01 Tray is open or in a call. Answer or decline from the notification.")
-            }
-            .onChange(of: notifiesCalls) { _, on in
-                if on { Task { await CallNotifications.shared.requestAuthorizationIfNeeded() } }
+            // CallKit rings where it is available: the notifications are its fallback.
+            if !PhoneCalls.isAvailable {
+                Toggle(isOn: $notifiesCalls) {
+                    Text("Show Incoming Calls in Notifications")
+                    Text("While SCR01 Tray is open or in a call. Answer or decline from the notification.")
+                }
+                .onChange(of: notifiesCalls) { _, on in
+                    if on { Task { await CallNotifications.shared.requestAuthorizationIfNeeded() } }
+                }
             }
             #endif
             if let error {
@@ -186,3 +200,73 @@ struct CallPolicySection: View {
         return String(localized: "\(seconds.formatted(.number.precision(.fractionLength(0...1)))) s")
     }
 }
+
+#if os(iOS)
+/// "Ring When SCR01 Tray Is Closed": VoIP pushes through the push relay, so calls ring
+/// through CallKit while the app is not running.
+struct CallPushSection: View {
+    @Environment(ADBMonitor.self) private var adb
+    @State private var registration = CallPushRegistration.shared
+    @State private var isSwitching = false
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { registration.isEnabled }, set: { on in
+                isSwitching = true
+                Task {
+                    await registration.setEnabled(on)
+                    isSwitching = false
+                }
+            })) {
+                Text("Ring When SCR01 Tray Is Closed")
+            }
+            .disabled(isSwitching)
+            if registration.isEnabled {
+                LabeledContent("Status") {
+                    Text(statusText)
+                        .foregroundStyle(isFailure ? SCRTheme.critical : .secondary)
+                        .textSelection(.enabled)
+                }
+                if registration.companionLacksCallAudio {
+                    Label("Needs call audio on the SCR01", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent("Push Relay", value: CallPushRegistration.relayHost)
+            }
+        } header: {
+            Text("Ringing")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Calls to the SCR01 ring here like phone calls. The alert goes through SCR01 Tray's push relay, which carries only a sealed copy of the call.")
+                if !adb.isRemote {
+                    Text("Rings only when this iPhone can reach the SCR01. Remote Companion App works anywhere.")
+                }
+            }
+        }
+    }
+
+    private var isFailure: Bool {
+        if case .failed = registration.status { return true }
+        return false
+    }
+
+    private var statusText: String {
+        switch registration.status {
+        case .off:
+            String(localized: "Off")
+        case .waitingForToken:
+            String(localized: "Waiting for iOS")
+        case .waitingForCompanion:
+            String(localized: "Waiting for the companion")
+        case .syncing:
+            String(localized: "Setting Up…")
+        case .needsNewerCompanion:
+            String(localized: "Needs a newer companion")
+        case .on(let until):
+            String(localized: "On until \(until.formatted(date: .abbreviated, time: .omitted))")
+        case .failed(let text):
+            text
+        }
+    }
+}
+#endif

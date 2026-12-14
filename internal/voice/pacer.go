@@ -13,7 +13,9 @@ const (
 	pacerHigh = 2
 )
 
-// noDataPayload is CMR 15 and one NO_DATA frame.
+// noDataPayload is CMR 15 and one NO_DATA frame, octet-aligned: used only until
+// the companion sends a keepalive (KeepAlive), which it repacks in the stream's
+// format once the session knows it (voice.KeepaliveSetter).
 var noDataPayload = []byte{0xF0, 0x7C}
 
 // Out is one uplink packet for a port.

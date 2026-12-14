@@ -30,6 +30,8 @@ type helper struct {
 	sockets   map[string]*rtpSocket
 	remotes   map[uint16]remote
 	reported  map[string]bool
+	// rx and tx count packets by port while media is on, for the stats.
+	rx, tx map[uint16]int64
 }
 
 type rtpSocket struct {
@@ -120,6 +122,7 @@ func (h *helper) mediaOn() {
 	}
 	h.stop = make(chan struct{})
 	h.reported = map[string]bool{}
+	h.rx, h.tx = map[uint16]int64{}, map[uint16]int64{}
 	go h.run(h.stop)
 }
 
@@ -150,11 +153,15 @@ func (h *helper) closeSockets() {
 
 // run binds and paces while media is on.
 func (h *helper) run(stop chan struct{}) {
+	started := time.Now()
+	base := readCounters()
 	h.scan(stop)
 	rescan := time.NewTicker(time.Second)
 	defer rescan.Stop()
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
+	stats := time.NewTimer(nextStats(0))
+	defer stats.Stop()
 	for {
 		select {
 		case <-stop:
@@ -163,8 +170,75 @@ func (h *helper) run(stop chan struct{}) {
 			h.scan(stop)
 		case <-tick.C:
 			h.tick(time.Now())
+		case <-stats.C:
+			elapsed := time.Since(started)
+			h.stats(stop, elapsed, base)
+			stats.Reset(nextStats(elapsed))
 		}
 	}
+}
+
+// counters are the kernel's: UDP datagrams to no socket, and the modem
+// interfaces' received packets.
+type counters struct {
+	noPorts4, noPorts6 int64
+	interfaceRx        map[string]int64
+}
+
+func readCounters() counters {
+	c := counters{noPorts4: -1, noPorts6: -1, interfaceRx: map[string]int64{}}
+	if b, err := os.ReadFile("/proc/net/snmp"); err == nil {
+		c.noPorts4 = udpNoPorts(string(b))
+	}
+	if b, err := os.ReadFile("/proc/net/snmp6"); err == nil {
+		c.noPorts6 = udp6NoPorts(string(b))
+	}
+	interfaces, _ := net.Interfaces()
+	for _, iface := range interfaces {
+		if !rtpInterface(iface) {
+			continue
+		}
+		b, err := os.ReadFile("/sys/class/net/" + iface.Name + "/statistics/rx_packets")
+		if err != nil {
+			continue
+		}
+		if n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil {
+			c.interfaceRx[iface.Name] = n
+		}
+	}
+	return c
+}
+
+// stats sends a KindStats frame: ports, counts and interface names, no addresses.
+func (h *helper) stats(stop chan struct{}, elapsed time.Duration, base counters) {
+	now := readCounters()
+	line := statsLine{elapsed: elapsed, noPorts4: delta(now.noPorts4, base.noPorts4),
+		noPorts6: delta(now.noPorts6, base.noPorts6), interfaceRx: map[string]int64{},
+		rx: map[uint16]int64{}, tx: map[uint16]int64{}}
+	for name, n := range now.interfaceRx {
+		line.interfaceRx[name] = delta(n, base.interfaceRx[name])
+	}
+	h.mu.Lock()
+	if h.stop != stop {
+		h.mu.Unlock()
+		return
+	}
+	seen := map[string]bool{}
+	for key := range h.sockets {
+		line.bound++
+		if name, _, ok := strings.Cut(key, "/"); ok && !seen[name] {
+			seen[name] = true
+			line.ifaces = append(line.ifaces, name)
+		}
+	}
+	for port, n := range h.rx {
+		line.rx[port] = n
+	}
+	for port, n := range h.tx {
+		line.tx[port] = n
+	}
+	h.mu.Unlock()
+	h.send(KindStats, 0, []byte(line.String()))
 }
 
 // rtpInterface: the modem's interfaces, rmnet on Qualcomm and ccmni on MediaTek.
@@ -268,6 +342,9 @@ func (h *helper) read(key string, s *rtpSocket) {
 		}
 		h.remotes[s.port] = remote{conn: s.conn, addr: from}
 		h.pacer.Received(s.port, parsed, time.Now())
+		if h.rx != nil {
+			h.rx[s.port]++
+		}
 		h.mu.Unlock()
 		h.send(KindPacket, s.port, packet)
 	}
@@ -292,6 +369,12 @@ func (h *helper) tick(now time.Time) {
 			h.mu.Lock()
 			h.report("send "+strconv.Itoa(int(out.Port))+" "+name, "send "+strconv.Itoa(int(out.Port))+": "+name)
 			h.mu.Unlock()
+			continue
 		}
+		h.mu.Lock()
+		if h.tx != nil {
+			h.tx[out.Port]++
+		}
+		h.mu.Unlock()
 	}
 }

@@ -90,6 +90,174 @@ func (RadioAccess) EnumDescriptor() ([]byte, []int) {
 	return file_scr01_v1_android_proto_rawDescGZIP(), []int{0}
 }
 
+type MessageBox int32
+
+const (
+	MessageBox_MESSAGE_BOX_UNSPECIFIED MessageBox = 0
+	MessageBox_MESSAGE_BOX_INBOX       MessageBox = 1
+	MessageBox_MESSAGE_BOX_SENT        MessageBox = 2
+	MessageBox_MESSAGE_BOX_DRAFT       MessageBox = 3
+	MessageBox_MESSAGE_BOX_OUTBOX      MessageBox = 4
+	MessageBox_MESSAGE_BOX_FAILED      MessageBox = 5
+	MessageBox_MESSAGE_BOX_QUEUED      MessageBox = 6
+)
+
+// Enum value maps for MessageBox.
+var (
+	MessageBox_name = map[int32]string{
+		0: "MESSAGE_BOX_UNSPECIFIED",
+		1: "MESSAGE_BOX_INBOX",
+		2: "MESSAGE_BOX_SENT",
+		3: "MESSAGE_BOX_DRAFT",
+		4: "MESSAGE_BOX_OUTBOX",
+		5: "MESSAGE_BOX_FAILED",
+		6: "MESSAGE_BOX_QUEUED",
+	}
+	MessageBox_value = map[string]int32{
+		"MESSAGE_BOX_UNSPECIFIED": 0,
+		"MESSAGE_BOX_INBOX":       1,
+		"MESSAGE_BOX_SENT":        2,
+		"MESSAGE_BOX_DRAFT":       3,
+		"MESSAGE_BOX_OUTBOX":      4,
+		"MESSAGE_BOX_FAILED":      5,
+		"MESSAGE_BOX_QUEUED":      6,
+	}
+)
+
+func (x MessageBox) Enum() *MessageBox {
+	p := new(MessageBox)
+	*p = x
+	return p
+}
+
+func (x MessageBox) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MessageBox) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_android_proto_enumTypes[1].Descriptor()
+}
+
+func (MessageBox) Type() protoreflect.EnumType {
+	return &file_scr01_v1_android_proto_enumTypes[1]
+}
+
+func (x MessageBox) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MessageBox.Descriptor instead.
+func (MessageBox) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_android_proto_rawDescGZIP(), []int{1}
+}
+
+type Delivery int32
+
+const (
+	Delivery_DELIVERY_UNSPECIFIED Delivery = 0
+	Delivery_DELIVERY_RECEIVED    Delivery = 1
+	Delivery_DELIVERY_SENDING     Delivery = 2
+	Delivery_DELIVERY_SENT        Delivery = 3
+	Delivery_DELIVERY_DELIVERED   Delivery = 4
+	Delivery_DELIVERY_FAILED      Delivery = 5
+)
+
+// Enum value maps for Delivery.
+var (
+	Delivery_name = map[int32]string{
+		0: "DELIVERY_UNSPECIFIED",
+		1: "DELIVERY_RECEIVED",
+		2: "DELIVERY_SENDING",
+		3: "DELIVERY_SENT",
+		4: "DELIVERY_DELIVERED",
+		5: "DELIVERY_FAILED",
+	}
+	Delivery_value = map[string]int32{
+		"DELIVERY_UNSPECIFIED": 0,
+		"DELIVERY_RECEIVED":    1,
+		"DELIVERY_SENDING":     2,
+		"DELIVERY_SENT":        3,
+		"DELIVERY_DELIVERED":   4,
+		"DELIVERY_FAILED":      5,
+	}
+)
+
+func (x Delivery) Enum() *Delivery {
+	p := new(Delivery)
+	*p = x
+	return p
+}
+
+func (x Delivery) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Delivery) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_android_proto_enumTypes[2].Descriptor()
+}
+
+func (Delivery) Type() protoreflect.EnumType {
+	return &file_scr01_v1_android_proto_enumTypes[2]
+}
+
+func (x Delivery) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Delivery.Descriptor instead.
+func (Delivery) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_android_proto_rawDescGZIP(), []int{2}
+}
+
+type MessageKind int32
+
+const (
+	MessageKind_MESSAGE_KIND_UNSPECIFIED MessageKind = 0
+	MessageKind_MESSAGE_KIND_SMS         MessageKind = 1
+	MessageKind_MESSAGE_KIND_MMS         MessageKind = 2
+)
+
+// Enum value maps for MessageKind.
+var (
+	MessageKind_name = map[int32]string{
+		0: "MESSAGE_KIND_UNSPECIFIED",
+		1: "MESSAGE_KIND_SMS",
+		2: "MESSAGE_KIND_MMS",
+	}
+	MessageKind_value = map[string]int32{
+		"MESSAGE_KIND_UNSPECIFIED": 0,
+		"MESSAGE_KIND_SMS":         1,
+		"MESSAGE_KIND_MMS":         2,
+	}
+)
+
+func (x MessageKind) Enum() *MessageKind {
+	p := new(MessageKind)
+	*p = x
+	return p
+}
+
+func (x MessageKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MessageKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_android_proto_enumTypes[3].Descriptor()
+}
+
+func (MessageKind) Type() protoreflect.EnumType {
+	return &file_scr01_v1_android_proto_enumTypes[3]
+}
+
+func (x MessageKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MessageKind.Descriptor instead.
+func (MessageKind) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_android_proto_rawDescGZIP(), []int{3}
+}
+
 type Battery_Charge int32
 
 const (
@@ -129,11 +297,11 @@ func (x Battery_Charge) String() string {
 }
 
 func (Battery_Charge) Descriptor() protoreflect.EnumDescriptor {
-	return file_scr01_v1_android_proto_enumTypes[1].Descriptor()
+	return file_scr01_v1_android_proto_enumTypes[4].Descriptor()
 }
 
 func (Battery_Charge) Type() protoreflect.EnumType {
-	return &file_scr01_v1_android_proto_enumTypes[1]
+	return &file_scr01_v1_android_proto_enumTypes[4]
 }
 
 func (x Battery_Charge) Number() protoreflect.EnumNumber {
@@ -181,11 +349,11 @@ func (x AdbDevice_State) String() string {
 }
 
 func (AdbDevice_State) Descriptor() protoreflect.EnumDescriptor {
-	return file_scr01_v1_android_proto_enumTypes[2].Descriptor()
+	return file_scr01_v1_android_proto_enumTypes[5].Descriptor()
 }
 
 func (AdbDevice_State) Type() protoreflect.EnumType {
-	return &file_scr01_v1_android_proto_enumTypes[2]
+	return &file_scr01_v1_android_proto_enumTypes[5]
 }
 
 func (x AdbDevice_State) Number() protoreflect.EnumNumber {
@@ -727,9 +895,26 @@ type SmsMessage struct {
 	Id      int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Address string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
 	// Milliseconds since 1970, as Android stores it.
-	DateMs        int64  `protobuf:"varint,3,opt,name=date_ms,json=dateMs,proto3" json:"date_ms,omitempty"`
-	Body          string `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
-	Read          bool   `protobuf:"varint,5,opt,name=read,proto3" json:"read,omitempty"`
+	DateMs int64  `protobuf:"varint,3,opt,name=date_ms,json=dateMs,proto3" json:"date_ms,omitempty"`
+	Body   string `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	Read   bool   `protobuf:"varint,5,opt,name=read,proto3" json:"read,omitempty"`
+	// The conversation: Android's thread_id. 0 from older companions.
+	ThreadId int64 `protobuf:"varint,6,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	// Telephony's type column; the enum's numbers are its values.
+	Box MessageBox `protobuf:"varint,7,opt,name=box,proto3,enum=scr01.v1.MessageBox" json:"box,omitempty"`
+	// Filled by the companion from box and raw_status.
+	Delivery   Delivery `protobuf:"varint,8,opt,name=delivery,proto3,enum=scr01.v1.Delivery" json:"delivery,omitempty"`
+	DateSentMs int64    `protobuf:"varint,9,opt,name=date_sent_ms,json=dateSentMs,proto3" json:"date_sent_ms,omitempty"`
+	// SMS when unset (older companions).
+	Kind MessageKind `protobuf:"varint,10,opt,name=kind,proto3,enum=scr01.v1.MessageKind" json:"kind,omitempty"`
+	// Telephony's status column: -1 none, below 32 done, below 64 pending, else failed.
+	RawStatus int32 `protobuf:"varint,11,opt,name=raw_status,json=rawStatus,proto3" json:"raw_status,omitempty"`
+	ErrorCode int32 `protobuf:"varint,12,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	// As people write the number (010-1234-5678).
+	DisplayAddress string `protobuf:"bytes,13,opt,name=display_address,json=displayAddress,proto3" json:"display_address,omitempty"`
+	// An MMS notification not downloaded yet (this build: every MMS row).
+	MmsPending    bool  `protobuf:"varint,14,opt,name=mms_pending,json=mmsPending,proto3" json:"mms_pending,omitempty"`
+	MmsExpiryMs   int64 `protobuf:"varint,15,opt,name=mms_expiry_ms,json=mmsExpiryMs,proto3" json:"mms_expiry_ms,omitempty"` // 16-24 are kept for MMS: subject, parts, addresses.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -797,6 +982,76 @@ func (x *SmsMessage) GetRead() bool {
 		return x.Read
 	}
 	return false
+}
+
+func (x *SmsMessage) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+func (x *SmsMessage) GetBox() MessageBox {
+	if x != nil {
+		return x.Box
+	}
+	return MessageBox_MESSAGE_BOX_UNSPECIFIED
+}
+
+func (x *SmsMessage) GetDelivery() Delivery {
+	if x != nil {
+		return x.Delivery
+	}
+	return Delivery_DELIVERY_UNSPECIFIED
+}
+
+func (x *SmsMessage) GetDateSentMs() int64 {
+	if x != nil {
+		return x.DateSentMs
+	}
+	return 0
+}
+
+func (x *SmsMessage) GetKind() MessageKind {
+	if x != nil {
+		return x.Kind
+	}
+	return MessageKind_MESSAGE_KIND_UNSPECIFIED
+}
+
+func (x *SmsMessage) GetRawStatus() int32 {
+	if x != nil {
+		return x.RawStatus
+	}
+	return 0
+}
+
+func (x *SmsMessage) GetErrorCode() int32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *SmsMessage) GetDisplayAddress() string {
+	if x != nil {
+		return x.DisplayAddress
+	}
+	return ""
+}
+
+func (x *SmsMessage) GetMmsPending() bool {
+	if x != nil {
+		return x.MmsPending
+	}
+	return false
+}
+
+func (x *SmsMessage) GetMmsExpiryMs() int64 {
+	if x != nil {
+		return x.MmsExpiryMs
+	}
+	return 0
 }
 
 // The raw output of the commands in internal/android, for a client that ran them
@@ -1292,14 +1547,29 @@ const file_scr01_v1_android_proto_rawDesc = "" +
 	"neighbours\"F\n" +
 	"\x12UsageWindowRequest\x12\x19\n" +
 	"\bstart_ms\x18\x01 \x01(\x03R\astartMs\x12\x15\n" +
-	"\x06end_ms\x18\x02 \x01(\x03R\x05endMs\"w\n" +
+	"\x06end_ms\x18\x02 \x01(\x03R\x05endMs\"\xe5\x03\n" +
 	"\n" +
 	"SmsMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x17\n" +
 	"\adate_ms\x18\x03 \x01(\x03R\x06dateMs\x12\x12\n" +
 	"\x04body\x18\x04 \x01(\tR\x04body\x12\x12\n" +
-	"\x04read\x18\x05 \x01(\bR\x04read\"s\n" +
+	"\x04read\x18\x05 \x01(\bR\x04read\x12\x1b\n" +
+	"\tthread_id\x18\x06 \x01(\x03R\bthreadId\x12&\n" +
+	"\x03box\x18\a \x01(\x0e2\x14.scr01.v1.MessageBoxR\x03box\x12.\n" +
+	"\bdelivery\x18\b \x01(\x0e2\x12.scr01.v1.DeliveryR\bdelivery\x12 \n" +
+	"\fdate_sent_ms\x18\t \x01(\x03R\n" +
+	"dateSentMs\x12)\n" +
+	"\x04kind\x18\n" +
+	" \x01(\x0e2\x15.scr01.v1.MessageKindR\x04kind\x12\x1d\n" +
+	"\n" +
+	"raw_status\x18\v \x01(\x05R\trawStatus\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\f \x01(\x05R\terrorCode\x12'\n" +
+	"\x0fdisplay_address\x18\r \x01(\tR\x0edisplayAddress\x12\x1f\n" +
+	"\vmms_pending\x18\x0e \x01(\bR\n" +
+	"mmsPending\x12\"\n" +
+	"\rmms_expiry_ms\x18\x0f \x01(\x03R\vmmsExpiryMs\"s\n" +
 	"\x12ParseStatusRequest\x12\x18\n" +
 	"\abattery\x18\x01 \x01(\tR\abattery\x12-\n" +
 	"\x12telephony_registry\x18\x02 \x01(\tR\x11telephonyRegistry\x12\x14\n" +
@@ -1341,7 +1611,27 @@ const file_scr01_v1_android_proto_rawDesc = "" +
 	"\x13RADIO_ACCESS_LTE_CA\x10\x03\x12\x17\n" +
 	"\x13RADIO_ACCESS_NR_NSA\x10\x04\x12\x16\n" +
 	"\x12RADIO_ACCESS_NR_SA\x10\x05\x12\x16\n" +
-	"\x12RADIO_ACCESS_OTHER\x10\x06BZ\n" +
+	"\x12RADIO_ACCESS_OTHER\x10\x06*\xb5\x01\n" +
+	"\n" +
+	"MessageBox\x12\x1b\n" +
+	"\x17MESSAGE_BOX_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11MESSAGE_BOX_INBOX\x10\x01\x12\x14\n" +
+	"\x10MESSAGE_BOX_SENT\x10\x02\x12\x15\n" +
+	"\x11MESSAGE_BOX_DRAFT\x10\x03\x12\x16\n" +
+	"\x12MESSAGE_BOX_OUTBOX\x10\x04\x12\x16\n" +
+	"\x12MESSAGE_BOX_FAILED\x10\x05\x12\x16\n" +
+	"\x12MESSAGE_BOX_QUEUED\x10\x06*\x91\x01\n" +
+	"\bDelivery\x12\x18\n" +
+	"\x14DELIVERY_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11DELIVERY_RECEIVED\x10\x01\x12\x14\n" +
+	"\x10DELIVERY_SENDING\x10\x02\x12\x11\n" +
+	"\rDELIVERY_SENT\x10\x03\x12\x16\n" +
+	"\x12DELIVERY_DELIVERED\x10\x04\x12\x13\n" +
+	"\x0fDELIVERY_FAILED\x10\x05*W\n" +
+	"\vMessageKind\x12\x1c\n" +
+	"\x18MESSAGE_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10MESSAGE_KIND_SMS\x10\x01\x12\x14\n" +
+	"\x10MESSAGE_KIND_MMS\x10\x02BZ\n" +
 	"!me.alex4386.utils.scr01tray.protoP\x01Z3github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1b\x06proto3"
 
 var (
@@ -1356,46 +1646,52 @@ func file_scr01_v1_android_proto_rawDescGZIP() []byte {
 	return file_scr01_v1_android_proto_rawDescData
 }
 
-var file_scr01_v1_android_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_scr01_v1_android_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_scr01_v1_android_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_scr01_v1_android_proto_goTypes = []any{
 	(RadioAccess)(0),              // 0: scr01.v1.RadioAccess
-	(Battery_Charge)(0),           // 1: scr01.v1.Battery.Charge
-	(AdbDevice_State)(0),          // 2: scr01.v1.AdbDevice.State
-	(*CellMetrics)(nil),           // 3: scr01.v1.CellMetrics
-	(*RadioMetrics)(nil),          // 4: scr01.v1.RadioMetrics
-	(*Battery)(nil),               // 5: scr01.v1.Battery
-	(*Telephony)(nil),             // 6: scr01.v1.Telephony
-	(*AndroidStatus)(nil),         // 7: scr01.v1.AndroidStatus
-	(*HotspotClients)(nil),        // 8: scr01.v1.HotspotClients
-	(*UsageWindowRequest)(nil),    // 9: scr01.v1.UsageWindowRequest
-	(*SmsMessage)(nil),            // 10: scr01.v1.SmsMessage
-	(*ParseStatusRequest)(nil),    // 11: scr01.v1.ParseStatusRequest
-	(*ParseMessagesRequest)(nil),  // 12: scr01.v1.ParseMessagesRequest
-	(*ParseMessagesResponse)(nil), // 13: scr01.v1.ParseMessagesResponse
-	(*AdbDevice)(nil),             // 14: scr01.v1.AdbDevice
-	(*ParseDevicesRequest)(nil),   // 15: scr01.v1.ParseDevicesRequest
-	(*ParseDevicesResponse)(nil),  // 16: scr01.v1.ParseDevicesResponse
-	(*AndroidCommands)(nil),       // 17: scr01.v1.AndroidCommands
-	(*ConnectedDevice)(nil),       // 18: scr01.v1.ConnectedDevice
+	(MessageBox)(0),               // 1: scr01.v1.MessageBox
+	(Delivery)(0),                 // 2: scr01.v1.Delivery
+	(MessageKind)(0),              // 3: scr01.v1.MessageKind
+	(Battery_Charge)(0),           // 4: scr01.v1.Battery.Charge
+	(AdbDevice_State)(0),          // 5: scr01.v1.AdbDevice.State
+	(*CellMetrics)(nil),           // 6: scr01.v1.CellMetrics
+	(*RadioMetrics)(nil),          // 7: scr01.v1.RadioMetrics
+	(*Battery)(nil),               // 8: scr01.v1.Battery
+	(*Telephony)(nil),             // 9: scr01.v1.Telephony
+	(*AndroidStatus)(nil),         // 10: scr01.v1.AndroidStatus
+	(*HotspotClients)(nil),        // 11: scr01.v1.HotspotClients
+	(*UsageWindowRequest)(nil),    // 12: scr01.v1.UsageWindowRequest
+	(*SmsMessage)(nil),            // 13: scr01.v1.SmsMessage
+	(*ParseStatusRequest)(nil),    // 14: scr01.v1.ParseStatusRequest
+	(*ParseMessagesRequest)(nil),  // 15: scr01.v1.ParseMessagesRequest
+	(*ParseMessagesResponse)(nil), // 16: scr01.v1.ParseMessagesResponse
+	(*AdbDevice)(nil),             // 17: scr01.v1.AdbDevice
+	(*ParseDevicesRequest)(nil),   // 18: scr01.v1.ParseDevicesRequest
+	(*ParseDevicesResponse)(nil),  // 19: scr01.v1.ParseDevicesResponse
+	(*AndroidCommands)(nil),       // 20: scr01.v1.AndroidCommands
+	(*ConnectedDevice)(nil),       // 21: scr01.v1.ConnectedDevice
 }
 var file_scr01_v1_android_proto_depIdxs = []int32{
-	3,  // 0: scr01.v1.RadioMetrics.nr:type_name -> scr01.v1.CellMetrics
-	3,  // 1: scr01.v1.RadioMetrics.lte:type_name -> scr01.v1.CellMetrics
+	6,  // 0: scr01.v1.RadioMetrics.nr:type_name -> scr01.v1.CellMetrics
+	6,  // 1: scr01.v1.RadioMetrics.lte:type_name -> scr01.v1.CellMetrics
 	0,  // 2: scr01.v1.RadioMetrics.access:type_name -> scr01.v1.RadioAccess
-	1,  // 3: scr01.v1.Battery.charge:type_name -> scr01.v1.Battery.Charge
-	4,  // 4: scr01.v1.AndroidStatus.radio:type_name -> scr01.v1.RadioMetrics
-	5,  // 5: scr01.v1.AndroidStatus.battery:type_name -> scr01.v1.Battery
-	6,  // 6: scr01.v1.AndroidStatus.telephony:type_name -> scr01.v1.Telephony
-	18, // 7: scr01.v1.HotspotClients.devices:type_name -> scr01.v1.ConnectedDevice
-	10, // 8: scr01.v1.ParseMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
-	2,  // 9: scr01.v1.AdbDevice.state:type_name -> scr01.v1.AdbDevice.State
-	14, // 10: scr01.v1.ParseDevicesResponse.devices:type_name -> scr01.v1.AdbDevice
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	4,  // 3: scr01.v1.Battery.charge:type_name -> scr01.v1.Battery.Charge
+	7,  // 4: scr01.v1.AndroidStatus.radio:type_name -> scr01.v1.RadioMetrics
+	8,  // 5: scr01.v1.AndroidStatus.battery:type_name -> scr01.v1.Battery
+	9,  // 6: scr01.v1.AndroidStatus.telephony:type_name -> scr01.v1.Telephony
+	21, // 7: scr01.v1.HotspotClients.devices:type_name -> scr01.v1.ConnectedDevice
+	1,  // 8: scr01.v1.SmsMessage.box:type_name -> scr01.v1.MessageBox
+	2,  // 9: scr01.v1.SmsMessage.delivery:type_name -> scr01.v1.Delivery
+	3,  // 10: scr01.v1.SmsMessage.kind:type_name -> scr01.v1.MessageKind
+	13, // 11: scr01.v1.ParseMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
+	5,  // 12: scr01.v1.AdbDevice.state:type_name -> scr01.v1.AdbDevice.State
+	17, // 13: scr01.v1.ParseDevicesResponse.devices:type_name -> scr01.v1.AdbDevice
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_scr01_v1_android_proto_init() }
@@ -1414,7 +1710,7 @@ func file_scr01_v1_android_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scr01_v1_android_proto_rawDesc), len(file_scr01_v1_android_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      6,
 			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,

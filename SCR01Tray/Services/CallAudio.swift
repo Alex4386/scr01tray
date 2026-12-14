@@ -1,6 +1,9 @@
 import AVFoundation
 import Observation
 import os
+#if os(iOS)
+import UIKit
+#endif
 
 /// This device as the SCR01 call's speaker and microphone: the companion's CallAudio
 /// stream in and out of a CallAudioEngine. Ends when the stream ends OK (the call is
@@ -17,11 +20,41 @@ final class CallAudio {
         case failed(String)
     }
 
+    /// Why this device joined the call's audio: for the log only.
+    enum JoinReason: String {
+        case answer, autoAnswer, placed, manual
+    }
+
+    #if os(iOS)
+    /// CallKit's hold on the audio session. With a CallKit call, CallKit activates the
+    /// session: the engine starts only after provider(_:didActivate:), or the session
+    /// loses CallKit's priority and the call can stay silent.
+    enum CallKitSession {
+        /// No CallKit call: the engine activates the session itself.
+        case none
+        /// CallKit shows the call and has not activated the session yet.
+        case waiting
+        /// CallKit activated the session.
+        case active
+    }
+
+    var callKit: CallKitSession = .none {
+        didSet {
+            guard callKit != oldValue else { return }
+            Self.log.info("callkit session \(String(describing: self.callKit), privacy: .public)")
+            if callKit == .active { resumeActivationWaiter(true) }
+        }
+    }
+    #endif
+
     private(set) var state: State = .idle
     /// False once microphone access was refused: Settings, not a device, is the fix.
     private(set) var hasMicrophoneAccess = true
+    /// Why there is media but no sound (CallAudioStatus.detail), e.g. a codec SCR01 Tray
+    /// can't play yet. Nil when the companion says nothing.
+    private(set) var detail: String?
     var isMuted = false {
-        didSet { engine.isMuted = isMuted }
+        didSet { engine.setMuted(isMuted) }
     }
     #if os(iOS)
     var usesSpeaker = false {
@@ -33,18 +66,29 @@ final class CallAudio {
     static private(set) var isActive = false
 
     private static let retries = 5
+    nonisolated static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "SCR01Tray", category: "CallAudio")
 
     private let engine = CallAudioEngine()
     @ObservationIgnored private var session: Task<Void, Never>?
     /// The open stream, for the engine's microphone chunks from its own queue.
     private let current = OSAllocatedUnfairLock<CoreStream<Scr01_V1_CallAudioResponse>?>(initialState: nil)
     @ObservationIgnored private var microphone = true
+    @ObservationIgnored private var reason: JoinReason = .manual
+    #if os(iOS)
+    @ObservationIgnored private var activationWaiter: CheckedContinuation<Bool, Never>?
+    #endif
 
     var isJoined: Bool { session != nil }
 
-    func join(login: Scr01_V1_CompanionLogin) {
-        guard session == nil else { return }
+    func join(login: Scr01_V1_CompanionLogin, reason: JoinReason = .manual) {
+        guard session == nil else {
+            Self.log.info("join(\(reason.rawValue, privacy: .public)): already joined")
+            return
+        }
+        Self.log.info("join(\(reason.rawValue, privacy: .public))")
+        self.reason = reason
         state = .connecting
+        detail = nil
         Self.isActive = true
         session = Task { await run(login) }
     }
@@ -55,18 +99,79 @@ final class CallAudio {
     }
 
     func leave() {
+        if session != nil { Self.log.info("leave") }
         session?.cancel()
         session = nil
         closeStream()
         engine.stop()
         state = .idle
+        detail = nil
         hasMicrophoneAccess = true
         isMuted = false
         #if os(iOS)
         usesSpeaker = false
+        resumeActivationWaiter(false)
+        callKit = .none
         #endif
         Self.isActive = false
     }
+
+    #if os(iOS)
+    /// CallKit activated the audio session (provider(_:didActivate:)).
+    func callKitActivated() {
+        Self.log.info("callkit activated")
+        callKit = .active
+        // Started before CallKit held the call: build again on CallKit's session.
+        engine.sessionActivated()
+    }
+
+    /// CallKit deactivated the session: the call is over for CallKit.
+    func callKitDeactivated() {
+        Self.log.info("callkit deactivated")
+        engine.stop()
+        resumeActivationWaiter(false)
+        callKit = .none
+    }
+
+    private func resumeActivationWaiter(_ activated: Bool) {
+        let waiter = activationWaiter
+        activationWaiter = nil
+        waiter?.resume(returning: activated)
+    }
+
+    /// Waits for CallKit to activate the session: true when it did.
+    private func waitForActivation(timeout: Duration) async -> Bool {
+        if callKit == .active { return true }
+        let timer = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            self?.resumeActivationWaiter(false)
+        }
+        defer { timer.cancel() }
+        return await withCheckedContinuation { continuation in
+            if callKit == .active {
+                continuation.resume(returning: true)
+            } else {
+                activationWaiter = continuation
+            }
+        }
+    }
+
+    /// Whether to ask for the microphone now: never on the Lock Screen or in the
+    /// background with a CallKit call, where iOS cannot show the prompt.
+    private func microphonePermission() async -> Bool {
+        let permission = AVAudioApplication.shared.recordPermission
+        if callKit != .none, permission == .undetermined,
+           UIApplication.shared.applicationState != .active {
+            Self.log.info("microphone undetermined off-screen: playing only")
+            return false
+        }
+        if callKit != .none, permission != .undetermined {
+            return permission == .granted
+        }
+        return await AVAudioApplication.requestRecordPermission()
+    }
+    #endif
 
     private enum Outcome {
         case ended
@@ -74,10 +179,30 @@ final class CallAudio {
     }
 
     private func run(_ login: Scr01_V1_CompanionLogin) async {
+        #if os(iOS)
+        microphone = await microphonePermission()
+        #else
         microphone = await AVAudioApplication.requestRecordPermission()
+        #endif
         guard !Task.isCancelled else { return }
         hasMicrophoneAccess = microphone
         if !microphone { state = .noMicrophone(codec: nil) }
+        #if os(iOS)
+        if callKit == .waiting {
+            // Auto-answer joins while the call rings, so CallKit activates only once the
+            // companion answers, after its delay.
+            let timeout: Duration = reason == .autoAnswer ? .seconds(60) : .seconds(10)
+            Self.log.info("waiting for callkit activation")
+            let activated = await waitForActivation(timeout: timeout)
+            guard !Task.isCancelled else { return }
+            guard activated else {
+                Self.log.error("callkit did not activate the session")
+                fail(String(localized: "The call's audio didn't start."))
+                return
+            }
+        }
+        engine.setSessionManagedExternally(callKit != .none)
+        #endif
         let current = self.current
         let engine = self.engine
         let wanted = microphone
@@ -93,6 +218,7 @@ final class CallAudio {
                 }
             }.value
         } catch {
+            Self.log.error("engine start failed: \(CallLogText.scrub(String(describing: error)), privacy: .public)")
             if !Task.isCancelled { fail(ADBMonitor.message(error)) }
             return
         }
@@ -106,18 +232,23 @@ final class CallAudio {
             state = .noMicrophone(codec: nil)
         }
         var failures = 0
+        var attempt = 0
         while !Task.isCancelled {
+            attempt += 1
             let stream = CoreStream<Scr01_V1_CallAudioResponse>("companion.callAudio", Core.companionRequest(login))
             current.withLock { $0 = stream }
+            Self.log.info("stream opened (attempt \(attempt, privacy: .public))")
             let outcome = await consume(stream)
             closeStream()
             guard !Task.isCancelled else { return }
             switch outcome {
             case .ended:
+                Self.log.info("stream ended: the call is over")
                 leave()
                 return
             case .failed(let text, let heard):
                 failures = heard ? 1 : failures + 1
+                Self.log.error("stream failed (\(failures, privacy: .public)/\(Self.retries, privacy: .public), heard \(heard, privacy: .public)): \(CallLogText.scrub(text), privacy: .public)")
                 // Not ready, or no active call: trying again does not change that.
                 if failures > Self.retries || text.contains("FailedPrecondition") {
                     fail(ADBMonitor.message(Core.Failure(description: text)))
@@ -134,14 +265,37 @@ final class CallAudio {
         let engine = self.engine
         return await Task.detached(priority: .userInitiated) { [weak self] in
             var heard = false
+            var firstStatus = true
+            var sawPCM = false
+            var chunks = 0
+            var bytes = 0
+            var windowStart = ContinuousClock.now
             for await event in stream.events {
                 switch event {
                 case .message(let response):
                     switch response.event {
                     case .pcm(let pcm):
+                        if !sawPCM {
+                            sawPCM = true
+                            windowStart = ContinuousClock.now
+                            CallAudio.log.info("first pcm: \(pcm.count, privacy: .public) bytes")
+                        }
+                        chunks += 1
+                        bytes += pcm.count
+                        let now = ContinuousClock.now
+                        if now - windowStart >= .seconds(5) {
+                            CallAudio.log.info("pcm: \(chunks, privacy: .public) chunks, \(bytes, privacy: .public) bytes in 5 s")
+                            chunks = 0
+                            bytes = 0
+                            windowStart = now
+                        }
                         engine.receive(pcm)
                     case .status(let status):
                         heard = true
+                        if firstStatus {
+                            firstStatus = false
+                            CallAudio.log.info("first status: media \(status.media, privacy: .public), codec \(status.codec, privacy: .public), detail \(status.detail, privacy: .public)")
+                        }
                         await self?.apply(status)
                     case nil:
                         break
@@ -157,7 +311,13 @@ final class CallAudio {
     private func apply(_ status: Scr01_V1_CallAudioStatus) {
         guard session != nil else { return }
         let codec = status.media ? status.codec : nil
+        let newDetail = status.detail.isEmpty ? nil : status.detail
+        if newDetail != detail {
+            Self.log.info("status: media \(status.media, privacy: .public), codec \(status.codec, privacy: .public), detail \(status.detail, privacy: .public)")
+            detail = newDetail
+        }
         if microphone {
+            // Media with no codec (one SCR01 Tray can't play): connected, nothing to hear.
             state = codec.map { .live(codec: $0) } ?? .connecting
         } else {
             state = .noMicrophone(codec: codec)
@@ -170,6 +330,9 @@ final class CallAudio {
         engine.stop()
         state = .failed(text)
         Self.isActive = false
+        #if os(iOS)
+        resumeActivationWaiter(false)
+        #endif
     }
 
     private func closeStream() {
@@ -178,5 +341,23 @@ final class CallAudio {
             return stream
         }
         stream?.close()
+    }
+}
+
+/// Text for the call logs: runs of 7 or more digits (also split by "-" or spaces), and
+/// IP addresses, never reach the log.
+enum CallLogText {
+    private static let address = try! NSRegularExpression(
+        pattern: #"\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b|\[[0-9A-Fa-f:.%a-z]+\](:\d+)?"#
+    )
+    private static let digits = try! NSRegularExpression(pattern: #"\+?\d(?:[\s-]?\d){6,}"#)
+
+    static func scrub(_ text: String) -> String {
+        var result = text
+        for (pattern, replacement) in [(address, "<addr>"), (digits, "***")] {
+            let range = NSRange(result.startIndex..., in: result)
+            result = pattern.stringByReplacingMatches(in: result, range: range, withTemplate: replacement)
+        }
+        return String(result.prefix(300))
     }
 }

@@ -110,6 +110,11 @@ type session struct {
 	name     string
 	signedIn time.Time
 	lastUsed time.Time
+	// Signed in from outside the SCR01's Wi‑Fi.
+	remote bool
+	// Push targets (client ids) registered through this session: signing it out
+	// removes them, so a revoked iPhone stops ringing.
+	pushClients map[string]bool
 }
 
 // SessionInfo is a signed-in device, for the companion app.
@@ -118,6 +123,7 @@ type SessionInfo struct {
 	Name     string
 	SignedIn time.Time
 	LastUsed time.Time
+	Remote   bool
 }
 
 const (
@@ -125,7 +131,7 @@ const (
 	maxSessions = 32
 )
 
-func (s *sessions) start(name string) string {
+func (s *sessions) start(name string, remote bool) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.open == nil {
@@ -150,7 +156,7 @@ func (s *sessions) start(name string) string {
 		name = name[:64]
 	}
 	token := pair.NewToken()
-	s.open[token] = &session{id: pair.NewToken()[:12], name: name, signedIn: now, lastUsed: now}
+	s.open[token] = &session{id: pair.NewToken()[:12], name: name, signedIn: now, lastUsed: now, remote: remote}
 	return token
 }
 
@@ -169,27 +175,94 @@ func (s *sessions) use(token string) bool {
 	return false
 }
 
+// isOpen reports whether token is a session, without keeping it open (lastUsed stays).
+func (s *sessions) isOpen(token string) bool {
+	if token == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	for open, session := range s.open {
+		if subtle.ConstantTimeCompare([]byte(open), []byte(token)) == 1 {
+			return now.Sub(session.lastUsed) <= sessionIdle
+		}
+	}
+	return false
+}
+
 func (s *sessions) list() []SessionInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire(time.Now())
 	list := make([]SessionInfo, 0, len(s.open))
 	for _, open := range s.open {
-		list = append(list, SessionInfo{ID: open.id, Name: open.name, SignedIn: open.signedIn, LastUsed: open.lastUsed})
+		list = append(list, SessionInfo{ID: open.id, Name: open.name, SignedIn: open.signedIn, LastUsed: open.lastUsed, Remote: open.remote})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].SignedIn.Before(list[j].SignedIn) })
 	return list
 }
 
-// end signs out the session with id; "" signs out every session.
-func (s *sessions) end(id string) {
+// end signs out the session with id; "" signs out every session. It returns the
+// push client ids those sessions registered that no session left open registered too.
+func (s *sessions) end(id string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ended := map[string]bool{}
 	for token, open := range s.open {
 		if id == "" || open.id == id {
+			for client := range open.pushClients {
+				ended[client] = true
+			}
 			delete(s.open, token)
 		}
 	}
+	for _, open := range s.open {
+		for client := range open.pushClients {
+			delete(ended, client)
+		}
+	}
+	clients := make([]string, 0, len(ended))
+	for client := range ended {
+		clients = append(clients, client)
+	}
+	sort.Strings(clients)
+	return clients
+}
+
+// bindPush records that the session with token registered the push target of client.
+func (s *sessions) bindPush(token, client string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for open, session := range s.open {
+		if subtle.ConstantTimeCompare([]byte(open), []byte(token)) == 1 {
+			if session.pushClients == nil {
+				session.pushClients = map[string]bool{}
+			}
+			session.pushClients[client] = true
+			return
+		}
+	}
+}
+
+// ownsClient reports whether the session with token may speak for client: it
+// registered client's push target, or no open session did (none has yet, or the
+// companion restarted and every session signed in again).
+func (s *sessions) ownsClient(token, client string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	bound := false
+	for open, session := range s.open {
+		if !session.pushClients[client] || now.Sub(session.lastUsed) > sessionIdle {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(open), []byte(token)) == 1 {
+			return true
+		}
+		bound = true
+	}
+	return !bound
 }
 
 func (s *sessions) expire(now time.Time) {
@@ -200,14 +273,13 @@ func (s *sessions) expire(now time.Time) {
 	}
 }
 
-// signIn checks admin passwords, and slows down guessing: after maxFailures wrong
-// ones within failureWindow, it refuses until the window passes.
+// signIn checks admin passwords. Its Limiter slows down guessing, per source address.
 type signIn struct {
 	dataDir string
 	verify  func(ctx context.Context, host, password string) error
+	limiter *Limiter
 
-	mu       sync.Mutex
-	failures []time.Time
+	mu sync.Mutex
 	// The admin password the page last accepted, for reading the page on the device
 	// (WatchDevice). In memory only: on disk there is just its HMAC.
 	accepted string
@@ -226,47 +298,39 @@ func (v *signIn) accept(password string) {
 	v.mu.Unlock()
 }
 
-const (
-	maxFailures   = 5
-	failureWindow = 5 * time.Minute
-)
-
-func (v *signIn) check(ctx context.Context, host, password string) error {
+// check verifies password for a client at source (its address), which reached the
+// companion at host; lan says it is on the SCR01's Wi‑Fi or USB side (wifiPeer).
+func (v *signIn) check(ctx context.Context, source net.Addr, lan bool, host, password string) error {
 	if password == "" {
 		return status.Error(codes.InvalidArgument, "no password")
 	}
-	v.mu.Lock()
-	now := time.Now()
-	kept := v.failures[:0]
-	for _, at := range v.failures {
-		if now.Sub(at) < failureWindow {
-			kept = append(kept, at)
-		}
+	key, err := v.limiter.Begin(source, lan)
+	if err != nil {
+		return err
 	}
-	v.failures = kept
-	if len(v.failures) >= maxFailures {
-		v.mu.Unlock()
-		return status.Error(codes.ResourceExhausted, "too many wrong passwords: wait a few minutes")
-	}
-	v.mu.Unlock()
+	outcome := OutcomeNotCounted
+	defer func() { v.limiter.End(key, lan, outcome) }()
 
-	err := v.verify(ctx, host, password)
+	err = v.verify(ctx, host, password)
 	switch {
 	case err == nil:
 		v.remember(password)
 		v.accept(password)
+		outcome = OutcomeOK
 		return nil
 	case mhs.IsWrongPassword(err):
-		v.mu.Lock()
-		v.failures = append(v.failures, time.Now())
-		v.mu.Unlock()
+		outcome = OutcomeFailed
 		return status.Error(codes.Unauthenticated, "wrong password")
 	case v.remembered(password):
 		// The page could not check (its screen is on), and this is the password it
 		// accepted last.
 		v.accept(password)
+		outcome = OutcomeOK
 		return nil
 	default:
+		// Not the remembered password either: counted, or guesses would be free while
+		// the SCR01's screen is on.
+		outcome = OutcomeFailed
 		return status.Errorf(codes.Unavailable, "the SCR01's web page could not check the password: %v", err)
 	}
 }
@@ -309,9 +373,15 @@ func (v *signIn) remembered(password string) bool {
 // pageBases are where the companion, on the SCR01 itself, finds its web page. The
 // SCR01's web UI listens on 8443; Samsung's firewall only forwards 192.168.1.1:443 to
 // it, for clients on the Wi‑Fi, which the device's own traffic never passes. So
-// loopback on 8443 first, then the address a client reached the companion on.
+// loopback on 8443 first, then the address a client reached the companion on, but
+// only on the Wi‑Fi side (a private IPv4 address): the password is never sent to an
+// address outside it (Tailscale, the mobile network).
 func pageBases(host string) []string {
-	return []string{"https://127.0.0.1:8443", "https://" + net.JoinHostPort(host, "8443"), "https://" + host}
+	bases := []string{"https://" + net.JoinHostPort("127.0.0.1", "8443")}
+	if ip := net.ParseIP(host); ip != nil && ip.To4() != nil && ip.IsPrivate() {
+		bases = append(bases, "https://"+net.JoinHostPort(ip.String(), "8443"), "https://"+ip.String())
+	}
+	return bases
 }
 
 // unreachable: nothing answered at that address, so the next one may.
@@ -330,7 +400,9 @@ func checkPassword(ctx context.Context, host, password string) error {
 	return err
 }
 
-// localHost is the companion's address that a call came in on.
+// localHost is the companion's address that a call came in on. On the dual-stack
+// listener (remote connections), an IPv4 client still shows as IPv4: net.IP prints a
+// v4-mapped address dotted.
 func localHost(ctx context.Context) string {
 	if p, ok := peer.FromContext(ctx); ok && p.LocalAddr != nil {
 		if host, _, err := net.SplitHostPort(p.LocalAddr.String()); err == nil {
@@ -344,15 +416,20 @@ func localHost(ctx context.Context) string {
 type authorize struct{ sessions *sessions }
 
 func (a authorize) check(ctx context.Context) error {
-	values := metadata.ValueFromIncomingContext(ctx, "authorization")
-	if len(values) != 1 {
-		return status.Error(codes.Unauthenticated, "not signed in")
-	}
-	got, ok := strings.CutPrefix(values[0], "Bearer ")
+	got, ok := sessionToken(ctx)
 	if !ok || !a.sessions.use(got) {
 		return status.Error(codes.Unauthenticated, "not signed in")
 	}
 	return nil
+}
+
+// sessionToken is the call's bearer session.
+func sessionToken(ctx context.Context) (string, bool) {
+	values := metadata.ValueFromIncomingContext(ctx, "authorization")
+	if len(values) != 1 {
+		return "", false
+	}
+	return strings.CutPrefix(values[0], "Bearer ")
 }
 
 func (a authorize) unary(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {

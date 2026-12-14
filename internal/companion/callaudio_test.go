@@ -5,6 +5,7 @@ package companion
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"sync"
@@ -497,4 +498,97 @@ func TestCallAudioPreparingHoldsOffSetup(t *testing.T) {
 	}
 	e.audio.SetPreparing(false)
 	waitFor(t, "a pass after preparing", func() bool { return len(e.shell.list()) > before })
+}
+
+// A call that rings while a setup pass runs keeps the last pass's result: the call
+// is not taken for one without call audio.
+func TestCallAudioPassCutShortByARing(t *testing.T) {
+	e := newEngine(t, false, nil)
+	e.ready(t)
+	var ring atomic.Bool
+	var rang atomic.Bool
+	e.audio.cfg.Shell = func(_ context.Context, command string) (string, error) {
+		e.shell.add(command)
+		if command == voice.ProbeCommand && ring.Load() {
+			if !rang.Swap(true) {
+				// The phone rings just as the probe finds a switch to fix.
+				e.audio.SetCall(call(pb.Call_STATE_RINGING))
+			}
+			return "overlay=true\nims=100\n<boolean name=\"enableIms\" value=\"true\" />\n<boolean name=\"enableServiceVolte\" value=\"false\" />\n", nil
+		}
+		return readyProbe, nil
+	}
+	e.audio.setup.shell = e.audio.cfg.Shell
+	ring.Store(true)
+	e.audio.Recheck()
+	waitFor(t, "the ring", rang.Load)
+	time.Sleep(100 * time.Millisecond)
+	if ok, detail := e.audio.Ready(); !ok {
+		t.Fatalf("not ready after a pass cut short: %q", detail)
+	}
+	if e.shell.has(voice.IMSSwitchFixCommand("100")) {
+		t.Fatal("Samsung IMS restarted while ringing")
+	}
+}
+
+// The SMS steps run without the voice helper, and after call audio is armed.
+func TestCallAudioRunsTheSMSStepsWithoutTheHelper(t *testing.T) {
+	shortTimes(t)
+	ran := make(chan bool, 4)
+	shell := func(_ context.Context, command string) (string, error) {
+		if command == voice.ProbeCommand {
+			return readyProbe, nil
+		}
+		return "", nil
+	}
+	audio := NewCallAudio(AudioConfig{
+		Codecs: fakeAudioCodecs{journal: &journal{}},
+		Helper: "libscr01pty.so",
+		Shell:  shell,
+		Root:   func(context.Context) bool { return true },
+		StartHelper: func(context.Context, string) (*rtprelay.Client, error) {
+			return nil, errors.New("exec format error")
+		},
+		Every: time.Hour,
+		AfterSetup: func(context.Context, func() bool, bool, string) {
+			select {
+			case ran <- true:
+			default:
+			}
+		},
+	})
+	t.Cleanup(audio.Stop)
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the SMS steps did not run without the helper")
+	}
+
+	log := &journal{}
+	helper := &fakeVoiceHelper{journal: log, ready: make(chan struct{})}
+	armedFirst := make(chan bool, 1)
+	var withHelper *CallAudio
+	withHelper = NewCallAudio(AudioConfig{
+		Codecs:      fakeAudioCodecs{journal: log},
+		Helper:      "libscr01pty.so",
+		Shell:       shell,
+		Root:        func(context.Context) bool { return true },
+		StartHelper: helper.start,
+		Every:       time.Hour,
+		AfterSetup: func(context.Context, func() bool, bool, string) {
+			select {
+			case armedFirst <- log.index("a") >= 0:
+			default:
+			}
+		},
+	})
+	t.Cleanup(withHelper.Stop)
+	select {
+	case first := <-armedFirst:
+		if !first {
+			t.Fatalf("the SMS steps ran before arming: %v", log.list())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the SMS steps did not run")
+	}
 }

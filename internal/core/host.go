@@ -6,13 +6,13 @@ import (
 	"context"
 	"errors"
 	"log"
-	"net"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Alex4386/scr01tray/internal/companion"
+	"github.com/Alex4386/scr01tray/internal/mms"
 	"github.com/Alex4386/scr01tray/internal/voice"
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
 	"google.golang.org/protobuf/proto"
@@ -33,6 +33,82 @@ var host struct {
 	network *companion.Network
 	// policy is the call policy, made at the first start.
 	policy *companion.PolicyStore
+	// limiter counts failed sign-ins per source, made at the first start: a server
+	// restart (hotspot change, the remote switch) keeps the counts.
+	limiter *companion.Limiter
+	// messaging is the SMS side (Enable SMS and the device steps), made at the first
+	// start.
+	messaging *companion.Messaging
+	// push rings clients' iPhones, made at the first start; nil when its key could
+	// not be made.
+	push *companion.PushSender
+}
+
+// appMessages is the SCR01's SMS through the app (the SMS role's side).
+type appMessages struct{}
+
+func (appMessages) State(context.Context) (*pb.HostMessagingStateResponse, error) {
+	response := &pb.HostMessagingStateResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MESSAGING_STATE, &pb.Empty{}, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func (appMessages) Messages(_ context.Context, request *pb.HostMessagesRequest) ([]*pb.SmsMessage, error) {
+	response := &pb.HostMessagesResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MESSAGES, request, response); err != nil {
+		return nil, err
+	}
+	return response.Messages, nil
+}
+
+func (appMessages) Conversations(_ context.Context, request *pb.HostConversationsRequest) ([]*pb.Conversation, error) {
+	response := &pb.HostConversationsResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_CONVERSATIONS, request, response); err != nil {
+		return nil, err
+	}
+	return response.Conversations, nil
+}
+
+func (appMessages) SendSMS(_ context.Context, address, body string) (*pb.HostSendSmsResponse, error) {
+	response := &pb.HostSendSmsResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_SEND_SMS, &pb.HostSendSmsRequest{Address: address, Body: body}, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func (appMessages) MarkRead(_ context.Context, threadID int64, ids []int64) (int, error) {
+	response := &pb.MarkReadResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MARK_READ, &pb.MarkReadRequest{ThreadId: threadID, Ids: ids}, response); err != nil {
+		return 0, err
+	}
+	return int(response.Updated), nil
+}
+
+func roleRefresh(context.Context) error {
+	return askHost(pb.HostOp_HOST_OP_SMS_ROLE_REFRESH, &pb.Empty{}, &pb.HostRoleRefreshResponse{})
+}
+
+func currentMessaging() *companion.Messaging {
+	host.Lock()
+	defer host.Unlock()
+	return host.messaging
+}
+
+func currentPush() *companion.PushSender {
+	host.Lock()
+	defer host.Unlock()
+	return host.push
+}
+
+// ringing says whether the call the app last reported rings with that id: push
+// retries stop when not.
+func ringing(id string) bool {
+	host.Lock()
+	defer host.Unlock()
+	return host.lastCall.GetState() == pb.Call_STATE_RINGING && host.lastCall.GetId() == id
 }
 
 // hostAddresses, when set, is where the server listens (tests); nil means the
@@ -161,8 +237,9 @@ const companionPackage = "me.alex4386.utils.scr01tray.companion"
 // dumpsys, the usage-stats app op for the data count, and the SMS permissions.
 //
 // And it lets clients reach the companion: off Doze's list, so its service keeps
-// serving, and its port accepted on its own Wi‑Fi addresses, ahead of the SCR01's
-// firewall, which drops what it does not know. Each step is idempotent: this runs at
+// serving, and its port accepted on its own Wi‑Fi addresses (every interface with
+// "Allow remote connections"), ahead of the SCR01's firewall, which drops what it
+// does not know. Each step is idempotent: this runs at
 // every start.
 func selfGrant(ctx context.Context) {
 	if !companion.HasRoot(ctx) {
@@ -180,14 +257,7 @@ func selfGrant(ctx context.Context) {
 		"cmd deviceidle whitelist +" + companionPackage,
 	}
 	if server := currentServer(); server != nil {
-		for _, address := range server.Addresses() {
-			host, port, err := net.SplitHostPort(address)
-			if err != nil {
-				continue
-			}
-			rule := "INPUT -p tcp -d " + host + " --dport " + port + " -j ACCEPT"
-			commands = append(commands, "iptables -w -C "+rule+" 2>/dev/null || iptables -w -I "+rule)
-		}
+		commands = append(commands, companion.FirewallCommands(server.Addresses(), server.Remote())...)
 	}
 	_, _ = hostShell(ctx, strings.Join(commands, "; "))
 }
@@ -304,20 +374,64 @@ func init() {
 			host.server.Stop()
 			host.server = nil
 		}
-		if rootSupported && host.audio == nil {
-			host.audio = companion.NewCallAudio(companion.AudioConfig{
-				Codecs:     hostCodecs{},
-				Helper:     ptyHelper(request.NativeLibraryDir),
-				OverlayAPK: filepath.Join(request.DataDir, "voice-cinnamon.apk"),
-				Shell:      hostShell,
-				Root:       companion.HasRoot,
+		if host.messaging == nil {
+			store := companion.NewMessagingStore(request.DataDir)
+			config := companion.MessagingConfig{
+				Store: store, Host: appMessages{}, Package: companionPackage, RoleRefresh: roleRefresh,
+				// Enable SMS needs the root build as well as su.
+				Root: func(ctx context.Context) bool { return rootSupported && companion.HasRoot(ctx) },
+			}
+			if rootSupported {
+				// The device steps behind Enable SMS need the root build.
+				config.Shell = hostShell
+			}
+			host.messaging = companion.NewMessaging(config)
+			store.Subscribe(func() {
+				if audio := currentAudio(); audio != nil {
+					audio.Recheck()
+				}
+				if server := currentServer(); server != nil {
+					server.MessagingStateChanged()
+				}
 			})
+		}
+		if host.push == nil {
+			push, err := companion.NewPushSender(request.DataDir)
+			if err != nil {
+				log.Printf("call push: %v", err)
+			} else {
+				push.SetRinging(ringing)
+				// Clients in the foreground with a live calls stream see the call
+				// there: no push. Called outside the sender's lock and host's.
+				push.SetForeground(func(clientID string) bool {
+					server := currentServer()
+					return server != nil && server.InForeground(clientID)
+				})
+				host.push = push
+			}
+		}
+		if rootSupported && host.audio == nil {
+			messaging := host.messaging
+			host.audio = companion.NewCallAudio(companion.AudioConfig{
+				Codecs:        hostCodecs{},
+				Helper:        ptyHelper(request.NativeLibraryDir),
+				OverlayAPK:    filepath.Join(request.DataDir, "voice-cinnamon.apk"),
+				SMSOverlayAPK: filepath.Join(request.DataDir, "voice-sms-cinnamon.apk"),
+				WantSMS:       messaging.WantSMS,
+				AfterSetup:    messaging.AfterSetup,
+				Shell:         hostShell,
+				Root:          companion.HasRoot,
+			})
+			messaging.SetRecheck(host.audio.Recheck)
 			if host.lastCall != nil {
 				host.audio.SetCall(host.lastCall)
 			}
 		}
 		if host.policy == nil {
 			host.policy = companion.NewPolicyStore(request.DataDir)
+		}
+		if host.limiter == nil {
+			host.limiter = companion.NewLimiter()
 		}
 		if rootSupported && host.network == nil {
 			host.network = companion.NewNetwork(companion.NetworkConfig{
@@ -349,6 +463,11 @@ func init() {
 			Network:   host.network,
 			Policy:    host.policy,
 			Addresses: hostAddresses,
+			Remote:    request.AllowRemote,
+			Limiter:   host.limiter,
+			Messages:  appMessages{},
+			Messaging: host.messaging,
+			Push:      host.push,
 		})
 		if err != nil {
 			return nil, err
@@ -374,9 +493,13 @@ func init() {
 			host.server.Stop()
 			host.server = nil
 		}
-		audio, network := host.audio, host.network
+		audio, network, messaging := host.audio, host.network, host.messaging
 		host.audio, host.network = nil, nil
 		host.Unlock()
+		if messaging != nil {
+			// A pass of a new engine runs the SMS steps again.
+			messaging.SetRecheck(nil)
+		}
 		// Outside the lock: the engine may be asking the app (askHost) as it stops.
 		if audio != nil {
 			audio.Stop()
@@ -411,12 +534,21 @@ func init() {
 			state.CallAudioDetail = "Needs the companion's root build"
 		}
 		if server != nil {
-			state.Addresses = server.Addresses()
-		}
-		if server != nil {
+			if push := currentPush(); push != nil {
+				for _, t := range push.Targets() {
+					state.PushTargets = append(state.PushTargets, &pb.HostPushTarget{
+						ClientId: t.ClientId, Name: t.ClientName, RegisteredMs: t.RegisteredMs,
+						ExpiresMs: t.ExpiresMs, LastSentMs: t.LastSentMs, LastResult: t.LastResult, Sandbox: t.Sandbox,
+					})
+				}
+			}
+			state.Addresses = companion.ShownAddresses(server)
+			state.Remote = server.Remote()
+			state.Fingerprint = server.Fingerprint()
 			for _, s := range server.Sessions() {
 				state.Sessions = append(state.Sessions, &pb.HostSession{
 					Id: s.ID, Name: s.Name, SignedInMs: s.SignedIn.UnixMilli(), LastUsedMs: s.LastUsed.UnixMilli(),
+					Remote: s.Remote,
 				})
 			}
 		}
@@ -431,6 +563,10 @@ func init() {
 		if server := currentServer(); server != nil {
 			if request.Id == "" {
 				server.SignOutAll()
+				// Signed-out iPhones must not ring either.
+				if push := currentPush(); push != nil {
+					push.RemoveAll()
+				}
 			} else {
 				server.SignOut(request.Id)
 			}
@@ -446,7 +582,13 @@ func init() {
 		if server := currentServer(); server != nil {
 			switch request.Change {
 			case pb.HostChange_HOST_CHANGE_MESSAGES:
-				server.MessagesChanged()
+				if request.MessageId != 0 {
+					server.MessagesChanged(request.MessageId)
+				} else {
+					server.MessagesChanged()
+				}
+			case pb.HostChange_HOST_CHANGE_MESSAGING_STATE:
+				server.MessagingStateChanged()
 			default:
 				server.StatusChanged()
 			}
@@ -463,17 +605,71 @@ func init() {
 			return &pb.Empty{}, nil
 		}
 		host.Lock()
+		previous := host.lastCall.GetState()
+		// One id from ringing to the end: the push and CallKit match calls by it.
+		companion.StampCallID(host.lastCall, request.Call)
 		host.lastCall = proto.Clone(request.Call).(*pb.Call)
-		server, audio, network := host.server, host.audio, host.network
+		server, audio, network, push := host.server, host.audio, host.network, host.push
 		host.Unlock()
 		if server != nil {
-			server.SetCall(request.Call)
+			// An outgoing call that prepared keeps the id it had while PREPARING
+			// (the server's): store that one, so later reports and seedCall carry it.
+			if id := server.SetCall(request.Call); id != "" && id != request.Call.Id {
+				host.Lock()
+				if host.lastCall.GetId() == request.Call.Id {
+					host.lastCall.Id = id
+				}
+				host.Unlock()
+				request.Call.Id = id
+			}
 		}
 		if audio != nil {
 			audio.SetCall(request.Call)
 		}
 		if network != nil {
 			network.SetCall(request.Call)
+		}
+		if push != nil {
+			push.CallChanged(request.Call, previous, audio != nil && audio.Carries())
+		}
+		return &pb.Empty{}, nil
+	}
+
+	handlers["host.messaging"] = func(ctx context.Context, _ []byte) (proto.Message, error) {
+		messaging := currentMessaging()
+		if messaging == nil {
+			return nil, errors.New("the companion has not started")
+		}
+		return messaging.State(ctx), nil
+	}
+
+	handlers["host.setMessaging"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request := &pb.MessagingSettings{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		messaging := currentMessaging()
+		if messaging == nil {
+			return nil, errors.New("the companion has not started")
+		}
+		return messaging.Set(ctx, request)
+	}
+
+	handlers["host.mmsNotification"] = func(_ context.Context, data []byte) (proto.Message, error) {
+		request := &pb.HostMmsPushRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		return mms.DecodeNotificationInd(request.Pdu)
+	}
+
+	handlers["host.removePushTarget"] = func(_ context.Context, data []byte) (proto.Message, error) {
+		request := &pb.HostRemovePushTargetRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		if push := currentPush(); push != nil {
+			push.Unregister(request.ClientId)
 		}
 		return &pb.Empty{}, nil
 	}

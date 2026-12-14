@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+// Text messages: the companion as the SCR01's SMS app.
+package scr01.v1;
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+enum MessagingMode {
+  MESSAGING_MODE_UNSPECIFIED = 0;
+  // Not SMS capable: the SMS role does not exist.
+  MESSAGING_MODE_UNAVAILABLE = 1;
+  // The role exists and nobody holds it: incoming texts are dropped.
+  MESSAGING_MODE_NONE = 2;
+  // Another app holds it: read and send, no mark read.
+  MESSAGING_MODE_OTHER_APP = 3;
+  // The companion holds it.
+  MESSAGING_MODE_COMPANION = 4;
+}
+
+// Kept by the companion in messaging.pb. Default: all off.
+message MessagingSettings {
+  // Enable SMS (root): the device steps run while this is on, and are undone when off.
+  bool enabled = 1;
+}
+
+message MessagingState {
+  MessagingMode mode = 1;
+  string default_package = 2;
+  bool sms_capable = 3;
+  bool role_available = 4;
+  // sms_capable and SEND_SMS granted.
+  bool can_send = 5;
+  // mode is COMPANION.
+  bool can_mark_read = 6;
+  repeated string missing_permissions = 7;
+  MessagingSettings settings = 8;
+  // Root works: the setting can do its steps.
+  bool root = 9;
+  bool setup_running = 10;
+  // smsip on and registered, from the last probe.
+  bool sms_over_ims = 11;
+  // Why not, or what setup is doing; empty when ready.
+  string detail = 12;
+  // "3gpp" or "3gpp2", for counting parts.
+  string sms_format = 13;
+}
+
+message Conversation {
+  // Android's thread_id.
+  int64 thread_id = 1;
+  repeated string addresses = 2;
+  repeated string display_addresses = 3;
+  string snippet = 4;
+  int64 date_ms = 5;
+  int32 unread = 6;
+  int32 message_count = 7;
+  // The newest message failed to send.
+  bool last_failed = 8;
+}
+
+enum MessageEvent {
+  MESSAGE_EVENT_UNSPECIFIED = 0;
+  MESSAGE_EVENT_ADDED = 1;
+  MESSAGE_EVENT_UPDATED = 2;
+  // Kept; not sent in this build.
+  MESSAGE_EVENT_DELETED = 3;
+}
+
+// An MMS notification (m-notification-ind), stored until the next build downloads it.
+message MmsNotification {
+  string transaction_id = 1;
+  string content_location = 2;
+  string sender = 3;
+  string subject = 4;
+  int64 expiry_ms = 5;
+  int64 size = 6;
+}
+
+// "messages.measure": no network.
+message MeasureSmsRequest {
+  string body = 1;
+  // MessagingState.sms_format; empty means 3gpp.
+  string format = 2;
+}
+
+message MeasureSmsResponse {
+  int32 parts = 1;
+  // Characters left in the last part.
+  int32 units_left = 2;
+  bool unicode = 3;
+  // More than 10 parts.
+  bool too_long = 4;
+}
+
+// "messages.normalizeRecipient": no network.
+message NormalizeRecipientRequest {
+  string text = 1;
+}
+
+message NormalizeRecipientResponse {
+  bool valid = 1;
+  // Digits with an optional leading +.
+  string number = 2;
+  // As people write it.
+  string display = 3;
+  // To match a conversation: digits, +82 as a leading 0.
+  string key = 4;
+  // Why not valid, for the form.
+  string error = 5;
+}

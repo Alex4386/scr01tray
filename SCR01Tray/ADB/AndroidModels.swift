@@ -20,8 +20,42 @@ extension ADBDevice: Identifiable {
     }
 }
 
+typealias Conversation = Scr01_V1_Conversation
+typealias MessagingState = Scr01_V1_MessagingState
+
 extension SMSMessage: Identifiable {
     var date: Date { Date(timeIntervalSince1970: TimeInterval(dateMs) / 1000) }
+
+    /// Unique over SMS and MMS, whose ids are separate: "sms:<id>" or "mms:<id>".
+    var key: String { "\(kind == .mms ? "mms" : "sms"):\(id)" }
+
+    /// Sent from the SCR01 (any box but the inbox). Older companions list the inbox only.
+    var isOutgoing: Bool {
+        switch box {
+        case .sent, .outbox, .queued, .failed, .draft: true
+        default: false
+        }
+    }
+
+    /// The sender or recipient as people write it.
+    var shownAddress: String {
+        if !displayAddress.isEmpty { return displayAddress }
+        return address.isEmpty ? String(localized: "Unknown") : address
+    }
+
+    /// Under an outgoing bubble: how far it got; nil for received messages.
+    var deliveryText: String? {
+        guard isOutgoing else { return nil }
+        switch delivery {
+        case .sending: return String(localized: "Sending…")
+        case .sent: return String(localized: "Sent")
+        case .delivered: return String(localized: "Delivered")
+        case .failed: return String(localized: "Not Delivered")
+        default: return box == .failed ? String(localized: "Not Delivered") : nil
+        }
+    }
+
+    var deliveryFailed: Bool { delivery == .failed || box == .failed }
 }
 
 extension CellMetrics {

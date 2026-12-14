@@ -63,23 +63,34 @@ final class CoreStream<Message: SwiftProtobuf.Message>: @unchecked Sendable {
     /// Sends input, for streams that take it. False when the stream is gone.
     @discardableResult
     func send(_ input: some SwiftProtobuf.Message) -> Bool {
-        guard let encoded: Data = try? input.serializedBytes() else { return false }
+        lock.lock()
+        let isClosed = closed
+        lock.unlock()
+        guard !isClosed, let encoded: Data = try? input.serializedBytes() else { return false }
         return encoded.withUnsafeBytes { bytes in
             scr01_stream_send(id, bytes.baseAddress, Int32(bytes.count)) == 1
         }
     }
 
-    /// Ends the stream. Safe to call more than once, from any thread.
+    /// Ends the stream. Safe to call more than once, from any thread, and from the
+    /// stream's own callback.
     func close() {
         lock.lock()
         let wasClosed = closed
         closed = true
         lock.unlock()
         guard !wasClosed else { return }
-        // No callback runs once this returns, so the box can go.
-        scr01_stream_close(id)
-        box.takeUnretainedValue().finish()
-        box.release()
+        let id = id
+        let box = box
+        // Not on the caller's thread. The caller can be the stream's own callback (its
+        // finish runs onTermination), and Go's Close waits for the delivery in progress,
+        // which would never end; the main thread must not wait on Go either.
+        DispatchQueue.global(qos: .utility).async {
+            scr01_stream_close(id)
+            // No callback runs once scr01_stream_close returns, so the box can go.
+            box.takeUnretainedValue().finish()
+            box.release()
+        }
     }
 
     deinit { close() }

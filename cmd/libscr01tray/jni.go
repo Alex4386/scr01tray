@@ -60,6 +60,16 @@ static void scr01_jni_event(jobject sink, const void *data, jsize len) {
 	scr01_jni_leave(attached);
 }
 
+// Deletes a global reference from any thread (attaching it for the call), after the
+// callback that used it has returned.
+static void scr01_jni_release_global(jobject o) {
+	int attached;
+	JNIEnv *env = scr01_jni_enter(&attached);
+	if (!env) return;
+	if (o) (*env)->DeleteGlobalRef(env, o);
+	scr01_jni_leave(attached);
+}
+
 // host.handle(int, byte[]): byte[]. The answer in *out (malloc'd), or the exception's
 // text in *error (malloc'd).
 static void scr01_jni_host(jobject host, jint op, const void *req, jsize len, void **out, jsize *out_len, char **error) {
@@ -95,6 +105,7 @@ import "C"
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/Alex4386/scr01tray/internal/core"
@@ -125,7 +136,15 @@ func Java_me_alex4386_utils_scr01tray_core_Libscr01tray_call(env *C.JNIEnv, _ C.
 	return byteArray(env, core.Call(string(bytesOf(env, method)), bytesOf(env, request)))
 }
 
-// The sinks of open streams, global references, by stream id.
+// jniSink is an open stream's sink, a global reference.
+type jniSink struct {
+	ref C.jobject
+	// Set when Kotlin closed the stream from inside onEvent: the reference is still in
+	// use until that callback returns, which then releases it.
+	releaseAfterDelivery atomic.Bool
+}
+
+// The sinks of open streams, by stream id.
 var sinks sync.Map
 
 // openStream(method, request, sink): a stream's id. sink.onEvent gets its StreamEvents.
@@ -133,13 +152,17 @@ var sinks sync.Map
 //export Java_me_alex4386_utils_scr01tray_core_Libscr01tray_openStream
 func Java_me_alex4386_utils_scr01tray_core_Libscr01tray_openStream(env *C.JNIEnv, _ C.jobject, method, request C.jbyteArray, sink C.jobject) C.jlong {
 	C.scr01_jni_remember_vm(env)
-	global := C.scr01_jni_global(env, sink)
+	s := &jniSink{ref: C.scr01_jni_global(env, sink)}
 	id := core.Open(string(bytesOf(env, method)), bytesOf(env, request), func(event []byte) {
 		data := C.CBytes(event)
 		defer C.free(data)
-		C.scr01_jni_event(global, data, C.jsize(len(event)))
+		C.scr01_jni_event(s.ref, data, C.jsize(len(event)))
+		// A re-entrant streamClose ran inside this callback: it was the last one.
+		if s.releaseAfterDelivery.CompareAndSwap(true, false) {
+			C.scr01_jni_release_global(s.ref)
+		}
 	})
-	sinks.Store(id, global)
+	sinks.Store(id, s)
 	return C.jlong(id)
 }
 
@@ -153,14 +176,23 @@ func Java_me_alex4386_utils_scr01tray_core_Libscr01tray_streamSend(env *C.JNIEnv
 	return C.JNI_FALSE
 }
 
-// streamClose(id): no event comes after it returns.
+// streamClose(id): no event comes after it returns. Safe from inside the sink's own
+// onEvent: then the event being delivered is the last, and the sink is released when
+// it returns.
 //
 //export Java_me_alex4386_utils_scr01tray_core_Libscr01tray_streamClose
 func Java_me_alex4386_utils_scr01tray_core_Libscr01tray_streamClose(env *C.JNIEnv, _ C.jobject, id C.jlong) {
-	core.Close(int64(id))
-	if global, ok := sinks.LoadAndDelete(int64(id)); ok {
-		C.scr01_jni_release(env, global.(C.jobject))
+	reentrant := core.Close(int64(id))
+	value, ok := sinks.LoadAndDelete(int64(id))
+	if !ok {
+		return
 	}
+	s := value.(*jniSink)
+	if reentrant {
+		s.releaseAfterDelivery.Store(true)
+		return
+	}
+	C.scr01_jni_release(env, s.ref)
 }
 
 var currentHost struct {

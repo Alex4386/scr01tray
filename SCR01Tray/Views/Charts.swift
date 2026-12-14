@@ -3,9 +3,24 @@ import SwiftUI
 
 /// The last hour of signal readings: a 2 pt line over a 10% wash, one series, so no
 /// legend. Hovering shows the reading under the pointer.
-struct SignalHistoryChart: View {
+/// The signal chart, in a view of its own that reads only the chart's history: the live
+/// readings (every second) don't run its body, only a new history point (every 5 s).
+struct SignalHistorySection: View {
+    @Environment(DeviceStore.self) private var store
+
+    var body: some View {
+        SignalHistoryChart(samples: store.signalChart)
+            .equatable()
+    }
+}
+
+struct SignalHistoryChart: View, Equatable {
     var samples: [SignalSample]
     @State private var selectedDate: Date?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.samples == rhs.samples
+    }
 
     var body: some View {
         if samples.count < 2 {

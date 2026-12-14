@@ -45,9 +45,12 @@
 	<string>SCR01 Tray uses Location to detect your current Wi‑Fi network name for the allowlist.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SCR01 Tray sends your voice to calls on the SCR01.</string>
+	<key>SCR01PushRelay</key>
+	<string>$(SCR01_PUSH_RELAY)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>voip</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

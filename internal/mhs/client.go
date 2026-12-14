@@ -105,6 +105,32 @@ func IsWrongPassword(err error) bool {
 	return errors.As(err, &e) && e.Kind == pb.IssueKind_ISSUE_KIND_WRONG_PASSWORD
 }
 
+// Identify asks the page at baseURL whether it is an SCR01: one request to its public
+// endpoint (no sign-in, no password), on a client of its own. true when the reply
+// carries the SCR01's sys: keys; false with a nil error when something else answered
+// (another page, an error reply); an error when nothing answered.
+func Identify(ctx context.Context, baseURL string) (bool, error) {
+	c, err := New(baseURL)
+	if err != nil {
+		return false, err
+	}
+	defer c.Close()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	payload, err := c.post(ctx, "/_get/mhs/public", publicBody)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		var mhsErr *Error
+		if errors.As(err, &mhsErr) && mhsErr.Kind == pb.IssueKind_ISSUE_KIND_UNREACHABLE {
+			return false, err
+		}
+		return false, nil
+	}
+	return hasPrefixedKey(payload, "sys:"), nil
+}
+
 // Fetch polls the SCR01. includeInfo also reads the parts that rarely change.
 func (c *Client) Fetch(ctx context.Context, password string, includeInfo bool, now time.Time) (*Result, error) {
 	c.mu.Lock()

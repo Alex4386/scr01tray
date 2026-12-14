@@ -9,6 +9,7 @@ object Prefs {
     private const val FILE = "companion"
     private const val AUTO_START = "autoStart"
     private const val BOOT_VERIFIED = "bootVerified"
+    private const val ALLOW_REMOTE = "allowRemote"
 
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -30,5 +31,15 @@ object Prefs {
 
     fun markBootVerified(context: Context) {
         prefs(context).edit().putBoolean(BOOT_VERIFIED, true).apply()
+    }
+
+    /**
+     * Allow remote connections: listen on every network, not only the SCR01's Wi‑Fi. Off
+     * unless turned on.
+     */
+    fun allowRemote(context: Context) = prefs(context).getBoolean(ALLOW_REMOTE, false)
+
+    fun setAllowRemote(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(ALLOW_REMOTE, on).apply()
     }
 }

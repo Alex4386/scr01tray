@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -62,6 +63,19 @@ type Config struct {
 	Network *Network
 	// Policy is the call policy, which outlives a server. Nil means none is served.
 	Policy *PolicyStore
+	// Messages is the app's SMS side (conversations, sending). Nil: only the inbox
+	// is read, through Source.
+	Messages MessageHost
+	// Messaging is the SMS setting and state, which outlives a server. Nil: the
+	// messaging RPCs are not served.
+	Messaging *Messaging
+	// Push is the call push sender, which outlives a server. Nil means none.
+	Push *PushSender
+	// Remote listens on every interface ([::]:Port, IPv4 and IPv6) instead of the
+	// Wi‑Fi side: the companion app's "Allow remote connections".
+	Remote bool
+	// Limiter counts failed sign-ins per source; it outlives a server. Nil makes one.
+	Limiter *Limiter
 }
 
 // Server is a running companion.
@@ -77,7 +91,9 @@ type Server struct {
 	changes     *changes
 	device      *deviceHub
 	calls       *callHub
+	clients     *clientStates
 	autoAnswer  *autoAnswer
+	sends       sends
 	unsubscribe func()
 }
 
@@ -92,9 +108,22 @@ func Start(config Config) (*Server, error) {
 	}
 	addresses := config.Addresses
 	optional := map[string]bool{}
-	if len(addresses) == 0 {
+	var fallback map[string]string
+	switch {
+	case len(addresses) > 0:
+	case config.Remote:
+		// Dual stack: Android's bindv6only is 0, and Go's wildcard "tcp" listener
+		// takes IPv4 too. Without IPv6, IPv4 alone. No listener for 192.168.1.1 next
+		// to it: the wildcard covers it, and binding both fails.
+		addresses = []string{remoteAddress}
+		fallback = map[string]string{remoteAddress: remoteAddress4}
+	default:
 		addresses = listenAddresses()
 		optional[scr01Address] = true
+	}
+	limiter := config.Limiter
+	if limiter == nil {
+		limiter = NewLimiter()
 	}
 
 	verify := config.VerifyPassword
@@ -105,10 +134,12 @@ func Start(config Config) (*Server, error) {
 		config:      config,
 		fingerprint: fingerprint,
 		sessions:    &sessions{},
-		signIn:      &signIn{dataDir: config.DataDir, verify: verify},
+		signIn:      &signIn{dataDir: config.DataDir, verify: verify, limiter: limiter},
 		changes:     newChanges(),
 		calls:       newCallHub(),
 	}
+	server.clients = newClientStates(server.sessions.isOpen)
+	server.clients.owns = server.sessions.ownsClient
 	server.device = &deviceHub{server: server}
 	server.autoAnswer = &autoAnswer{s: server, done: -1}
 	server.unsubscribe = config.Policy.Subscribe(server.autoAnswer.update)
@@ -126,6 +157,9 @@ func Start(config Config) (*Server, error) {
 
 	for _, address := range addresses {
 		listener, err := net.Listen("tcp", address)
+		if err != nil && fallback[address] != "" {
+			listener, err = net.Listen("tcp4", fallback[address])
+		}
 		if err != nil {
 			// The SCR01's address on a device that has no such address.
 			if optional[address] {
@@ -143,6 +177,9 @@ func Start(config Config) (*Server, error) {
 	}
 	return server, nil
 }
+
+// Remote reports whether the server listens on every interface.
+func (s *Server) Remote() bool { return s.config.Remote && len(s.config.Addresses) == 0 }
 
 // Fingerprint is what a client pins.
 func (s *Server) Fingerprint() string { return s.fingerprint }
@@ -172,10 +209,16 @@ func (s *Server) Stop() {
 func (s *Server) SignIn(ctx context.Context, request *pb.SignInRequest) (*pb.SignInResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	if err := s.signIn.check(ctx, localHost(ctx), request.GetPassword()); err != nil {
+	var source, local net.Addr
+	if p, ok := peer.FromContext(ctx); ok {
+		source, local = p.Addr, p.LocalAddr
+	}
+	// Decided by where the connection arrived too: a VPN on private addresses is remote.
+	lan := wifiPeer(local, source)
+	if err := s.signIn.check(ctx, source, lan, localHost(ctx), request.GetPassword()); err != nil {
 		return nil, err
 	}
-	return &pb.SignInResponse{Session: s.sessions.start(request.GetClientName())}, nil
+	return &pb.SignInResponse{Session: s.sessions.start(request.GetClientName(), !lan)}, nil
 }
 
 // Sessions lists the signed-in devices, oldest first.
@@ -183,8 +226,27 @@ func (s *Server) Sessions() []SessionInfo { return s.sessions.list() }
 
 // SignOut signs out one device; SignOutAll every device. They sign in again by
 // themselves with the admin password, so to keep one out, change that password.
-func (s *Server) SignOut(id string) { s.sessions.end(id) }
-func (s *Server) SignOutAll()       { s.sessions.end("") }
+// The push targets the signed-out sessions registered go too, so a revoked iPhone
+// no longer rings (and gets no caller's number). Idle expiry keeps them: an iPhone
+// that rings only through the push may not open a session for days.
+func (s *Server) SignOut(id string) {
+	s.removePush(s.sessions.end(id))
+	s.clients.forgetClosed()
+}
+
+func (s *Server) SignOutAll() {
+	s.removePush(s.sessions.end(""))
+	s.clients.forgetClosed()
+}
+
+func (s *Server) removePush(clients []string) {
+	if s.config.Push == nil {
+		return
+	}
+	for _, client := range clients {
+		s.config.Push.Unregister(client)
+	}
+}
 
 func (s *Server) GetCapabilities(ctx context.Context, request *pb.GetCapabilitiesRequest) (*pb.GetCapabilitiesResponse, error) {
 	if request.GetRecheckRoot() {
@@ -213,7 +275,7 @@ func (s *Server) GetCapabilities(ctx context.Context, request *pb.GetCapabilitie
 	if s.config.Network != nil {
 		networkMode, networkDetail = s.config.Network.Ready()
 	}
-	return &pb.GetCapabilitiesResponse{Capabilities: &pb.Capabilities{
+	capabilities := &pb.Capabilities{
 		Version:           buildinfo.Version,
 		Features:          sorted,
 		Root:              root,
@@ -231,7 +293,18 @@ func (s *Server) GetCapabilities(ctx context.Context, request *pb.GetCapabilitie
 		NetworkMode:       networkMode,
 		NetworkModeDetail: networkDetail,
 		CallPolicy:        s.config.Policy != nil,
-	}}, nil
+		RemoteAccess:      s.Remote(),
+		CallPush:          s.config.Push != nil,
+		ClientState:       true,
+	}
+	if m, _, err := s.messaging(); err == nil {
+		state := m.State(ctx)
+		capabilities.Messaging = true
+		capabilities.MessagingMode = state.Mode
+		capabilities.CanSendMessages = state.CanSend
+		capabilities.MessagingDetail = state.Detail
+	}
+	return &pb.GetCapabilitiesResponse{Capabilities: capabilities}, nil
 }
 
 func (s *Server) GetStatus(ctx context.Context, _ *pb.GetStatusRequest) (*pb.GetStatusResponse, error) {
@@ -261,59 +334,6 @@ func (s *Server) WatchStatus(_ *pb.WatchStatusRequest, stream grpc.ServerStreami
 			return nil
 		case <-ticker.C:
 		case <-changed:
-			if !sleep(ctx, settle) {
-				return nil
-			}
-		}
-	}
-}
-
-func (s *Server) ListMessages(ctx context.Context, request *pb.ListMessagesRequest) (*pb.ListMessagesResponse, error) {
-	limit := int(request.Limit)
-	if limit <= 0 || limit > 500 {
-		limit = 200
-	}
-	messages, err := s.config.Source.Messages(ctx, limit)
-	if err != nil {
-		return nil, status.Error(codes.PermissionDenied, err.Error())
-	}
-	return &pb.ListMessagesResponse{Messages: messages}, nil
-}
-
-// WatchMessages sends each message newer than the newest when the call began.
-func (s *Server) WatchMessages(_ *pb.WatchMessagesRequest, stream grpc.ServerStreamingServer[pb.WatchMessagesResponse]) error {
-	ctx := stream.Context()
-	newest := int64(-1)
-	ticker := time.NewTicker(messagesEvery)
-	defer ticker.Stop()
-	for {
-		changed := s.changes.messagesChanged()
-		messages, err := s.config.Source.Messages(ctx, 50)
-		if err != nil {
-			return status.Error(codes.PermissionDenied, err.Error())
-		}
-		if newest < 0 {
-			newest = 0
-			for _, message := range messages {
-				newest = max(newest, message.Id)
-			}
-		} else {
-			// Oldest first, so a client shows them in order.
-			for i := len(messages) - 1; i >= 0; i-- {
-				if messages[i].Id > newest {
-					if err := stream.Send(&pb.WatchMessagesResponse{Message: messages[i]}); err != nil {
-						return err
-					}
-					newest = messages[i].Id
-				}
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		case <-changed:
-			// The provider can lag the broadcast a little.
 			if !sleep(ctx, settle) {
 				return nil
 			}

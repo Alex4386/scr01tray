@@ -4,6 +4,8 @@ package companion
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"sync"
@@ -103,6 +105,30 @@ func (h *callHub) snapshot() (*pb.Call, pb.Call_State) {
 	return proto.Clone(h.current).(*pb.Call), h.previous
 }
 
+// StampCallID gives call its id: the same as last's while the call goes on (ringing
+// to active), a new random one (16 bytes, hex) when a call starts, none when idle.
+func StampCallID(last, call *pb.Call) {
+	if call == nil {
+		return
+	}
+	switch {
+	case busy(call) && busy(last) && last.GetId() != "":
+		call.Id = last.GetId()
+	case busy(call) || call.GetState() == pb.Call_STATE_PREPARING:
+		call.Id = newCallID()
+	default:
+		call.Id = ""
+	}
+}
+
+func newCallID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b)
+}
+
 // fromAndroid takes a call Android reported. While an outgoing call prepares, an
 // IDLE is not shown and a RINGING cancels it. False when nothing was set.
 func (h *callHub) fromAndroid(call *pb.Call) bool {
@@ -115,6 +141,11 @@ func (h *callHub) fromAndroid(call *pb.Call) bool {
 		case pb.Call_STATE_RINGING:
 			h.prepare(errIncoming)
 		}
+	}
+	if h.current.GetState() == pb.Call_STATE_PREPARING && h.current.GetId() != "" &&
+		call.GetState() == pb.Call_STATE_ACTIVE && !call.GetIncoming() {
+		// The outgoing call that prepared: one id from PREPARING on.
+		call.Id = h.current.GetId()
 	}
 	h.setLocked(call)
 	return true
@@ -196,16 +227,19 @@ func (h *callHub) audioClient() (string, bool) {
 	return oldest.clientID, true
 }
 
-// SetCall is the app reporting that the call changed.
-func (s *Server) SetCall(call *pb.Call) {
+// SetCall is the app reporting that the call changed. It returns the call's id as
+// the server keeps it: an outgoing call that prepared keeps its PREPARING id, so
+// the caller stores that one too and later reports carry it.
+func (s *Server) SetCall(call *pb.Call) string {
 	if call == nil {
-		return
+		return ""
 	}
 	call = proto.Clone(call).(*pb.Call)
 	call.DisplayNumber = model.FormatPhoneNumber(call.Number)
 	if s.calls.fromAndroid(call) {
 		s.autoAnswer.update()
 	}
+	return call.GetId()
 }
 
 // decorate adds what the companion knows to a call it sends.
@@ -233,6 +267,13 @@ func (s *Server) WatchCalls(request *pb.WatchCallsRequest, stream grpc.ServerStr
 	if request.GetCallAudio() {
 		w := s.calls.addAudio(request.GetClientId())
 		defer s.calls.removeAudio(w)
+	}
+	if id := request.GetClientId(); id != "" && len(id) <= 64 && printable(id) {
+		// While this stream is live and the client says it is in the foreground, its
+		// ringing calls are not pushed (clientstate.go).
+		session, _ := sessionToken(stream.Context())
+		w := s.clients.open(id, session, request.GetForeground())
+		defer s.clients.close(w)
 	}
 	for {
 		call, changed := s.calls.now()
@@ -314,7 +355,7 @@ func (s *Server) prepareOutgoing(ctx context.Context, number string) (bool, erro
 	defer cancel(nil)
 	preparing := &pb.Call{
 		State: pb.Call_STATE_PREPARING, Number: number, DisplayNumber: model.FormatPhoneNumber(number),
-		SinceMs: time.Now().UnixMilli(),
+		SinceMs: time.Now().UnixMilli(), Id: newCallID(),
 	}
 	if !s.calls.startPrepare(preparing, cancel) {
 		return false, status.Error(codes.FailedPrecondition, "A call is already up")

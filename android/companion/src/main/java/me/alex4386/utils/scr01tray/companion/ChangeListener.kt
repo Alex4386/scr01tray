@@ -8,6 +8,7 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Telephony
 import android.telephony.PhoneStateListener
 import android.telephony.ServiceState
 import android.telephony.SignalStrength
@@ -20,7 +21,7 @@ import java.util.concurrent.Executors
 /**
  * Tells libscr01tray when Android says the readings changed, so signed-in clients
  * hear of it at once: the signal, the service (and with it the SIM), the battery and
- * power, and a new SMS. The streams also read on their own every few seconds, which
+ * power, a new or changed SMS or MMS, and the SMS app. The streams also read on their own every few seconds, which
  * covers anything these miss.
  */
 class ChangeListener(private val context: Context) {
@@ -64,6 +65,8 @@ class ChangeListener(private val context: Context) {
                 }
             }
             val update = builder.build()
+            // For the call audio log; never the number.
+            Log.i(TAG, "call state ${stateName(state)} incoming=${update.incoming}")
             calls.execute {
                 runCatching { CompanionHost.call(update) }.onFailure { Log.d(TAG, "call: ${it.message}") }
             }
@@ -87,6 +90,15 @@ class ChangeListener(private val context: Context) {
         override fun onChange(selfChange: Boolean, uri: Uri?) = changed(HostChange.HOST_CHANGE_MESSAGES)
     }
 
+    // The SMS app changed (to or from this app), or, while this is the SMS app, another app
+    // wrote to the SMS provider.
+    private val smsApp = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = when (intent.action) {
+            Telephony.Sms.Intents.ACTION_EXTERNAL_PROVIDER_CHANGE -> changed(HostChange.HOST_CHANGE_MESSAGES)
+            else -> changed(HostChange.HOST_CHANGE_MESSAGING_STATE)
+        }
+    }
+
     @Suppress("DEPRECATION")
     fun start() {
         runCatching {
@@ -107,6 +119,15 @@ class ChangeListener(private val context: Context) {
         runCatching {
             context.contentResolver.registerContentObserver(Uri.parse("content://sms"), true, messages)
         }.onFailure { Log.i(TAG, "no SMS observer: ${it.message}") }
+        // MMS rows (and conversations), which the SMS observer does not see.
+        runCatching {
+            context.contentResolver.registerContentObserver(Uri.parse("content://mms-sms/"), true, messages)
+        }.onFailure { Log.i(TAG, "no MMS observer: ${it.message}") }
+        // Exported: Android sends them; Android 11 ignores the flag.
+        context.registerReceiver(smsApp, IntentFilter().apply {
+            addAction(Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED)
+            addAction(Telephony.Sms.Intents.ACTION_EXTERNAL_PROVIDER_CHANGE)
+        }, Context.RECEIVER_EXPORTED)
     }
 
     @Suppress("DEPRECATION")
@@ -114,11 +135,18 @@ class ChangeListener(private val context: Context) {
         runCatching { telephony?.listen(phone, PhoneStateListener.LISTEN_NONE) }
         runCatching { telephony?.listen(call, PhoneStateListener.LISTEN_NONE) }
         runCatching { context.unregisterReceiver(power) }
+        runCatching { context.unregisterReceiver(smsApp) }
         runCatching { context.contentResolver.unregisterContentObserver(messages) }
         calls.shutdown()
     }
 
     private companion object {
         const val TAG = "SCR01Companion"
+
+        fun stateName(state: Int) = when (state) {
+            TelephonyManager.CALL_STATE_RINGING -> "RINGING"
+            TelephonyManager.CALL_STATE_OFFHOOK -> "OFFHOOK"
+            else -> "IDLE"
+        }
     }
 }

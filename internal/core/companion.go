@@ -14,10 +14,22 @@ import (
 )
 
 // One connection per address, kept between calls; replaced when the login changes.
+// The lock is never held across a dial or a Close: a dial for one address runs alone
+// (dialing), and other addresses never wait for it.
 var connections struct {
 	sync.Mutex
 	byAddress map[string]*companionConnection
+	dialing   map[string]*pendingDial
 }
+
+// pendingDial is a dial in progress for one address; done closes when it ends.
+type pendingDial struct{ done chan struct{} }
+
+// The dial and close of a companion connection; tests replace them.
+var (
+	dialCompanion  = companionclient.Dial
+	closeCompanion = func(c *companionclient.Conn) { c.Close() }
+)
 
 type companionConnection struct {
 	// The fingerprint and password it was dialed with.
@@ -38,29 +50,61 @@ func (c *companionConnection) reusable(login *pb.CompanionLogin) bool {
 
 func companionClient(login *pb.CompanionLogin) (*companionclient.Conn, error) {
 	address := login.GetAddress()
-	connections.Lock()
-	defer connections.Unlock()
-	if c, ok := connections.byAddress[address]; ok {
-		if c.reusable(login) {
-			return c.conn, nil
+	if login.GetRequirePin() && login.GetFingerprint() == "" {
+		// Before any reuse: a connection that learned a fingerprint on its own must
+		// not carry a login that may only use a pin it was given.
+		return nil, companionclient.ErrNotTrusted
+	}
+	for {
+		connections.Lock()
+		var stale *companionclient.Conn
+		if c, ok := connections.byAddress[address]; ok {
+			if c.reusable(login) {
+				connections.Unlock()
+				return c.conn, nil
+			}
+			stale = c.conn
+			delete(connections.byAddress, address)
 		}
-		c.conn.Close()
-		delete(connections.byAddress, address)
+		if pending, ok := connections.dialing[address]; ok {
+			// Another call dials this address: wait for it, then reuse its connection
+			// or replace it.
+			connections.Unlock()
+			if stale != nil {
+				closeCompanion(stale)
+			}
+			<-pending.done
+			continue
+		}
+		pending := &pendingDial{done: make(chan struct{})}
+		if connections.dialing == nil {
+			connections.dialing = map[string]*pendingDial{}
+		}
+		connections.dialing[address] = pending
+		connections.Unlock()
+		if stale != nil {
+			closeCompanion(stale)
+		}
+
+		conn, err := dialCompanion(companionclient.Login{
+			Address: address, Fingerprint: login.GetFingerprint(), Password: login.GetPassword(),
+			ClientName: login.GetClientName(), RequirePin: login.GetRequirePin(),
+		})
+
+		connections.Lock()
+		delete(connections.dialing, address)
+		if err == nil {
+			if connections.byAddress == nil {
+				connections.byAddress = map[string]*companionConnection{}
+			}
+			connections.byAddress[address] = &companionConnection{
+				pinned: login.GetFingerprint(), password: login.GetPassword(), conn: conn,
+			}
+		}
+		close(pending.done)
+		connections.Unlock()
+		return conn, err
 	}
-	conn, err := companionclient.Dial(companionclient.Login{
-		Address: address, Fingerprint: login.GetFingerprint(), Password: login.GetPassword(),
-		ClientName: login.GetClientName(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	if connections.byAddress == nil {
-		connections.byAddress = map[string]*companionConnection{}
-	}
-	connections.byAddress[address] = &companionConnection{
-		pinned: login.GetFingerprint(), password: login.GetPassword(), conn: conn,
-	}
-	return conn, nil
 }
 
 func companionRequest(data []byte) (*pb.CompanionCallRequest, pb.CompanionServiceClient, error) {
@@ -105,6 +149,19 @@ func init() {
 			return nil, err
 		}
 		return &pb.CompanionCapabilitiesResponse{Capabilities: capabilities, Fingerprint: conn.Fingerprint()}, nil
+	}
+	// A TLS handshake only: the fingerprint, for comparing with the companion's screen
+	// before trusting it. No password is sent.
+	handlers["companion.certificate"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request := &pb.CompanionCallRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		fingerprint, err := companionclient.Certificate(ctx, request.GetLogin().GetAddress())
+		if err != nil {
+			return nil, err
+		}
+		return &pb.CompanionCertificateResponse{Fingerprint: fingerprint}, nil
 	}
 	handlers["releases.list"] = func(ctx context.Context, _ []byte) (proto.Message, error) {
 		list, err := releases.List(ctx)
@@ -221,7 +278,9 @@ func init() {
 		if err != nil {
 			return err
 		}
-		watch, err := client.WatchCalls(ctx, &pb.WatchCallsRequest{CallAudio: request.CallAudio, ClientId: request.ClientId})
+		watch, err := client.WatchCalls(ctx, &pb.WatchCallsRequest{
+			CallAudio: request.CallAudio, ClientId: request.ClientId, Foreground: request.Foreground,
+		})
 		if err != nil {
 			return err
 		}
@@ -316,6 +375,101 @@ func init() {
 			return nil, err
 		}
 		return client.SetCallPolicy(ctx, &pb.SetCallPolicyRequest{Policy: request.CallPolicy})
+	}
+	// Text messages (the companion as the SMS app).
+	handlers["companion.messaging"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		_, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.GetMessaging(ctx, &pb.GetMessagingRequest{})
+	}
+	handlers["companion.setMessaging"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.SetMessaging(ctx, &pb.SetMessagingRequest{Settings: request.MessagingSettings})
+	}
+	handlers["companion.conversations"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.ListConversations(ctx, &pb.ListConversationsRequest{Limit: request.Limit, ThreadId: request.ThreadId})
+	}
+	handlers["companion.thread"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.ListMessages(ctx, &pb.ListMessagesRequest{
+			Limit: request.Limit, ThreadId: request.ThreadId, BeforeDateMs: request.BeforeDateMs, AllBoxes: true,
+		})
+	}
+	handlers["companion.sendMessage"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.SendMessage(ctx, &pb.SendMessageRequest{To: request.To, Body: request.Body, ClientRef: request.ClientRef})
+	}
+	handlers["companion.markRead"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.MarkRead(ctx, &pb.MarkReadRequest{ThreadId: request.ThreadId, Ids: request.MessageIds})
+	}
+	// Every box's changes: WatchMessagesResponse messages (event, message, conversation).
+	streams["companion.watchMessageEvents"] = func(ctx context.Context, data []byte, s *Stream) error {
+		_, client, err := companionRequest(data)
+		if err != nil {
+			return err
+		}
+		watch, err := client.WatchMessages(ctx, &pb.WatchMessagesRequest{AllBoxes: true})
+		if err != nil {
+			return err
+		}
+		for {
+			reply, err := watch.Recv()
+			if err != nil {
+				return err
+			}
+			s.Deliver(reply)
+		}
+	}
+	// Call push: the companion's key, and where it rings this iPhone.
+	handlers["companion.pushKey"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		_, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.GetPushKey(ctx, &pb.GetPushKeyRequest{})
+	}
+	handlers["companion.registerPushTarget"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.RegisterPushTarget(ctx, &pb.RegisterPushTargetRequest{Target: request.PushTarget})
+	}
+	handlers["companion.unregisterPushTarget"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.UnregisterPushTarget(ctx, &pb.UnregisterPushTargetRequest{ClientId: request.ClientId})
+	}
+	// The app moved to the foreground or the background (iOS): ReportClientStateResponse.
+	handlers["companion.reportClientState"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.ReportClientState(ctx, &pb.ReportClientStateRequest{
+			ClientId: request.ClientId, Foreground: request.Foreground,
+		})
 	}
 	// The client sends encoded OpenTerminalRequest messages with Send; the stream
 	// delivers OpenTerminalResponse messages.

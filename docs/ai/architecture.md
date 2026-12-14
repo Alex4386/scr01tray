@@ -2,7 +2,7 @@
 
 > This note may be out of date. The source comes first: read it before acting on anything here.
 
-Written 2026-12-12, while moving the app's logic into Go.
+Written 2026-12-12, while moving the app's logic into Go. Updated 2026-12-14 (connection modes, SMS, call push, review fixes; then saved connections, stream and dial locking, foreground clients; then stale-refresh guards and concurrent stream close).
 
 ## Layout
 
@@ -65,7 +65,8 @@ On the ADB tier the dashboard shows a card that opens the setup assistant at the
 - One Android app (`make companion`). A foreground service keeps the server running in the background; it starts again at boot and after an update.
 - Without root it still works. When KernelSU grants the app su, it adds a root shell, and later root-only features.
   `Capabilities.root` says whether `su` works now, not only whether the build could use it.
-- Listens only on the SCR01's private IPv4 addresses on non-modem interfaces (`listen.go`), port 50551.
+- Listens on the SCR01's private IPv4 addresses on non-modem interfaces (`listen.go`), port 50551.
+- With "Allow remote connections" (`HostStartRequest.allow_remote`, off by default) it listens on `[::]:50551` instead (IPv4 and IPv6; `0.0.0.0` when the kernel has no IPv6). The companion's screen then lists every non-loopback, non-link-local address. `FirewallCommands` accepts the port on every interface, and takes those rules out again when the switch goes off.
 - TLS 1.3 with its own certificate, made on first start and kept in its data directory.
 - Every call needs `authorization: Bearer <token>`.
 
@@ -82,10 +83,25 @@ There is no pairing. A client signs in with the SCR01's admin password, the one 
 2. The companion checks the password by signing in to the SCR01's own web page (`mhs.CheckPassword`), at the address the client reached it on, and signs out again.
 3. It answers a session: random, in memory, dropped after a day unused or when the companion restarts. Clients sign in again by themselves (`companionclient.Conn`).
 4. Many clients can be signed in at once (up to 32). The companion app lists them, and signs out one or all. A signed-out client signs in again with the password; to keep one out, change the password.
+   Signing out also removes the push targets that session registered (`sessions.bindPush`, unless another open session registered the same client). Idle expiry keeps them: an iPhone that rings only through pushes may not open a session for days.
 
 - When the screen is on, the web page refuses sign-in (400.002). The companion then accepts the last password the page did accept: it keeps an HMAC of it (`password.mac`, key in `password.key`).
-- After 5 wrong passwords within 5 minutes it refuses sign-in until the window passes.
+- Wrong passwords are limited per source (`limit.go`, the `Limiter` outlives server restarts):
+  - Source: an IPv4 address, or an IPv6 /64.
+  - 5 free tries, then 1 min, doubling up to 15 min. A success clears it; an hour without a try forgets it.
+  - Wi‑Fi or remote is decided by where the connection arrived (`wifiPeer` in `listen.go`): Wi‑Fi only when it came in at one of the LAN addresses (`listenAddresses`: private IPv4 on a non-modem, non-VPN interface, and 192.168.1.1) from a private IPv4 in the /24 of one of them, or loopback to loopback, or IPv6 link-local on a non-modem interface. A VPN on 10/8 (WireGuard, ZeroTier) or the carrier's CGNAT is remote. /24 because SIOCGIFCONF gives no masks.
+  - Remote sources share a ceiling of 20 failures in 10 minutes; Wi‑Fi sources share their own, 10 in 10 minutes, so many hotspot addresses don't each get their tries. Neither ceiling holds the other side.
+  - A held-back sign-in is RESOURCE_EXHAUSTED with `RetryInfo`; clients get `ERROR_KIND_SIGN_IN_LIMITED` and `retry_after_ms`.
+  - Guesses while the screen is on (checked against the remembered password) count too. The log names no address.
+- Sessions say whether they came from a remote source (`HostSession.remote`), by the same `wifiPeer`.
 - The certificate is pinned on the first connection (`pair.ClientTLS`). A different one later is refused; Settings › Companion has Trust Again, for after a reinstall.
+
+### Companion connections (client side)
+
+- `internal/core/companion.go` keeps one `companionclient.Conn` per address, reused while the password and pin match (`reusable`).
+- The global `connections` lock is never held across a dial or a `Close`: a dial for an address is registered in `connections.dialing`, runs outside the lock, and later calls for that address wait for it, then reuse or replace its connection. Other addresses never wait. (`Dial` itself does no I/O; the first RPC connects.)
+- `Conn.signIn` has one sign-in in flight per connection. Calls that arrive meanwhile wait and share its answer; if the leader's own context ended, one of them signs in again. Without this, parallel first calls each sent `SignIn` and the companion's limiter answered the second with RESOURCE_EXHAUSTED ("Too many sign-in attempts").
+- A call refused with Unauthenticated (the companion restarted) forgets only the session it sent (compare-and-clear, the session rides in the call's context to `sessionCredentials`), so two such calls sign in once more, not twice.
 
 ### Installing (disk image build)
 
@@ -163,6 +179,17 @@ New features are new methods and messages, not new C functions.
 - After `scr01_stream_close` returns, the callback is not called again.
   That is when Swift releases the callback's context.
 
+### Streams (`internal/core/stream.go`)
+
+- Two locks per stream. `mu` guards `closed` and the input channel and is never held during a callback, so `Send` never waits for a slow callback (terminal keys and call audio go out from the main thread). `deliverMu` runs one callback at a time.
+- `Close` is safe from any goroutine and from the stream's own callback:
+  - From another goroutine it sets `gone`, then waits for a callback in progress (an empty `deliverMu` section). No callback runs after it returns.
+  - From inside the callback it returns at once with `reentrant = true`: that callback is the last (`gone` stops the rest), and the caller must not free what the callback uses until it returns. It tells the two apart by goroutine id (`goid.go`, from `runtime.Stack`): a cgo callback runs on the goroutine that made the C call.
+  - A callback must never wait for another thread that calls `Close` on the same stream: `Close` waits for the callback.
+  - Every caller waits, not just the first: the stream leaves `open.byID` only after the `deliverMu` wait. A second `Close` of the same id from another thread finds it and waits too, so the JNI wrapper never releases a sink's global reference while its callback runs (`TestConcurrentClosesBothWait`).
+- Swift still closes from a background queue (`CoreStream.close`). JNI (`cmd/libscr01tray/jni.go`): Kotlin may close from inside `onEvent`; then the sink's global reference is released right after that `onEvent` returns, not inside it.
+- Before this, `event` held `mu` across the callback and `Close` took `mu`: a close from the callback deadlocked that goroutine, and every later `Send`/`Close` on the stream waited for ever (the main-thread hang).
+
 ## Where state lives
 
 - The Go core holds one HTTP session per base URL (`mhs.Sessions`): cookie jar and CSRF token.
@@ -178,6 +205,26 @@ New features are new methods and messages, not new C functions.
 2. ADB, when the companion is not paired or does not answer: disk image build only.
 
 Both go through `internal/android`'s parsers, so the Swift app has none of its own.
+
+### Choosing the connection
+
+Settings › Connection keeps a list of saved connections (`SavedConnection` in `core.proto`, stored by the app as `ConnectionSettings` in UserDefaults `connections.v1`; passwords in the Keychain). The app side is in `docs/ai/connections.md`. Go has the rules, with no network:
+
+- `connection.choose` (`model.ChooseConnection`, `internal/model/connection.go`): which entry to use now, from the list, the Wi‑Fi state (`readable`, `ssid`, `local_link`), probe outcomes, Disconnect, and the connection in use. In order: Disconnect; Connect Through's entry (a router only when not elsewhere); a router on one of its Wi‑Fi names; the live router in use; then, with no companion entry, a router without names (any network) or one a probe found; with one, a router a probe found, else the first companion. Unprobed router candidates come back as `NEEDS_PROBE` with `probe_ids`.
+  - "Elsewhere": on cellular only (no local link), or a readable Wi‑Fi name not in the entry's list. Nothing is probed or polled at a router address then.
+  - With no usable router (Remote Companion App only), no probe is ever asked for.
+- `connection.normalize`: ids, default names ("Local Network", "Remote Companion", numbered), normalized addresses (invalid ones kept as typed and listed), Wi‑Fi names trimmed and NFC, Connect Through cleared when its entry is gone.
+- `connection.migrate`: the previous build's UserDefaults (`connectionMode`, `hostAddress`, `wifiWhitelist`, `companionUsesGateway`, `remoteCompanionAddress`, `companionPins`) as a router entry and, when set, a companion entry; the one the old mode used is on.
+- `connection.probe` (network, 1.5 s): a TLS handshake with the companion port when a certificate is pinned, and one request to the page's public endpoint (`mhs.Identify`). No password. A companion with another certificate means not ours, whatever the page says.
+- `address.companion` takes a default port (`NormalizeCompanionAddressRequest.port`).
+
+Remote mode itself works as before: only the companion's gRPC, `require_pin` always set, no `mhs.*` call, `mhs.drop` (no request) when leaving a router.
+
+App-side guards (Swift; details in `connections.md`):
+
+- `ADBMonitor` bumps `connectionGeneration` in `connectionChanged()`. `refresh()` captures it with the active id and `ConnectionStore.networkGeneration`; after every await (capabilities, status, messages, Local Network check, gateway attempt, ADB) an answer for a connection no longer in use, or for a router after a network change, changes nothing. A retry asked for during a refresh is kept by the poll loop.
+- `DeviceStore` drops a page fetch in flight when a network change unsettles the router (`onUnsettled`), and checks `isSettled` and `networkGeneration` again after the fetch. `markLive()` is ignored while unsettled.
+- Switching off the entry in use, or changing which entries are on or Connect Through, stops using it at once (`setActive(nil)`) and chooses with no debounce.
 
 ## Live readings from the companion
 
@@ -246,12 +293,14 @@ macOS only: iOS stops polling in the background, so it could not notify in time.
 
 ## Calls
 
-- The SCR01 has a phone stack (Telecom, a SIM phone account) but no sound card (`/proc/asound/cards`: none). With root, the companion takes the call's RTP itself and streams it to clients (see Call audio). Without root, calls are alerts and control only. CallKit is left out (macOS has none, and iOS would need a push relay).
+- The SCR01 has a phone stack (Telecom, a SIM phone account) but no sound card (`/proc/asound/cards`: none). With root, the companion takes the call's RTP itself and streams it to clients (see Call audio). Without root, calls are alerts and control only.
 - The app's `ChangeListener` reports the call state and number (number needs READ_CALL_LOG) through `host.call`; the server keeps it (`callHub`) and serves `WatchCalls`, `EndCall`, `PlaceCall`. Numbers are formatted in Go (`model.FormatPhoneNumber`, `Call.display_number`).
 - Answering, declining and dialing go through the app's TelecomManager (`HOST_OP_ANSWER_CALL`, `HOST_OP_END_CALL`, `HOST_OP_PLACE_CALL`). Permissions come with `adb install -g`, from root (`selfGrant`), or the app asks on a by-hand install.
-- macOS: `CallBannerController`, a non-activating panel at the top right on every Space, rings with a system sound. iOS: `CallCard` over the dashboard while the app is open. Caller names come from the device's Contacts.
+- macOS: `CallBannerController`, a non-activating panel at the top right on every Space, rings with a system sound. iOS: CallKit (`PhoneCalls`) rings, answers, mutes and dials; `CallCard` over the dashboard shows the call and hides Answer/Decline while CallKit holds it. Caller names come from the device's Contacts.
+- iOS call push: with "Ring When SCR01 Tray Is Closed", the companion sends a sealed VoIP push through the inaba push relay when a call rings, so CallKit rings with the app closed. CallKit owns the audio session: `CallAudio` starts its engine only after `provider(_:didActivate:)`. See `call-push.md`.
+- Debug builds (iOS): `-SimulateCallPush` hands a sealed push to the PushKit path.
 - Debug builds: launch with `-SimulateCall` to see the banner.
-- Answering from a notification: a ringing call posts a notification in category `incoming-call` (Answer, Decline) when this device can play the call's audio (`Call.call_audio`), else `incoming-call-decline` (Decline only). The actions call `ADBMonitor.answerCall()`/`endCall()` without opening a window. macOS: only when notifications are allowed; the banner stays. iOS: only while the app runs (no CallKit, no push).
+- Answering from a notification: a ringing call posts a notification in category `incoming-call` (Answer, Decline) when this device can play the call's audio (`Call.call_audio`), else `incoming-call-decline` (Decline only). The actions call `ADBMonitor.requestAnswer()`/`requestEnd()` without opening a window. macOS: only when notifications are allowed; the banner stays. iOS: a fallback only where CallKit is not available (mainland China), and only while the app runs.
 - The Mac banner answers with Return and declines with Escape, once it has been clicked: it never takes the keyboard when it appears, so a Return typed elsewhere can't answer.
 - `Call.call_audio`: the companion carries this call's audio (armed when it began). Clients hide Answer without it.
 - Audio at answer: the client opens `CallAudio` right after `AnswerCall` returns. The companion holds a stream that joins while the call rings until media starts (up to 60 s), and reads and drops its microphone PCM meanwhile, so nothing stale is queued and a client that leaves is noticed.
@@ -280,10 +329,11 @@ Two-way audio of the SCR01's VoLTE calls, with root only. Written 2026-12-13. An
 
 ### Data path
 
-- Downlink: the IMS PDN's interface (`rmnet*`, `ccmni*`), UDP 1230-1240 -> the voice helper (drops RTCP) -> `p` frames -> `internal/voice.Session`: RTP parse, octet-aligned AMR-WB (RFC 4867), jitter buffer (60 ms, started by time) -> every 20 ms a speech frame to the app's MediaCodec decoder -> 16 kHz PCM16 to each `CallAudio` listener.
+- Downlink: the IMS PDN's interface (`rmnet*`, `ccmni*`), UDP 1230-1240 -> the voice helper (drops RTCP) -> `p` frames -> `internal/voice.Session`: RTP parse, AMR-WB (RFC 4867), jitter buffer (60 ms, started by time) -> every 20 ms a speech frame to the app's MediaCodec decoder -> 16 kHz PCM16 to each `CallAudio` listener.
 - The jitter buffer starts over after 5 late packets in a row (a lasting delay rise, or clock drift), and after a jump of more than 1 s.
+- Payload format: each SSRC's first packet that parses exactly fixes it, octet-aligned first, then bandwidth-efficient (`voice.ParsePayload`). The uplink and the helper's keepalive follow it (`KeepaliveSetter`). 25 packets in a row in no known format set the status detail "This call uses a codec SCR01 Tray can't play yet".
 - SID and NO_DATA frames become 640 zero bytes in Go; MediaCodec only sees speech (FT 0-8). A lost frame is silence, not concealed.
-- Uplink: each client's PCM -> its mixer FIFO (2 frames prefill, 6 at most) -> saturating mix -> MediaCodec encoder -> one octet-aligned frame (CMR 15) per `u` frame -> the helper's queue.
+- Uplink: each client's PCM -> its mixer FIFO (2 frames prefill, 6 at most) -> saturating mix -> MediaCodec encoder -> one frame (CMR 15, in the stream's format) per `u` frame -> the helper's queue.
 - Uplink mode starts at 2 (12.65 kbit/s). It follows an explicit CMR, or a downlink mode held for 50 speech frames (`ModeChooser`).
 - Codecs run only while a client listens. They are the app's, through `HOST_OP_CODEC_OPEN`, `_PROCESS` and `_CLOSE` (`hostCodecs` in `internal/core/host.go`).
 
@@ -292,12 +342,12 @@ Two-way audio of the SCR01's VoLTE calls, with root only. Written 2026-12-13. An
 - `libscr01pty.so voice` (cmd/scr01pty), run under su once per companion run (`voicehelper_root.go`). Pipes only; closing its stdin is the only control, as the app cannot signal a root process.
 - Frames: `[kind][port u16][len u16][payload]`, payload at most 2048 bytes (`internal/rtprelay`).
   - To the helper: `k` keepalive, `u` uplink, `m` media on, `x` media off, `a` arm, `d` disarm.
-  - From it: `h` hello (`armed`, `resetprop`, `escaped`, `ims`), `p` RTP, `s` property state, `i` new Samsung IMS pid, `e` error (errno names only, never an address).
+  - From it: `h` hello (`armed`, `resetprop`, `escaped`, `ims`), `p` RTP, `s` property state, `i` new Samsung IMS pid, `e` error (errno names only, never an address), `t` stats while media is on (at 1, 2, 3, 5, 10 s, then every 10 s: sockets bound, packets per port each way, UDP NoPorts, modem interfaces' rx; no addresses).
 - Media on: it binds 1230-1240 on every UP `rmnet*`/`ccmni*` interface (`SO_BINDTODEVICE`, `[::]`, dual stack) and rescans every second.
 - Its own 20 ms clock sends one RTP packet per port that had downlink in the last 10 s: the queued payload, else the keepalive, else NO_DATA (`voice.Pacer`).
   - The uplink must never stop: without it the network ends the call after about 10 s (BYE, no_rtp).
   - RTP: PT from the port's first downlink packet (a later DTMF packet does not change it), own SSRC per port, seq +1 and ts +320 per tick, marker on the first. Sent back to the downlink's source (symmetric RTP). No RTCP.
-- The keepalive is encoded silence from the codec self-test, always mode 2. If the network's mode-set leaves out mode 2, this is wrong.
+- The keepalive is encoded silence from the codec self-test, always mode 2, octet-aligned between calls and repacked once a session knows the stream's format. If the network's mode-set leaves out mode 2, this is wrong.
 - Arm and disarm are numbered in the read loop as they arrive; only the latest one acts.
 - The property guard:
   - `persist.ril.ims.sipserverDebug=true`, set in memory with `resetprop -n`, makes Samsung IMS fake the modem's media setup, so RTP reaches Android.
@@ -329,6 +379,8 @@ Two-way audio of the SCR01's VoLTE calls, with root only. Written 2026-12-13. An
 - Readiness: `Capabilities.call_audio` and `call_audio_detail`, and the same in `HostStateResponse`: root, the helper running, setup done, codecs tested, armed.
   A failed arm stays as the reason until an arm works ("Needs KernelSU's or Magisk's resetprop", "Couldn't set up call audio: <errno>"). Settings › Companion shows it.
 - The companion's `onDestroy` closes any codecs left open (`AmrWbCodecs.closeAll`).
+- A pass that a call interrupts keeps the last pass's result, so a call that rings during setup is not taken for one without call audio. If `m` cannot be written, joins fail at once with "Couldn't start call audio".
+- Logs: on Android the library's `log` goes to logcat, tag `SCR01Voice`, 7+ digit runs masked (`cmd/libscr01tray/log_android.go`). The engine logs call state changes, why media did not start, joins and their outcome, setup changes, the session's first packet, length histogram and counters, and the helper's stats. See `call-audio-debug.md`.
 
 ### The apps
 
@@ -345,6 +397,32 @@ Two-way audio of the SCR01's VoLTE calls, with root only. Written 2026-12-13. An
 - Proto: `companion.proto` (`CallAudio`, `Capabilities.call_audio`, `Call.call_audio`, `auto_answer_*`, `CallPolicy`), `host.proto` (codec ops).
 - Kotlin: `AmrWbCodecs.kt` (MediaCodec), `AppHost.kt` (codec ops), `CompanionService.kt` (overlay copy, close on destroy).
 - Swift: `Services/CallAudio.swift`, `CallAudioEngine.swift`, `PCMRing.swift`, `Views/InCallControls.swift`, `CallBanner.swift`, `CallViews.swift`, `ADB/ADBMonitor.swift`.
+
+## Text messages
+
+The companion as the SCR01's SMS app: see `text-messages.md`.
+
+- Go: `internal/companion/messages.go` (RPCs), `messaging.go` (Enable SMS and the state clients see), `smssetup.go` (the device steps), `internal/voice/sms.go` (their commands), `internal/model/messages.go` (length, recipients), `internal/mms` (WAP push notifications, decoded only).
+- The steps run in the call audio engine's pass (`CallAudio.afterSetup` -> `Messaging.AfterSetup`), after the voice setup, while idle. The overlay's SMS variant (`voice-sms-cinnamon.apk`, `config_sms_capable` too) is bound by the voice setup while Enable SMS is on.
+  - They run last, after the keepalive and arming, so call audio is ready while they wait (role list up to 15 s, IMS restart and registration up to minutes).
+  - They run without the voice helper too (it failed, or waits for its retry): Enable SMS, and turning it off, don't depend on it.
+- Turning off (`smsSetup.off`): SMS over IMS, the role, the permissions, then the overlay. The `applied` marker is cleared only when a fresh probe finds nothing left to undo (`leftToUndo`); a failed step keeps it, and the next pass tries again. `SMSRoleRestoreCommand` removes the `.orig` files only after `remove-role-holder` worked.
+
+## Call push (companion)
+
+- `PushSender` (`internal/companion/push.go`): an Ed25519 key (`push.key`, 0600, made once) and up to 8 targets (`push-targets.pb`), one per client id. It outlives servers.
+- `host.call` stamps `Call.id` (`StampCallID`): new at ringing or preparing, kept until idle.
+  - An outgoing call that prepared (LTE hold) keeps its PREPARING id: `Server.SetCall` returns the id it kept, and `host.call` writes it back to `host.lastCall`, so later reports and `seedCall` carry the same id.
+- A new incoming ring (not call waiting), with call audio armed, is pushed once per call id to each target, concurrently. Only timeouts and 5xx are retried (3 tries, 1 s and 2 s apart) and only while the call still rings. 410 drops the target.
+- Logs name a target by the first 6 hex of SHA-256 of its client id: never the number, handle or key.
+- Signing a session out removes the targets it registered; Sign Out All removes every target. Client side: `push.open`, `push.register`, `push.sealKey` in `internal/core/push.go`. More in `call-push.md`.
+- The relay must list the app in `push.relay.serve.apns.voip_apps` (inaba). The app registers as `voip:<bundle id>`.
+
+## CallKit (iOS)
+
+- `PhoneCalls` (iOS only) holds at most one CallKit call (`current`). It mirrors it to `ADBMonitor.callKitHold` (`CallKitHold`, observed), which `CallCard` reads to hide Answer and Decline while CallKit shows the call. When CallKit refuses a report (Do Not Disturb, a blocked caller) the hold goes, and the card shows its buttons again.
+- `CallAudio.callKit` is `waiting` from a report until `didActivate`. `forget()` puts it back to `none` when the session never activated, so a later in-app join doesn't wait for an activation that never comes.
+- `CallPushRegistration.sync`: one task at a time, numbered; a task the switch cancelled doesn't clear a newer one's handle, set the status, or leave a target registered.
 
 ## Network mode and calls on 5G SA
 
@@ -414,3 +492,16 @@ On 5G SA, LG U+ calls fall back to LTE (EPS fallback). An outgoing call placed o
 - Check after boot: `cmd overlay lookup android android:bool/config_voice_capable` should say true. To undo: remove the module in KernelSU Manager (or `rm -rf /data/adb/modules/scr01_voice`) and reboot.
 - Not known yet: whether LG U+ registers the SCR01 for VoLTE once Android turns it on.
 
+## Dashboard
+
+`ContentView` is a `TabView` with `Tab` and `.tabViewStyle(.sidebarAdaptable)`: a sidebar on the Mac and iPad, a tab bar on the iPhone. The views are in `Views/DashboardTabs.swift` and `Views/Messages/`.
+
+- Overview: issue banner, battery, devices, uptime and SIM tiles, a signal summary, this month's usage.
+- Network: signal gauge and last hour, the cellular network (mode from the companion; Settings › Companion changes it), radio details.
+- Usage: month and 3 days, with the chart.
+- Devices: connected devices and device info. Hidden from the iPhone's tab bar; the Overview's Devices tile pushes it there.
+- Messages: with ADB or the companion. `ConversationsView` (its own `NavigationSplitView`) with a companion that has `capabilities.messaging`, fed by `MessagesStore` (`companion.conversations`, `companion.thread`, `companion.watchMessageEvents`); else the read-only `MessagesList`.
+- Calls: when `adb.canCall`. `CallsView`, recents beside the keypad (iPhone: the keypad is a sheet). The Mac keeps its Call window and toolbar button.
+- Every tab has its own `NavigationStack` and the same toolbar (`dashboardToolbar`): Refresh, Share Wi‑Fi (router mode), Terminal, Mirror Screen (ADB), Call (Mac). The unavailable and connecting screens show it too.
+- The menu bar popup is not tabbed.
+- App start-up is in `AppModel` (`start()`, and `startCalls()` for a VoIP push without polling the page). Views and notifications go through `ADBMonitor.request*` for call actions, so CallKit (`CallRouting`) can take them on iOS.

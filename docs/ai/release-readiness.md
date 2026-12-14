@@ -44,3 +44,13 @@ Written 2026-12-11, after a review of whether the macOS app can ship.
 - **Shared Swift package.** Models and Services are compiled straight into the one multiplatform target.
   Move them into an `SCR01TrayKit` package before adding a widget or another extension.
 - **iOS.** `NEHotspotNetwork.fetchCurrent` needs the `com.apple.developer.networking.wifi-info` entitlement, which is not set.
+
+## iOS calls (CallKit and VoIP push)
+
+Added 2026-12-14. See `call-push.md`.
+
+- **China storefront.** CallKit apps are not allowed on the China mainland App Store. Leave it out in App Store Connect › Pricing and Availability.
+- **`aps-environment`.** The iOS entitlements take `$(SCR01_APS_ENVIRONMENT)`: development for Debug, production for Release and AppStore (`project.yml`). The App ID has Push Notifications, and the App Store profiles were made again with it.
+- **Background modes.** `UIBackgroundModes` is `audio` and `voip`.
+- **Relay.** inaba-relay must list `me.alex4386.utils.scr01tray` in `push.relay.serve.apns.voip_apps` (`INABA_PUSH__RELAY__SERVE__APNS__VOIP_APPS`) before the build ships. Until then, turning on "Ring When SCR01 Tray Is Closed" shows "The push relay doesn't ring this app yet."
+- **Minimum OS.** iOS 18 and macOS 15.

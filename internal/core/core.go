@@ -7,11 +7,13 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
 
 	"github.com/Alex4386/scr01tray/internal/buildinfo"
+	"github.com/Alex4386/scr01tray/internal/companionclient"
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -43,19 +45,21 @@ var longCalls = map[string]time.Duration{
 	"companion.placeCall": 60 * time.Second,
 	// su is tried at several paths, up to 5 seconds each.
 	"companion.reprobeRoot": 45 * time.Second,
+	// Sending waits for the radio to take every part.
+	"companion.sendMessage": 60 * time.Second,
 }
 
 // Call runs a method and returns an encoded CallResult. It never panics outward.
 func Call(method string, request []byte) (result []byte) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			result = encodeError(fmt.Sprintf("%s panicked: %v", method, recovered))
+			result = encodeError(fmt.Errorf("%s panicked: %v", method, recovered))
 		}
 	}()
 
 	h, ok := handlers[method]
 	if !ok {
-		return encodeError("unknown method " + method)
+		return encodeError(errors.New("unknown method " + method))
 	}
 	timeout := callTimeout
 	if long, ok := longCalls[method]; ok {
@@ -66,17 +70,23 @@ func Call(method string, request []byte) (result []byte) {
 
 	response, err := h(ctx, request)
 	if err != nil {
-		return encodeError(err.Error())
+		return encodeError(err)
 	}
 	encoded, err := proto.Marshal(response)
 	if err != nil {
-		return encodeError(err.Error())
+		return encodeError(err)
 	}
 	out, _ := proto.Marshal(&pb.CallResult{Result: &pb.CallResult_Ok{Ok: encoded}})
 	return out
 }
 
-func encodeError(message string) []byte {
-	out, _ := proto.Marshal(&pb.CallResult{Result: &pb.CallResult_Error{Error: message}})
+// encodeError says what went wrong, with its kind for companion errors (a client
+// does not match error text).
+func encodeError(err error) []byte {
+	kind, retryAfter := companionclient.Classify(err)
+	out, _ := proto.Marshal(&pb.CallResult{
+		Result:    &pb.CallResult_Error{Error: err.Error()},
+		ErrorKind: kind, RetryAfterMs: retryAfter.Milliseconds(),
+	})
 	return out
 }

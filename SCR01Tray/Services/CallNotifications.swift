@@ -5,8 +5,8 @@ import AppKit
 #endif
 
 /// The SCR01's ringing call as a system notification, with Answer and Decline that work
-/// without opening a window. iOS has no CallKit here (no push to wake the app), so it
-/// shows only while the app runs.
+/// without opening a window. On iOS, CallKit (PhoneCalls) rings instead; these are the
+/// fallback where CallKit is not available, and show only while the app runs.
 @MainActor
 final class CallNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = CallNotifications()
@@ -52,13 +52,19 @@ final class CallNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// iOS asks once, the first time calls can come in.
     func requestAuthorizationIfNeeded() async {
         #if os(iOS)
-        guard UserDefaults.standard.bool(forKey: AlertPreferences.Key.callNotifications.rawValue) else { return }
+        // CallKit rings without notifications.
+        guard !PhoneCalls.isAvailable,
+              UserDefaults.standard.bool(forKey: AlertPreferences.Key.callNotifications.rawValue) else { return }
         _ = await Notifier().requestAuthorization()
         #endif
     }
 
     /// Posts a new ringing call, and removes it once it stops ringing.
     func update(_ call: Scr01_V1_Call?) {
+        #if os(iOS)
+        // CallKit rings: a notification as well would ring twice.
+        let call = PhoneCalls.isAvailable ? nil : call
+        #endif
         let ringing = call.flatMap { $0.state == .ringing && $0.incoming ? $0 : nil }
         let category = ringing.map(category(for:))
         if let posted, posted.since != ringing?.sinceMs || posted.category != category {
@@ -139,9 +145,9 @@ final class CallNotifications: NSObject, UNUserNotificationCenterDelegate {
         guard let adb, let call = adb.call, call.state == .ringing, call.sinceMs == since else { return }
         switch action {
         case Self.answerAction:
-            _ = await adb.answerCall()
+            _ = await adb.requestAnswer()
         case Self.declineAction:
-            _ = await adb.endCall()
+            _ = await adb.requestEnd()
         case UNNotificationDefaultActionIdentifier:
             #if os(macOS)
             AppDelegate.shared?.openDashboard?()

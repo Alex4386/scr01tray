@@ -37,6 +37,7 @@ const (
 	KindProp   = 's' // the property's state: 1 byte, 1 for armed
 	KindIMS    = 'i' // Samsung IMS's pid changed: the pid
 	KindError  = 'e' // what failed, with errno names only
+	KindStats  = 't' // while media is on: counters as text, ports and counts only
 )
 
 // Frame is one frame either way.

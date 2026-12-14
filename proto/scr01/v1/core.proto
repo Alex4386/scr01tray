@@ -9,6 +9,7 @@ option java_multiple_files = true;
 option java_package = "me.alex4386.utils.scr01tray.proto";
 
 import "scr01/v1/companion.proto";
+import "scr01/v1/messages.proto";
 import "scr01/v1/status.proto";
 
 // What scr01_call returns for every method.
@@ -18,6 +19,24 @@ message CallResult {
     bytes ok = 1;
     string error = 2;
   }
+  // What kind of error, for companion methods; UNSPECIFIED otherwise.
+  ErrorKind error_kind = 3;
+  // SIGN_IN_LIMITED: how long the companion holds sign-in back.
+  int64 retry_after_ms = 4;
+}
+
+enum ErrorKind {
+  ERROR_KIND_UNSPECIFIED = 0;
+  // Nothing answered (connect timeout, refused, DNS).
+  ERROR_KIND_UNREACHABLE = 1;
+  // The companion refused the password.
+  ERROR_KIND_WRONG_PASSWORD = 2;
+  // The companion holds sign-in back for this address; retry_after_ms says how long.
+  ERROR_KIND_SIGN_IN_LIMITED = 3;
+  // The certificate is not the pinned one.
+  ERROR_KIND_CERTIFICATE_CHANGED = 4;
+  // require_pin is set and there is no pin: nothing was sent.
+  ERROR_KIND_NOT_TRUSTED = 5;
 }
 
 // "address.normalize"
@@ -60,8 +79,9 @@ message SignOutRequest {
   string base_url = 1;
 }
 
-// "mhs.forget": drops the session for an address (after a password change, or
-// when the address changes).
+// "mhs.forget": signs out and drops the session for an address (after a password
+// change, or when the address changes). "mhs.drop": drops it without a request
+// (switching to remote mode, where the address may not be the SCR01's).
 message ForgetRequest {
   string base_url = 1;
 }
@@ -87,13 +107,19 @@ message CompanionLogin {
   string password = 3;
   // Shown in the companion app's list of signed-in devices.
   string client_name = 4;
+  // Never sign in without a pinned fingerprint (Companion (Remote) mode).
+  bool require_pin = 5;
 }
 
-// A call to the companion: companion.capabilities, companion.status,
-// companion.messages, companion.answerCall, companion.networkMode,
-// companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy, and the
-// streams companion.watchStatus, companion.watchMessages, companion.watchCalls,
-// companion.terminal and companion.callAudio. For
+// A call to the companion: companion.capabilities, companion.certificate,
+// companion.status, companion.messages, companion.answerCall, companion.networkMode,
+// companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy,
+// companion.messaging, companion.setMessaging, companion.conversations,
+// companion.thread, companion.sendMessage, companion.markRead, companion.pushKey,
+// companion.registerPushTarget, companion.unregisterPushTarget,
+// companion.reportClientState, and the streams
+// companion.watchStatus, companion.watchMessages, companion.watchMessageEvents,
+// companion.watchCalls, companion.terminal and companion.callAudio. For
 // companion.callAudio the client sends an encoded CallAudioRequest with
 // scr01_stream_send; the stream delivers CallAudioResponse.
 message CompanionCallRequest {
@@ -113,6 +139,22 @@ message CompanionCallRequest {
   // For companion.watchCalls.
   bool call_audio = 9;
   string client_id = 10;
+  // For companion.registerPushTarget (client_id = 10 is reused by unregisterPushTarget).
+  PushTarget push_target = 11;
+  // For companion.thread (limit = 2 too) and companion.conversations (thread_id only).
+  int64 thread_id = 12;
+  int64 before_date_ms = 13;
+  bool all_boxes = 14;
+  // For companion.sendMessage.
+  repeated string to = 15;
+  string body = 16;
+  string client_ref = 17;
+  // For companion.markRead (thread_id too).
+  repeated int64 message_ids = 18;
+  // For companion.setMessaging.
+  MessagingSettings messaging_settings = 19;
+  // For companion.watchCalls and companion.reportClientState (client_id = 10).
+  bool foreground = 20;
 }
 
 // companion.update: the APK at apk_path goes to the companion.
@@ -175,4 +217,237 @@ message StreamEvent {
     string error = 2;
     bool end = 3;
   }
+}
+
+// "address.companion": a companion address as typed (host, host:port, [v6]:port,
+// optional https:// or grpc://). No network.
+message NormalizeCompanionAddressRequest {
+  string text = 1;
+  // Used when text has no port; 0 = 50551.
+  uint32 port = 2;
+}
+
+message NormalizeCompanionAddressResponse {
+  bool valid = 1;
+  // host:port, IPv6 in brackets: what CompanionLogin.address takes.
+  string address = 2;
+  string host = 3;
+  uint32 port = 4;
+  // RFC 1918, link-local, loopback or .local: only then the Local Network check runs.
+  bool local = 5;
+}
+
+// "companion.certificate": CompanionCallRequest (login.address) in. A TLS handshake
+// only: no password is sent.
+message CompanionCertificateResponse {
+  // SHA-256 of the certificate, hex.
+  string fingerprint = 1;
+}
+
+// "push.register": the client's push token at the relay, bound to the companion's key.
+message PushRegisterRequest {
+  string relay = 1;
+  // APNs device token, hex.
+  string token = 2;
+  bool sandbox = 3;
+  // GetPushKeyResponse.server_key.
+  string server_key = 4;
+  // "voip:<bundle id>".
+  string app = 5;
+}
+
+message PushRegisterResponse {
+  string handle = 1;
+  // Unix seconds.
+  int64 expires = 2;
+}
+
+// "push.open": a VoIP push's "s", opened with the client's seal key. CallPush out. No network.
+message PushOpenRequest {
+  bytes key = 1;
+  string sealed = 2;
+}
+
+// "push.sealKey": Empty in. A new random 32-byte key.
+message PushSealKeyResponse {
+  bytes key = 1;
+}
+
+// "push.seal": for the Debug call simulation only.
+message PushSealRequest {
+  bytes key = 1;
+  CallPush call = 2;
+}
+
+message PushSealResponse {
+  string sealed = 1;
+}
+
+// --- Saved connections (Settings › Connection). Stored by the app, proto-encoded,
+// --- in UserDefaults "connections.v1". Passwords are not here: Keychain.
+//
+// Methods: connection.choose, connection.normalize, connection.migrate (no network,
+// callable from the main thread) and connection.probe (network, short).
+
+enum ConnectionKind {
+  CONNECTION_KIND_UNSPECIFIED = 0;
+  // The SCR01's router page on its Wi-Fi, and the companion on the same network.
+  CONNECTION_KIND_ROUTER = 1;
+  // The companion app alone, at an address and port, from any network.
+  CONNECTION_KIND_COMPANION = 2;
+}
+
+message SavedConnection {
+  // Random UUID. The Keychain account of its password is "connection.<id>".
+  string id = 1;
+  string name = 2;
+  ConnectionKind kind = 3;
+  bool enabled = 4;
+  // ROUTER: base URL as address.normalize gives it ("https://192.168.1.1").
+  string router_address = 5;
+  // ROUTER: the SCR01's Wi-Fi names (SSIDs). Empty: no name check.
+  repeated string wifi_names = 6;
+  // ROUTER: reach the companion at the current network's gateway.
+  bool use_gateway = 7;
+  // COMPANION: host:port as address.companion gives it ("[fd7a::1]:50551").
+  string companion_address = 8;
+  // The companion's certificate (SHA-256 hex) pinned for this entry's address:
+  // ROUTER learns it on the first connection; COMPANION after the user compares it.
+  string fingerprint = 9;
+}
+
+message ConnectionSettings {
+  repeated SavedConnection connections = 1;
+  // "" = Automatic; else the id of the saved connection to use.
+  string selected_id = 2;
+  // 1 in this build.
+  uint32 version = 3;
+}
+
+message WiFiState {
+  // The Wi-Fi name can be read (location access given).
+  bool readable = 1;
+  // The current network's name; empty when not on Wi-Fi (or not readable).
+  string ssid = 2;
+  // The current path has a Wi-Fi or wired Ethernet interface (not a VPN tunnel alone).
+  // False on cellular only: no router entry can be reached, so none is chosen or probed.
+  bool local_link = 3;
+}
+
+enum ProbeOutcome {
+  // Not probed yet.
+  PROBE_OUTCOME_UNSPECIFIED = 0;
+  // An SCR01 answered: its companion with the pinned certificate, or its page.
+  PROBE_OUTCOME_SCR01 = 1;
+  // Something answered that is not an SCR01.
+  PROBE_OUTCOME_NOT_SCR01 = 2;
+  PROBE_OUTCOME_NO_ANSWER = 3;
+}
+
+message ConnectionProbe {
+  string id = 1;
+  ProbeOutcome outcome = 2;
+}
+
+enum ChoiceReason {
+  CHOICE_REASON_UNSPECIFIED = 0;
+  // Connect Through names this connection.
+  CHOICE_REASON_SELECTED = 1;
+  // On one of the router entry's Wi-Fi names.
+  CHOICE_REASON_ON_SCR01_WIFI = 2;
+  // The router address answered the probe as an SCR01.
+  CHOICE_REASON_ROUTER_ANSWERED = 3;
+  // Local Network only, and the entry has no Wi-Fi names: used on any network (as before).
+  CHOICE_REASON_ROUTER_ANY_NETWORK = 4;
+  // The router in use is live and nothing says it is gone: kept, no probe.
+  CHOICE_REASON_ROUTER_IN_USE = 5;
+  // Not on the SCR01's network: the first enabled companion entry.
+  CHOICE_REASON_REMOTE = 6;
+  // Only companion entries are enabled.
+  CHOICE_REASON_ONLY_COMPANION = 7;
+  // Nothing chosen: no entry enabled.
+  CHOICE_REASON_NOTHING_ENABLED = 8;
+  // Nothing chosen: router entries only, and not on the SCR01's network.
+  CHOICE_REASON_NOT_ON_SCR01_WIFI = 9;
+  // Nothing chosen yet: probe probe_ids and ask again.
+  CHOICE_REASON_NEEDS_PROBE = 10;
+  // Nothing chosen: the user pressed Disconnect.
+  CHOICE_REASON_PAUSED = 11;
+}
+
+// connection.choose: which saved connection to use now. No network.
+message ChooseConnectionRequest {
+  ConnectionSettings settings = 1;
+  WiFiState wifi = 2;
+  repeated ConnectionProbe probes = 3;
+  bool paused = 4;
+  // The connection in use, and whether it has answered within the last 30 s (and no
+  // network change since).
+  string current_id = 5;
+  bool current_live = 6;
+}
+
+message ChooseConnectionResponse {
+  // "" when none.
+  string connection_id = 1;
+  ConnectionKind kind = 2;
+  ChoiceReason reason = 3;
+  // NEEDS_PROBE: the router entries to probe (all at once), in list order.
+  repeated string probe_ids = 4;
+  // The Wi-Fi name can't be read and a router entry has names: location access would
+  // let the app tell the SCR01's Wi-Fi without probing (Settings hint).
+  bool location_would_help = 5;
+  // A companion entry is enabled but its address is not valid (Remote Companion App
+  // switched on, not set up yet).
+  bool companion_incomplete = 6;
+}
+
+// connection.probe: is the SCR01 at this router entry's address? Network, short. Only
+// for ids in ChooseConnectionResponse.probe_ids; sends no password.
+message ProbeRouterRequest {
+  string router_address = 1;
+  // The entry's pinned companion certificate; empty when none.
+  string fingerprint = 2;
+  // 0 = 1500 ms.
+  uint32 timeout_ms = 3;
+}
+
+message ProbeRouterResponse {
+  ProbeOutcome outcome = 1;
+}
+
+// connection.normalize: checks and tidies saved connections (ids, names, addresses,
+// Wi-Fi names). No network.
+message NormalizeConnectionsRequest {
+  ConnectionSettings settings = 1;
+}
+
+message NormalizeConnectionsResponse {
+  ConnectionSettings settings = 1;
+  // Entries whose address is not valid (left as typed, never chosen).
+  repeated string invalid_ids = 2;
+}
+
+// connection.migrate: the previous build's settings as one model. No network, no
+// Keychain: the app copies passwords itself. MigrateConnectionsResponse out.
+message LegacyConnectionSettings {
+  // UserDefaults "connectionMode": "router", "remote" or "".
+  string connection_mode = 1;
+  // "hostAddress".
+  string host_address = 2;
+  // "wifiWhitelist".
+  repeated string wifi_whitelist = 3;
+  // "companionUsesGateway".
+  bool uses_gateway = 4;
+  // "remoteCompanionAddress".
+  string remote_address = 5;
+  // "companionPins": address -> fingerprint.
+  map<string, string> pins = 6;
+  // Ids for the entries (the app makes them, so the core stays deterministic).
+  string router_id = 7;
+  string companion_id = 8;
+}
+
+message MigrateConnectionsResponse {
+  ConnectionSettings settings = 1;
 }

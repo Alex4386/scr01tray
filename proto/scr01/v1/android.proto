@@ -109,6 +109,49 @@ message SmsMessage {
   int64 date_ms = 3;
   string body = 4;
   bool read = 5;
+  // The conversation: Android's thread_id. 0 from older companions.
+  int64 thread_id = 6;
+  // Telephony's type column; the enum's numbers are its values.
+  MessageBox box = 7;
+  // Filled by the companion from box and raw_status.
+  Delivery delivery = 8;
+  int64 date_sent_ms = 9;
+  // SMS when unset (older companions).
+  MessageKind kind = 10;
+  // Telephony's status column: -1 none, below 32 done, below 64 pending, else failed.
+  int32 raw_status = 11;
+  int32 error_code = 12;
+  // As people write the number (010-1234-5678).
+  string display_address = 13;
+  // An MMS notification not downloaded yet (this build: every MMS row).
+  bool mms_pending = 14;
+  int64 mms_expiry_ms = 15;
+  // 16-24 are kept for MMS: subject, parts, addresses.
+}
+
+enum MessageBox {
+  MESSAGE_BOX_UNSPECIFIED = 0;
+  MESSAGE_BOX_INBOX = 1;
+  MESSAGE_BOX_SENT = 2;
+  MESSAGE_BOX_DRAFT = 3;
+  MESSAGE_BOX_OUTBOX = 4;
+  MESSAGE_BOX_FAILED = 5;
+  MESSAGE_BOX_QUEUED = 6;
+}
+
+enum Delivery {
+  DELIVERY_UNSPECIFIED = 0;
+  DELIVERY_RECEIVED = 1;
+  DELIVERY_SENDING = 2;
+  DELIVERY_SENT = 3;
+  DELIVERY_DELIVERED = 4;
+  DELIVERY_FAILED = 5;
+}
+
+enum MessageKind {
+  MESSAGE_KIND_UNSPECIFIED = 0;
+  MESSAGE_KIND_SMS = 1;
+  MESSAGE_KIND_MMS = 2;
 }
 
 // The raw output of the commands in internal/android, for a client that ran them

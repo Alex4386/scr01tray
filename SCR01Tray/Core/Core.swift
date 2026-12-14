@@ -8,6 +8,16 @@ import SwiftProtobuf
 enum Core {
     struct Failure: Error, CustomStringConvertible {
         let description: String
+        /// What kind of error, for companion methods; unspecified otherwise.
+        let kind: Scr01_V1_ErrorKind
+        /// How long the companion holds sign-in back (sign-in limited).
+        let retryAfter: TimeInterval?
+
+        init(description: String, kind: Scr01_V1_ErrorKind = .unspecified, retryAfter: TimeInterval? = nil) {
+            self.description = description
+            self.kind = kind
+            self.retryAfter = retryAfter
+        }
     }
 
     // MARK: Methods
@@ -63,6 +73,14 @@ enum Core {
         var request = Scr01_V1_ForgetRequest()
         request.baseURL = baseURL
         _ = try? await background("mhs.forget", request, as: Scr01_V1_Empty.self)
+    }
+
+    /// Drops the session without sending anything: the address may not be the SCR01's
+    /// any more (remote mode on another network). The page ends the session by itself.
+    static func drop(baseURL: String) async {
+        var request = Scr01_V1_ForgetRequest()
+        request.baseURL = baseURL
+        _ = try? await background("mhs.drop", request, as: Scr01_V1_Empty.self)
     }
 
     // MARK: Android output, for the disk image build's ADB
@@ -201,39 +219,161 @@ enum Core {
         return (try? call("version.newer", request, as: Scr01_V1_VersionNewerResponse.self))?.newer ?? false
     }
 
+    // MARK: Companion (Remote)
+
+    /// A companion address as typed (host, host:port, [v6]:port), or nil when it is
+    /// none; the port is 50551 when it names none. No network: quick enough for the
+    /// main thread.
+    static func normalizeCompanionAddress(_ text: String) -> RemoteCompanion? {
+        normalizeCompanionAddress(text, port: 0)
+    }
+
+    /// The certificate fingerprint of the companion at address (SHA-256, hex), from a
+    /// TLS handshake only: no password is sent.
+    static func companionCertificate(_ address: String) async throws -> String {
+        var login = Scr01_V1_CompanionLogin()
+        login.address = address
+        return try await background("companion.certificate", companionRequest(login), as: Scr01_V1_CompanionCertificateResponse.self).fingerprint
+    }
+
+    // MARK: Text messages
+
+    static func companionMessaging(_ login: Scr01_V1_CompanionLogin) async throws -> Scr01_V1_MessagingState {
+        try await background("companion.messaging", companionRequest(login), as: Scr01_V1_MessagingResponse.self).state
+    }
+
+    /// Saves Enable SMS; the device steps run on the SCR01 in the background.
+    static func companionSetMessaging(
+        _ login: Scr01_V1_CompanionLogin, _ settings: Scr01_V1_MessagingSettings
+    ) async throws -> Scr01_V1_MessagingState {
+        var request = companionRequest(login)
+        request.messagingSettings = settings
+        return try await background("companion.setMessaging", request, as: Scr01_V1_MessagingResponse.self).state
+    }
+
+    /// Conversations, newest first; one when threadID is set.
+    static func companionConversations(
+        _ login: Scr01_V1_CompanionLogin, limit: Int, threadID: Int64 = 0
+    ) async throws -> Scr01_V1_ListConversationsResponse {
+        var request = companionRequest(login)
+        request.limit = Int32(limit)
+        request.threadID = threadID
+        return try await background("companion.conversations", request, as: Scr01_V1_ListConversationsResponse.self)
+    }
+
+    /// A conversation's messages, every box, newest first; before a date for older ones.
+    static func companionThread(
+        _ login: Scr01_V1_CompanionLogin, threadID: Int64, before: Int64 = 0, limit: Int
+    ) async throws -> [SMSMessage] {
+        var request = companionRequest(login)
+        request.threadID = threadID
+        request.beforeDateMs = before
+        request.limit = Int32(limit)
+        request.allBoxes = true
+        return try await background("companion.thread", request, as: Scr01_V1_ListMessagesResponse.self).messages
+    }
+
+    /// Sends one SMS; a retry with the same ref is not sent twice.
+    static func companionSendMessage(
+        _ login: Scr01_V1_CompanionLogin, to number: String, body: String, clientRef: String
+    ) async throws -> Scr01_V1_SendMessageResponse {
+        var request = companionRequest(login)
+        request.to = [number]
+        request.body = body
+        request.clientRef = clientRef
+        return try await background("companion.sendMessage", request, as: Scr01_V1_SendMessageResponse.self)
+    }
+
+    @discardableResult
+    static func companionMarkRead(
+        _ login: Scr01_V1_CompanionLogin, threadID: Int64, ids: [Int64] = []
+    ) async throws -> Int {
+        var request = companionRequest(login)
+        request.threadID = threadID
+        request.messageIds = ids
+        return Int(try await background("companion.markRead", request, as: Scr01_V1_MarkReadResponse.self).updated)
+    }
+
+    /// For companion.watchMessageEvents: every box, ADDED and UPDATED.
+    static func companionMessageEventsRequest(_ login: Scr01_V1_CompanionLogin) -> Scr01_V1_CompanionCallRequest {
+        var request = companionRequest(login)
+        request.allBoxes = true
+        return request
+    }
+
+    /// How many SMS parts a body takes. No network.
+    static func measureSMS(_ body: String, format: String) -> Scr01_V1_MeasureSmsResponse {
+        var request = Scr01_V1_MeasureSmsRequest()
+        request.body = body
+        request.format = format
+        return (try? call("messages.measure", request, as: Scr01_V1_MeasureSmsResponse.self)) ?? .init()
+    }
+
+    /// A recipient as typed, checked and normalized. No network.
+    static func normalizeRecipient(_ text: String) -> Scr01_V1_NormalizeRecipientResponse {
+        var request = Scr01_V1_NormalizeRecipientRequest()
+        request.text = text
+        return (try? call("messages.normalizeRecipient", request, as: Scr01_V1_NormalizeRecipientResponse.self)) ?? .init()
+    }
+
     static func companionRequest(_ login: Scr01_V1_CompanionLogin) -> Scr01_V1_CompanionCallRequest {
         var request = Scr01_V1_CompanionCallRequest()
         request.login = login
         return request
     }
 
-    /// For companion.watchCalls: whether this device plays call audio now, and its id.
+    /// For companion.watchCalls: whether this device plays call audio now, its id, and
+    /// whether the app is in the foreground (iOS; the companion pushes no ringing call
+    /// to it while this stream is live and it says so).
     static func companionWatchCallsRequest(
-        _ login: Scr01_V1_CompanionLogin, callAudio: Bool, clientID: String
+        _ login: Scr01_V1_CompanionLogin, callAudio: Bool, clientID: String, foreground: Bool
     ) -> Scr01_V1_CompanionCallRequest {
         var request = companionRequest(login)
         request.callAudio = callAudio
         request.clientID = clientID
+        request.foreground = foreground
         return request
     }
 
     // MARK: Calling
 
-    /// A call that may wait on the network runs off the caller's thread.
-    private static func background<Response: SwiftProtobuf.Message>(
+    /// Where calls that may wait on the network run. Not Swift concurrency's cooperative
+    /// pool (one thread per core): a Go call blocks its thread for the whole network
+    /// wait, up to the Go timeouts after a connection drops, and a few of them at once
+    /// would stall every other task, the ones that hop back to the main actor too.
+    private static let queue = DispatchQueue(label: "scr01tray.core", qos: .utility, attributes: .concurrent)
+
+    /// A call that may wait on the network runs off the caller's thread, on `queue`.
+    static func background<Response: SwiftProtobuf.Message>(
         _ method: String, _ request: some SwiftProtobuf.Message, as type: Response.Type
     ) async throws -> Response {
         let encoded: Data = try request.serializedBytes()
-        let reply = try await Task.detached(priority: .utility) {
-            try invoke(method, encoded)
-        }.value
+        let reply: Data = try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                continuation.resume(with: Result { try invoke(method, encoded) })
+            }
+        }
         return try Response(serializedBytes: reply)
     }
 
-    private static func call<Response: SwiftProtobuf.Message>(
+    /// The methods that never touch the network or a lock a network call holds, so
+    /// they may run on the caller's thread (the main thread too). Everything else goes
+    /// through `background`.
+    static let syncMethods: Set<String> = [
+        "alerts.check", "address.normalize", "address.companion",
+        "android.commands", "android.parseDevices", "android.parseStatus", "android.parseMessages",
+        "version.newer", "messages.measure", "messages.normalizeRecipient",
+        "push.open", "push.sealKey", "push.seal",
+        "connection.choose", "connection.normalize", "connection.migrate",
+    ]
+
+    static func call<Response: SwiftProtobuf.Message>(
         _ method: String, _ request: some SwiftProtobuf.Message, as type: Response.Type
     ) throws -> Response {
-        try Response(serializedBytes: invoke(method, request.serializedBytes() as Data))
+        #if DEBUG
+        assert(syncMethods.contains(method), "\(method) may wait on the network: call it through Core.background")
+        #endif
+        return try Response(serializedBytes: invoke(method, request.serializedBytes() as Data))
     }
 
     private static func invoke(_ method: String, _ request: Data) throws -> Data {
@@ -250,7 +390,10 @@ enum Core {
         case .ok(let bytes):
             return bytes
         case .error(let message):
-            throw Failure(description: message)
+            throw Failure(
+                description: message, kind: result.errorKind,
+                retryAfter: result.retryAfterMs > 0 ? TimeInterval(result.retryAfterMs) / 1000 : nil
+            )
         case nil:
             throw Failure(description: "\(method) returned no result")
         }

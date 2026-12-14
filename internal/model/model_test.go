@@ -47,3 +47,35 @@ func TestLocalHosts(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeCompanionAddress(t *testing.T) {
+	for _, test := range []struct {
+		text, address, host string
+		port                int
+		local               bool
+	}{
+		{"192.168.1.1", "192.168.1.1:50551", "192.168.1.1", 50551, true},
+		{" 192.168.1.1:443 ", "192.168.1.1:443", "192.168.1.1", 443, true},
+		{"100.101.102.103", "100.101.102.103:50551", "100.101.102.103", 50551, false},
+		{"fd7a:115c:a1e0::1", "[fd7a:115c:a1e0::1]:50551", "fd7a:115c:a1e0::1", 50551, false},
+		{"[fd7a:115c:a1e0::1]:4000", "[fd7a:115c:a1e0::1]:4000", "fd7a:115c:a1e0::1", 4000, false},
+		{"[fe80::1]", "[fe80::1]:50551", "fe80::1", 50551, true},
+		{"SCR01.tail1234.ts.net.", "scr01.tail1234.ts.net:50551", "scr01.tail1234.ts.net", 50551, false},
+		{"https://scr01.local:50552", "scr01.local:50552", "scr01.local", 50552, true},
+		{"grpc://Example.com", "example.com:50551", "example.com", 50551, false},
+	} {
+		address, host, port, local, ok := NormalizeCompanionAddress(test.text)
+		if !ok || address != test.address || host != test.host || port != test.port || local != test.local {
+			t.Errorf("%q: got %q %q %d %v %v", test.text, address, host, port, local, ok)
+		}
+	}
+	for _, text := range []string{
+		"", "   ", "host:0", "host:65536", "host:port", "host:-1", "host/path", "host?x=1",
+		"user@host", "http://host", "[::1", "[::1]x", "[1.2.3.4]:80", "a:b:c", "bad_name", "-a.com",
+		"a..b", "host:+80",
+	} {
+		if _, _, _, _, ok := NormalizeCompanionAddress(text); ok {
+			t.Errorf("%q: want invalid", text)
+		}
+	}
+}

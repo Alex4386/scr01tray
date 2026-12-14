@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -288,4 +289,71 @@ func TestSessionEndsWhenTheLinkCloses(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("still running")
 	}
+}
+
+// keepaliveLink records the keepalive the session sets.
+type keepaliveLink struct {
+	*fakeLink
+	mu        sync.Mutex
+	keepalive []byte
+}
+
+func (l *keepaliveLink) SetKeepalive(payload []byte) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.keepalive = append([]byte(nil), payload...)
+	return nil
+}
+
+func (l *keepaliveLink) get() []byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.keepalive
+}
+
+func bePacket(seq uint16, f Frame) []byte {
+	return Packet{PayloadType: 104, Seq: seq, Timestamp: uint32(seq) * FrameTicks, SSRC: 7, Payload: PackBandwidthEfficient(NoRequest, []Frame{f})}.Marshal()
+}
+
+func TestSessionBandwidthEfficientStream(t *testing.T) {
+	link := &keepaliveLink{fakeLink: newFakeLink()}
+	var mu sync.Mutex
+	var lines []string
+	s := NewSession(link, &fakeCodecs{}, NewMixer(), func([]byte) {}, nil)
+	s.SetKeepalive(NoData())
+	s.SetStats(func(line string) { mu.Lock(); lines = append(lines, line); mu.Unlock() })
+	s.SetListening(true)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	for i := uint16(1); i <= 5; i++ {
+		link.down <- Datagram{Port: 1232, Packet: bePacket(i, mode(2))}
+	}
+	eventually(t, "format", func() bool { return s.Format() == FormatBandwidthEfficient })
+	eventually(t, "keepalive", func() bool { return bytes.Equal(link.get(), PackBandwidthEfficient(NoRequest, []Frame{NoData()})) })
+	eventually(t, "uplink", func() bool { return len(link.uplinks()) > 0 })
+	for _, sent := range link.uplinks() {
+		if _, _, err := ParseBandwidthEfficient(sent.Packet); err != nil {
+			t.Fatalf("uplink not bandwidth-efficient: % x", sent.Packet)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "session: first port=1232 pt=104 len=33 ") || !strings.HasSuffix(lines[0], "format=bandwidth-efficient") {
+		t.Errorf("first line: %q", lines)
+	}
+}
+
+func TestSessionUnplayableCodec(t *testing.T) {
+	h := newHarness(t, true)
+	for i := uint16(1); i <= unplayableAfter; i++ {
+		// A reserved frame type in both formats.
+		h.send(1230, Packet{PayloadType: 99, Seq: i, SSRC: 9, Payload: []byte{0xF0, 0x54, 1, 2}}.Marshal())
+	}
+	eventually(t, "detail", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return len(h.status) > 0 && h.status[len(h.status)-1] == Status{Media: true, Detail: UnplayableDetail}
+	})
 }

@@ -5,16 +5,21 @@ struct SCR01TrayApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     #endif
-    @State private var store = DeviceStore()
-    @State private var adb = ADBMonitor()
+    @State private var connections = AppModel.shared.connections
+    @State private var store = AppModel.shared.store
+    @State private var adb = AppModel.shared.adb
+    @State private var messages = AppModel.shared.messages
     #if os(macOS)
     @State private var callBanner: CallBannerController?
+    #else
+    @Environment(\.scenePhase) private var scenePhase
     #endif
 
     #if os(iOS)
     init() {
         // Before any notification is delivered: a call's Answer and Decline.
         CallNotifications.shared.install()
+        PhoneCalls.shared.activate(model: AppModel.shared)
     }
     #endif
 
@@ -22,8 +27,10 @@ struct SCR01TrayApp: App {
         #if os(macOS)
         Window("SCR01", id: "dashboard") {
             ContentView()
+                .environment(connections)
                 .environment(store)
                 .environment(adb)
+                .environment(messages)
                 .background(DashboardWindowMarker())
                 .task {
                     startMonitoring()
@@ -33,10 +40,25 @@ struct SCR01TrayApp: App {
         #else
         WindowGroup(id: "dashboard") {
             ContentView()
+                .environment(connections)
                 .environment(store)
                 .environment(adb)
+                .environment(messages)
                 .task {
                     startMonitoring()
+                }
+                // The one source of the app's foreground state: the companion pushes no
+                // ringing call to this iPhone while it is in the foreground.
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    switch phase {
+                    case .active:
+                        adb.setForeground(true)
+                        connections.evaluate("active", delay: .zero)
+                    case .background:
+                        adb.setForeground(false)
+                    default:
+                        break
+                    }
                 }
                 .task(id: adb.canCall) {
                     if adb.canCall { await CallNotifications.shared.requestAuthorizationIfNeeded() }
@@ -60,20 +82,23 @@ struct SCR01TrayApp: App {
 
         Settings {
             SettingsView()
+                .environment(connections)
                 .environment(store)
                 .environment(adb)
+                .environment(messages)
         }
 
         MenuBarExtra {
             MenuBarStatusView()
+                .environment(connections)
                 .environment(store)
                 .environment(adb)
+                .environment(messages)
         } label: {
             MenuBarLabelView()
                 .environment(store)
                 .background(DashboardOpener())
                 .task {
-                    appDelegate.store = store
                     startMonitoring()
                 }
         }
@@ -82,10 +107,6 @@ struct SCR01TrayApp: App {
     }
 
     private func startMonitoring() {
-        CallNotifications.shared.adb = adb
-        #if os(iOS)
-        adb.onCallChanged = { CallNotifications.shared.update($0) }
-        #endif
         #if os(macOS)
         if callBanner == nil {
             let banner = CallBannerController(adb: adb)
@@ -118,11 +139,7 @@ struct SCR01TrayApp: App {
             #endif
         }
         #endif
-        store.adb = adb
-        adb.onDeviceReading = { [weak store] in store?.applyFromCompanion($0) }
-        adb.onDeviceReadingsEnded = { [weak store] in store?.companionReadingsEnded() }
-        store.start()
-        adb.start()
+        AppModel.shared.start()
     }
 }
 
