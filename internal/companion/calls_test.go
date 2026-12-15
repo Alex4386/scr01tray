@@ -165,8 +165,16 @@ func TestPlaceCallPreparesOnSA(t *testing.T) {
 // one instead, which the host then keeps for later reports.
 func TestPreparedCallKeepsItsID(t *testing.T) {
 	r := newCallRig(t, nil)
-	stamped, kept := make(chan string, 1), make(chan string, 1)
+	stamped, kept, preparedID := make(chan string, 1), make(chan string, 1), make(chan string, 1)
 	r.phone.onPlace = func(number string) {
+		// The server's call while the app places it: still PREPARING. Read it here, since
+		// the watch stream may merge that short state into the next one.
+		current, _ := r.server.calls.snapshot()
+		if current.GetState() == pb.Call_STATE_PREPARING {
+			preparedID <- current.GetId()
+		} else {
+			preparedID <- ""
+		}
 		call := &pb.Call{State: pb.Call_STATE_ACTIVE, Number: number, SinceMs: time.Now().UnixMilli()}
 		StampCallID(&pb.Call{State: pb.Call_STATE_IDLE}, call)
 		stamped <- call.Id
@@ -178,13 +186,7 @@ func TestPreparedCallKeepsItsID(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "active", func() bool { return watch.last().State == pb.Call_STATE_ACTIVE })
-	prepared := ""
-	for _, call := range watch.list() {
-		if call.State == pb.Call_STATE_PREPARING {
-			prepared = call.Id
-		}
-	}
-	fresh, id := <-stamped, <-kept
+	prepared, fresh, id := <-preparedID, <-stamped, <-kept
 	if prepared == "" || id != prepared || fresh == prepared || watch.last().Id != prepared {
 		t.Fatalf("prepared %q, stamped %q, kept %q, shown %q", prepared, fresh, id, watch.last().Id)
 	}
