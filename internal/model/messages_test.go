@@ -77,3 +77,23 @@ func TestMaskDigits(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeRecipients(t *testing.T) {
+	got, err := NormalizeRecipients([]string{"010-1111-2222", "+82 10 1111 2222", "01033334444"})
+	if err != nil || len(got) != 2 || got[0] != "01011112222" || got[1] != "01033334444" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := NormalizeRecipients(nil); err != ErrNoRecipient {
+		t.Errorf("none: %v", err)
+	}
+	if _, err := NormalizeRecipients([]string{"0101", "abc"}); err != ErrNoRecipient {
+		t.Errorf("letters: %v", err)
+	}
+	many := make([]string, 21)
+	for i := range many {
+		many[i] = "0101234" + string(rune('0'+i/10)) + string(rune('0'+i%10)) + "00"
+	}
+	if _, err := NormalizeRecipients(many); err != ErrTooManyRecipients {
+		t.Errorf("many: %v", err)
+	}
+}

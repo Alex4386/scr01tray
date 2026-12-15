@@ -8,10 +8,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Alex4386/scr01tray/internal/netmode"
+	"github.com/Alex4386/scr01tray/internal/voice"
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -22,11 +24,12 @@ import (
 var (
 	networkFirstPass = 3 * time.Second
 	networkCacheFor  = 5 * time.Second
-	// prepareMax bounds the wait for LTE before an outgoing call.
-	prepareMax = 15 * time.Second
-	// prepareSettle: on LTE this long with IMS registered on any rat is enough.
-	prepareSettle = 5 * time.Second
-	networkPoll   = time.Second
+	// prepareMax bounds the wait for LTE, and VoLTE registered there, before an
+	// outgoing call.
+	prepareMax = 45 * time.Second
+	// imsUnknownSettle: on LTE this long is enough when IMS's state can't be read.
+	imsUnknownSettle = 5 * time.Second
+	networkPoll      = time.Second
 	// releaseDelay is how long after a call the hold is released.
 	releaseDelay = 2 * time.Second
 	// nudgeMax bounds the brief 5G-only hold that brings the SCR01 back to 5G SA.
@@ -42,6 +45,7 @@ const (
 	notDuringCall      = "Not during a call"
 	couldNotRead       = "Couldn't read the network mode"
 	couldNotMove       = "Couldn't move to LTE"
+	volteNotOnLTE      = "VoLTE is not registered on LTE"
 )
 
 // NetworkConfig is what Network needs. Root work goes through Shell.
@@ -84,6 +88,8 @@ type Network struct {
 	reasonWorks *bool
 	// hold is the hold on now, as in the marker file.
 	hold *netmode.Marker
+	// markerLoaded: root's marker file was read (ensureMarker).
+	markerLoaded bool
 	// inUse: the hold is for a call that has not ended yet.
 	inUse bool
 	// startedOn is where the current call began; startedGuess: from an old reading.
@@ -112,9 +118,6 @@ func NewNetwork(cfg NetworkConfig) *Network {
 	n := &Network{
 		cfg: cfg, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), stopped: make(chan struct{}),
 		lastCall: pb.Call_STATE_IDLE,
-	}
-	if m, ok := n.loadMarker(); ok {
-		n.hold = &m
 	}
 	go n.loop()
 	return n
@@ -315,6 +318,7 @@ func (n *Network) State(ctx context.Context) *pb.CellularNetwork {
 		}
 	}
 	cn.ImsRegistered = st.IMS.Registered
+	cn.ImsKnown = err == nil && st.IMS.Known
 	if st.IMS.Known && st.IMS.Rat >= 0 {
 		cn.ImsAccess = netmode.IMSAccess(st.IMS.Rat)
 	}
@@ -425,9 +429,11 @@ func (n *Network) NeedsHold(ctx context.Context) (bool, error) {
 }
 
 // PrepareOutgoing holds the SCR01 on LTE and waits, up to prepareMax, for it and
-// for IMS there. held is false when it could not move (the call is dialed anyway).
-// A call coming in (cause errIncoming) keeps the hold and answers Aborted; any
-// other cancel undoes the hold.
+// for IMS registered there. held is false when it could not move (the call is
+// dialed anyway). When IMS does not register on LTE in time the hold is undone and
+// it answers FailedPrecondition: LG U+ has no fallback without VoLTE. A call
+// coming in (cause errIncoming) keeps the hold and answers Aborted; any other
+// cancel undoes the hold.
 func (n *Network) PrepareOutgoing(ctx context.Context) (held bool, err error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -474,6 +480,7 @@ func (n *Network) PrepareOutgoing(ctx context.Context) (held bool, err error) {
 func (n *Network) holdLTE(ctx context.Context) (bool, error) {
 	n.op.Lock()
 	defer n.op.Unlock()
+	n.ensureMarker(ctx)
 	n.mu.Lock()
 	existing, reasonWorks := n.hold, n.reasonWorks
 	n.mu.Unlock()
@@ -581,9 +588,10 @@ func (n *Network) keepHold(m netmode.Marker) {
 	time.AfterFunc(releaseRetry, n.Recheck)
 }
 
-// waitForLTE waits until the SCR01 is on LTE and IMS registered there, or on LTE
-// for prepareSettle with IMS registered at all (an idle move may log no new
-// registration). nil on timeout too: the call is dialed anyway.
+// waitForLTE waits until the SCR01 is on LTE and IMS is registered on LTE. An
+// older registration on 5G SA does not count: a call dialed then has no VoLTE.
+// When IMS's state can't be read at all, on LTE for imsUnknownSettle is enough:
+// only a known state refuses the call. On timeout it answers FailedPrecondition.
 func (n *Network) waitForLTE(ctx context.Context) error {
 	deadline := time.Now().Add(prepareMax)
 	var onLTE time.Time
@@ -597,17 +605,19 @@ func (n *Network) waitForLTE(ctx context.Context) error {
 			if onLTE.IsZero() {
 				onLTE = time.Now()
 			}
-			if w.IMS.Registered && netmode.OnLTE(netmode.IMSAccess(w.IMS.Rat)) {
+			if w.IMS.RegisteredOnLTE() {
 				return nil
 			}
-			if time.Since(onLTE) >= prepareSettle && (w.IMS.Registered || !w.IMS.Known) {
+			if !w.IMS.Known && time.Since(onLTE) >= imsUnknownSettle {
+				log.Printf("network: on LTE, IMS state unreadable: dialing")
 				return nil
 			}
 		} else {
 			onLTE = time.Time{}
 		}
 		if !time.Now().Before(deadline) {
-			return nil
+			log.Printf("network: no VoLTE on LTE after %v: on %v, IMS %s", prepareMax, w.Access(), w.IMS.Line)
+			return status.Error(codes.FailedPrecondition, volteNotOnLTE)
 		}
 		if !sleep(ctx, networkPoll) {
 			return ctx.Err()
@@ -669,6 +679,7 @@ func (n *Network) undo(m netmode.Marker, guarded bool) (ok, busyNow bool) {
 func (n *Network) recover(ctx context.Context) {
 	n.op.Lock()
 	defer n.op.Unlock()
+	n.ensureMarker(ctx)
 	st, err := n.probe(ctx)
 	// Read after op: a call may have taken the hold while this waited for it.
 	n.mu.Lock()
@@ -889,6 +900,7 @@ func (n *Network) nudge() {
 func (n *Network) holdNR(ctx context.Context, reasonWorks *bool) (netmode.Marker, bool) {
 	n.op.Lock()
 	defer n.op.Unlock()
+	n.ensureMarker(ctx)
 	st, err := n.probe(ctx)
 	if err != nil || ctx.Err() != nil || !netmode.IncludesNR(st.Saved) || !netmode.IncludesLTE(st.Saved) ||
 		st.Access() == pb.RadioAccess_RADIO_ACCESS_NR_SA || !st.CallKnown || !st.CallIdle ||
@@ -951,7 +963,23 @@ func (n *Network) setHold(m netmode.Marker) {
 	n.hold = &m
 }
 
-func (n *Network) markerPath() string {
+// markerFile keeps the hold marker in root's state dir, not the app's data: a
+// reinstall wipes that, and the next install must still undo a hold left on.
+const markerFile = voice.StateDir + "/" + netmode.MarkerFile
+
+func markerReadCommand() string {
+	return `echo "uid=$(id -u)"; echo @@marker; cat ` + markerFile + ` 2>/dev/null; true`
+}
+
+func markerWriteCommand(data []byte) string {
+	return "mkdir -p " + voice.StateDir + " && printf %s " + voice.Quote(string(data)) + " > " + markerFile + ".tmp && " +
+		"mv -f " + markerFile + ".tmp " + markerFile
+}
+
+func markerRemoveCommand() string { return "rm -f " + markerFile }
+
+// legacyMarkerPath is where companions before kept the marker (the app's data).
+func (n *Network) legacyMarkerPath() string {
 	if n.cfg.DataDir == "" {
 		return ""
 	}
@@ -960,13 +988,9 @@ func (n *Network) markerPath() string {
 
 // saveMarker writes the marker before the change it covers.
 func (n *Network) saveMarker(m netmode.Marker) {
-	path := n.markerPath()
-	if path == "" {
-		return
-	}
 	data, err := netmode.EncodeMarker(m)
 	if err == nil {
-		err = writeFileAtomic(path, data)
+		_, err = n.cfg.Shell(context.Background(), markerWriteCommand(data))
 	}
 	if err != nil {
 		log.Printf("network hold marker: %v", err)
@@ -977,24 +1001,60 @@ func (n *Network) clearMarker() {
 	n.mu.Lock()
 	n.hold = nil
 	n.mu.Unlock()
-	if path := n.markerPath(); path != "" {
-		_ = os.Remove(path)
+	if _, err := n.cfg.Shell(context.Background(), markerRemoveCommand()); err != nil {
+		log.Printf("network hold marker: %v", err)
 	}
 }
 
-func (n *Network) loadMarker() (netmode.Marker, bool) {
-	path := n.markerPath()
-	if path == "" {
-		return netmode.Marker{}, false
+// ensureMarker reads the marker once, when root can: a hold a previous run (or
+// install) left is then undone by recover. Run with op held.
+func (n *Network) ensureMarker(ctx context.Context) {
+	n.mu.Lock()
+	loaded := n.markerLoaded
+	n.mu.Unlock()
+	if loaded {
+		return
 	}
-	data, err := os.ReadFile(path)
+	m, ok, known := n.loadMarker(ctx)
+	if !known {
+		return
+	}
+	n.mu.Lock()
+	n.markerLoaded = true
+	if ok && n.hold == nil {
+		n.hold = &m
+	}
+	n.mu.Unlock()
+}
+
+// loadMarker reads root's marker, or moves one from the app's data there. known is
+// false while root can't read it.
+func (n *Network) loadMarker(ctx context.Context) (m netmode.Marker, ok, known bool) {
+	output, err := n.cfg.Shell(ctx, markerReadCommand())
+	head, data, found := strings.Cut(output, "@@marker\n")
+	if err != nil || !found || strings.TrimSpace(head) != "uid=0" {
+		return netmode.Marker{}, false, false
+	}
+	if strings.TrimSpace(data) != "" {
+		m, err := netmode.DecodeMarker([]byte(data))
+		if err != nil {
+			n.clearMarker()
+			return netmode.Marker{}, false, true
+		}
+		return m, true, true
+	}
+	legacy := n.legacyMarkerPath()
+	if legacy == "" {
+		return netmode.Marker{}, false, true
+	}
+	old, err := os.ReadFile(legacy)
 	if err != nil {
-		return netmode.Marker{}, false
+		return netmode.Marker{}, false, true
 	}
-	m, err := netmode.DecodeMarker(data)
-	if err != nil {
-		_ = os.Remove(path)
-		return netmode.Marker{}, false
+	_ = os.Remove(legacy)
+	if m, err = netmode.DecodeMarker(old); err != nil {
+		return netmode.Marker{}, false, true
 	}
-	return m, true
+	n.saveMarker(m)
+	return m, true, true
 }

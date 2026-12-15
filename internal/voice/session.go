@@ -94,8 +94,14 @@ type Session struct {
 	keepalive  *Frame
 	unknownRun int
 	stats      func(string)
-	counts     counts
-	lengths    map[int]int
+	// tap gets every downlink packet (SIP passthrough); called outside mu.
+	tap func(Tap)
+	// upQueue are ready uplink payloads (SIP passthrough), sent one per tick while
+	// no one listens to PCM.
+	upQueue  [][]byte
+	upPrimed bool
+	counts   counts
+	lengths  map[int]int
 }
 
 // counts are the session's numbers for the debug log: no addresses, no audio.
@@ -121,6 +127,67 @@ func (s *Session) SetKeepalive(f Frame) {
 	s.mu.Lock()
 	s.keepalive = &f
 	s.mu.Unlock()
+}
+
+// Tap is one downlink packet as the session read it. Frames is set when it parsed
+// as AMR-WB; Payload is always the packet's payload (copied).
+type Tap struct {
+	PT uint8
+	// Timestamp, Seq, SSRC and Marker are the IMS packet's RTP header (16 kHz clock).
+	Timestamp uint32
+	Seq       uint16
+	SSRC      uint32
+	Marker    bool
+	Payload   []byte
+	Format    PayloadFormat
+	CMR       uint8
+	Frames    []Frame
+	Parsed    bool
+}
+
+// SetTap sets (nil: clears) what gets every downlink packet. It runs on the
+// session's goroutine and must only copy and return.
+func (s *Session) SetTap(tap func(Tap)) {
+	s.mu.Lock()
+	s.tap = tap
+	s.mu.Unlock()
+}
+
+// Upload limits for QueueUplink.
+const (
+	upQueuePrefill = 2
+	upQueueMax     = 6
+)
+
+// QueueUplink queues one 20 ms payload, already in the stream's format, for the
+// uplink: sent one per tick while no one listens (SIP passthrough). When anyone
+// listens the mix is encoded instead and the queue is dropped.
+func (s *Session) QueueUplink(payload []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.upQueue = append(s.upQueue, append([]byte(nil), payload...))
+	if len(s.upQueue) > upQueueMax {
+		s.upQueue = s.upQueue[len(s.upQueue)-upQueueMax:]
+	}
+}
+
+// nextQueued is the next passthrough payload, after a prefill of two.
+func (s *Session) nextQueued() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.upPrimed {
+		if len(s.upQueue) < upQueuePrefill {
+			return nil
+		}
+		s.upPrimed = true
+	}
+	if len(s.upQueue) == 0 {
+		s.upPrimed = false
+		return nil
+	}
+	p := s.upQueue[0]
+	s.upQueue = s.upQueue[1:]
+	return p
 }
 
 // SetStats gets debug lines: the first packet's shape, its length histogram, and
@@ -259,7 +326,21 @@ func (s *Session) receive(d Datagram, now time.Time) {
 			}
 		}
 	}
+	tap := s.tap
+	if tap != nil {
+		t := Tap{PT: pkt.PayloadType, Timestamp: pkt.Timestamp, Seq: pkt.Seq, SSRC: pkt.SSRC, Marker: pkt.Marker,
+			Payload: append([]byte(nil), pkt.Payload...), Format: format, CMR: cmr, Parsed: err == nil}
+		for _, f := range frames {
+			t.Frames = append(t.Frames, Frame{Type: f.Type, Good: f.Good, Data: append([]byte(nil), f.Data...)})
+		}
+		defer tap(t)
+	}
 	if err != nil {
+		// Not AMR-WB (EVS, say): the uplink still needs the IMS port to send
+		// passed-through frames to.
+		if s.port == 0 {
+			s.port = d.Port
+		}
 		s.counts.bad++
 		s.unknownRun++
 		unplayable := s.unknownRun == unplayableAfter
@@ -457,7 +538,15 @@ func (s *Session) uplink(ctx context.Context) {
 		}
 		s.mu.Lock()
 		port, rate := s.port, BitRates[s.mode.Wanted()]
+		if listening {
+			s.upQueue, s.upPrimed = nil, false
+		}
 		s.mu.Unlock()
+		if !listening && port != 0 {
+			if payload := s.nextQueued(); payload != nil {
+				_ = s.link.Uplink(port, payload)
+			}
+		}
 		if !listening || port == 0 {
 			continue
 		}

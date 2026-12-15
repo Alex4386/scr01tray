@@ -31,10 +31,15 @@ test:
 # The Android companion (android/companion), with libscr01tray.so built by Gradle for it
 # (android/buildSrc). Needs the Android SDK with NDK 30 (ANDROID_HOME) and a JDK 17+.
 ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+# The release key, when this machine has it: local builds then update, and are updated
+# by, the released companion. Without it Gradle uses the debug key, and Android refuses
+# to update between the two.
+SIGNING ?= $(HOME)/.config/scr01tray/android-signing
+SIGNING_ENV = $(if $(wildcard $(SIGNING)/scr01tray-companion.jks),SCR01_ANDROID_KEYSTORE_FILE=$(SIGNING)/scr01tray-companion.jks SCR01_ANDROID_KEYSTORE_PASS="$$(cat $(SIGNING)/password.txt)")
 
 companion:
 	mkdir -p build
-	cd android && ANDROID_HOME=$(ANDROID_HOME) ./gradlew -q :companion:assembleRelease -Pscr01.version=$(VERSION)
+	cd android && ANDROID_HOME=$(ANDROID_HOME) $(SIGNING_ENV) ./gradlew -q :companion:assembleRelease -Pscr01.version=$(VERSION)
 	cp android/companion/build/outputs/apk/release/companion-release.apk build/SCR01TrayCompanion.apk
 	# The disk image build bundles both, to offer the update to an older companion.
 	echo $(VERSION) > build/SCR01TrayCompanion.version

@@ -25,6 +25,8 @@ type smsApp struct {
 	sendErr error
 	marked  []int64
 	nextID  int64
+	// limit: honour the request's limit (newest first), as the app does.
+	limit bool
 }
 
 func newSMSApp() *smsApp {
@@ -43,11 +45,20 @@ func (a *smsApp) Messages(_ context.Context, request *pb.HostMessagesRequest) ([
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []*pb.SmsMessage
+	byID := len(request.Ids) > 0 || len(request.MmsIds) > 0
 	for i := len(a.rows) - 1; i >= 0; i-- {
 		m := a.rows[i]
-		if len(request.Ids) > 0 {
+		isMMS := m.Kind == pb.MessageKind_MESSAGE_KIND_MMS
+		if isMMS && !request.IncludeMms {
+			continue
+		}
+		if byID {
+			ids := request.Ids
+			if isMMS {
+				ids = request.MmsIds
+			}
 			found := false
-			for _, id := range request.Ids {
+			for _, id := range ids {
 				found = found || id == m.Id
 			}
 			if !found {
@@ -58,6 +69,9 @@ func (a *smsApp) Messages(_ context.Context, request *pb.HostMessagesRequest) ([
 			continue
 		}
 		out = append(out, proto.Clone(m).(*pb.SmsMessage))
+		if a.limit && !byID && request.Limit > 0 && len(out) >= int(request.Limit) {
+			break
+		}
 	}
 	return out, nil
 }

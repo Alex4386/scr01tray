@@ -2,7 +2,7 @@
 
 > This note may be out of date. The source comes first: read it before acting on anything here.
 
-Written 2026-12-12, while moving the app's logic into Go. Updated 2026-12-14 (connection modes, SMS, call push, review fixes; then saved connections, stream and dial locking, foreground clients; then stale-refresh guards and concurrent stream close).
+Written 2026-12-12, while moving the app's logic into Go. Updated 2026-12-15 (SIP section, then MMS and SIP review fixes, then VoLTE Calls and ReregisterIms); 2026-12-14 (connection modes, SMS, call push, review fixes; then saved connections, stream and dial locking, foreground clients; then stale-refresh guards and concurrent stream close).
 
 ## Layout
 
@@ -26,7 +26,7 @@ Clients are thin; the rules live in Go.
 | `internal/companion/` | gRPC server on the SCR01 | `companion` |
 | `internal/companion/terminal.go` | PTY shell (`creack/pty`) | `terminal` |
 | `internal/companion/root.go` | `su` detection at runtime; root shell | `root` |
-| `internal/companion/callaudio*.go`, `voicesetup.go` | Call audio engine, the `CallAudio` RPC, voice setup | `companion` |
+| `internal/companion/callaudio*.go`, `voicesetup.go`, `imsreregister.go` | Call audio engine, the `CallAudio` RPC, voice setup, `ReregisterIms` | `companion` |
 | `internal/voice/` | Call audio logic: RTP, AMR-WB framing, jitter buffer, mixer, mode choice, pacing, setup commands | none |
 | `internal/rtprelay/` | The voice helper's pipe protocol; the helper itself (`serve_linux.go`, `guard_linux.go`) | none; helper `linux` |
 | `cmd/libscr01tray/` | The library every app links: C ABI (`main.go`), JNI (`jni.go`) | as built |
@@ -365,6 +365,27 @@ Two-way audio of the SCR01's VoLTE calls, with root only. Written 2026-12-13. An
 - It runs while idle: 5 s after the engine starts, every 60 s, after a call ends, when root is granted, and when the helper reports a new IMS pid (kick only).
 - Then the codec self-test (once per helper), the keepalive, and arm.
 
+### VoLTE Calls and Re-register
+
+- `CallPolicy.volte_setup` (`optional`; unset means on, so older installs keep the setup). `netmode.VoLTESetup` reads it; `AudioConfig.VoLTESetup` gives it to the engine.
+- Off: each pass only runs `voiceSetup.check` (the probe, read only): no overlay, no IMS switch writes, no persist steps, no kicks. Nothing is undone. The detail starts "VoLTE Calls is off". Call audio still arms when the probe says the setup is there. Enable SMS's steps (`Messaging.AfterSetup`) still run and can kick or restart Samsung IMS; the setting's text says so.
+- Turned on: the policy store's hook (`internal/core/host.go`) calls `CallAudio.PolicyChanged`, which wakes a pass at once; `voiceSetup.resume` makes it check persist and kick IMS again.
+- `ReregisterIms` (`internal/companion/imsreregister.go`, root only):
+  1. The setup's kick, then up to 20 s for IMS to register.
+  2. Then `voice.IMSRestartCommand`: kills `com.sec.imsservice` by pid after checking `/proc/<pid>/cmdline`. It is persistent and Android starts it again. A new IMS is kicked once; up to 40 s.
+  3. Only with `restart_phone`: `voice.PhoneRestartCommand` (com.android.phone), up to 40 s.
+  - Never system_server, zygote or anything that restarts Android: a soft reboot breaks the companion's root process.
+  - Both kills run inside `netmode.GuardedCommand` (every `mCallState=0` in the same root shell); `busy=1` stops it with "A call came in: stopped". VoLTE Calls and the call are checked again before each kill; turned off mid-run it stops ("VoLTE Calls was turned off: stopped").
+  - Each restart (IMS, phone) happens at most once per 5 minutes (`restartCooldown`); within it Re-register only kicks and says so.
+  - Waits are wall-clock and poll cheap reads (`pidof com.sec.imsservice`, `netmode.WaitCommand`). With up to 30 s waiting for the setup's slot, the whole stays under the 180 s client timeout.
+  - FAILED_PRECONDITION during a call or ringing, without root, or with VoLTE Calls off. ABORTED while another runs. UNAVAILABLE when the setup's slot stays busy for 30 s.
+  - It holds the same slot as the setup pass and Enable SMS's steps (`CallAudio.setupLock`), so none of them run together.
+  - The answer has the `CellularNetwork` after it (Network's cache dropped), `registered`, `detail`, `restarted_ims`, `restarted_phone`, and `can_restart_phone` (Samsung IMS was restarted, now or within the cooldown, and IMS is still not registered).
+- `CellularNetwork.ims_known`: whether `ims_registered` was read. False shows "Unknown", not "Not registered".
+- `Capabilities.ims_reregister` says both are served; `Capabilities.voice_setup_detail` is `CallAudio.VoiceSetup`'s detail when not done.
+- Core: `companion.reregisterIms` (`CompanionCallRequest.restart_phone`, 180 s). Companion app: `host.voice` (`HostVoiceState`), `host.setCallPolicy`, `host.reregisterIms`; these return the status message alone (no "rpc error:" prefix).
+- Apps: Settings › Companion › Calls, at the top when `ims_reregister`: the VoLTE Calls switch, IMS ("Registered · LTE", "Registered · 5G", "Not registered", "Unknown", with the setup detail), Re-register, and Restart Phone Service (confirmed) only when the answer has `can_restart_phone`. The Mac and iPhone keep the running state and last result on `ADBMonitor`. The companion's screen has the same under VoLTE Calls.
+
 ### The engine
 
 - `companion.CallAudio`, made once at the first `host.start` with root support; it outlives server restarts. `host.stop` stops it and closes the helper's stdin.
@@ -378,7 +399,7 @@ Two-way audio of the SCR01's VoLTE calls, with root only. Written 2026-12-13. An
 - If the root check (`su -c id`, every 60 s) fails during a call, the helper is kept; it is closed on a later pass with no call.
 - Readiness: `Capabilities.call_audio` and `call_audio_detail`, and the same in `HostStateResponse`: root, the helper running, setup done, codecs tested, armed.
   A failed arm stays as the reason until an arm works ("Needs KernelSU's or Magisk's resetprop", "Couldn't set up call audio: <errno>"). Settings › Companion shows it.
-- The companion's `onDestroy` closes any codecs left open (`AmrWbCodecs.closeAll`).
+- The companion's `onDestroy` closes any codecs left open (`AudioCodecs.closeAll`).
 - A pass that a call interrupts keeps the last pass's result, so a call that rings during setup is not taken for one without call audio. If `m` cannot be written, joins fail at once with "Couldn't start call audio".
 - Logs: on Android the library's `log` goes to logcat, tag `SCR01Voice`, 7+ digit runs masked (`cmd/libscr01tray/log_android.go`). The engine logs call state changes, why media did not start, joins and their outcome, setup changes, the session's first packet, length histogram and counters, and the helper's stats. See `call-audio-debug.md`.
 
@@ -395,18 +416,25 @@ Two-way audio of the SCR01's VoLTE calls, with root only. Written 2026-12-13. An
 
 - Go: `internal/voice/` (all of the logic, with tests), `internal/rtprelay/` (pipe protocol, helper, property guard), `internal/companion/callaudio.go`, `callaudio_rpc.go`, `voicesetup.go`, `voicehelper_root.go`, `autoanswer.go`, `callpolicy.go`, `internal/core/host.go` (`hostCodecs`), `cmd/scr01pty` (`voice` mode).
 - Proto: `companion.proto` (`CallAudio`, `Capabilities.call_audio`, `Call.call_audio`, `auto_answer_*`, `CallPolicy`), `host.proto` (codec ops).
-- Kotlin: `AmrWbCodecs.kt` (MediaCodec), `AppHost.kt` (codec ops), `CompanionService.kt` (overlay copy, close on destroy).
+- Kotlin: `AudioCodecs.kt` (MediaCodec: AMR-WB and Opus, codec list), `AppHost.kt` (codec ops), `CompanionService.kt` (overlay copy, close on destroy).
 - Swift: `Services/CallAudio.swift`, `CallAudioEngine.swift`, `PCMRing.swift`, `Views/InCallControls.swift`, `CallBanner.swift`, `CallViews.swift`, `ADB/ADBMonitor.swift`.
 
 ## Text messages
 
 The companion as the SCR01's SMS app: see `text-messages.md`.
 
-- Go: `internal/companion/messages.go` (RPCs), `messaging.go` (Enable SMS and the state clients see), `smssetup.go` (the device steps), `internal/voice/sms.go` (their commands), `internal/model/messages.go` (length, recipients), `internal/mms` (WAP push notifications, decoded only).
+- Go: `internal/companion/messages.go` (RPCs), `messaging.go` (Enable SMS and the state clients see), `smssetup.go` (the device steps), `internal/voice/sms.go` (their commands), `internal/model/messages.go` (length, recipients), `internal/mms` (PDUs: notification, retrieve-conf, send-req, send-conf, acknowledgements; the size budget, SMS or MMS, the Telephony rows, status meanings, the MMS APN commands), `internal/companion/mms.go` (the MMS service: receive, download, send, results, the 10-minute scan), `mms_rpc.go` (`GetMessagePart`, `UploadAttachment`, `DownloadMessage`, `DeleteMessages`), `uploads.go`, `mmsapn.go` (Set Up MMS APN), `internal/core/mms.go` (client upload and part joining).
+- The MMS service is made once per process at the first `host.start` (like `Messaging`) and outlives servers; `host.mmsReceived` and `host.mmsResult` reach it. The app's MMS side is `companion.MMSHost` (`appMessages` in `internal/core/host.go`, host ops 18-26).
+  - `HOST_OP_MMS_FIND` must answer every field (Go downloads from its content location, transaction id and sub id), and every notification gets a notifyresp (Deferred when not retrieved). More in `mms.md`.
 - The steps run in the call audio engine's pass (`CallAudio.afterSetup` -> `Messaging.AfterSetup`), after the voice setup, while idle. The overlay's SMS variant (`voice-sms-cinnamon.apk`, `config_sms_capable` too) is bound by the voice setup while Enable SMS is on.
   - They run last, after the keepalive and arming, so call audio is ready while they wait (role list up to 15 s, IMS restart and registration up to minutes).
   - They run without the voice helper too (it failed, or waits for its retry): Enable SMS, and turning it off, don't depend on it.
 - Turning off (`smsSetup.off`): SMS over IMS, the role, the permissions, then the overlay. The `applied` marker is cleared only when a fresh probe finds nothing left to undo (`leftToUndo`); a failed step keeps it, and the next pass tries again. `SMSRoleRestoreCommand` removes the `.orig` files only after `remove-role-holder` worked.
+
+## SIP (companion)
+
+- A SIP registrar and trunk on the companion (root build, off by default) carries VoLTE calls to SIP phones and PBXs: `internal/sip/` (our own stack), `internal/voice/bridge.go` (AMR-WB passthrough or transcoding to Opus, G.722, G.711), `internal/companion/sip*.go`, `internal/core/sip.go`, `sip.proto`. More in `sip-trunk.md`.
+- Codecs toward SIP, closest to the VoLTE call's AMR-WB first: AMR-WB (passed through), EVS (passed through, only when the call is EVS), Opus and G.722 (16 kHz, transcoded), G.711. Passthrough keeps the IMS timing; leaving it in one direction turns the PCM path on, so the other direction leaves it too.
 
 ## Call push (companion)
 
@@ -467,7 +495,7 @@ On 5G SA, LG U+ calls fall back to LTE (EPS fallback). An outgoing call placed o
 - `RadioMetrics.access` (`internal/android/parse.go`) is read only and also reaches the ADB route. Setting the mode needs the companion with root.
 - Apps: Settings › Companion (macOS and iOS, signed in, companion with `call_policy`):
   - Cellular Network: "Now" (RAT, and "VoLTE" when IMS is registered), the mode picker (5G and LTE, LTE Only, 5G Only after a confirmation; an unknown saved mode shows as Other), and the hold while one is on. The footer gives the companion's reason when it can't set the mode. `CellularNetworkSection` in `Views/CallSettingsViews.swift`.
-  - Calls (only when this device can call): Use LTE for Outgoing Calls, Return to 5G SA After a Call, Answer Automatically and its delay. `CallPolicySection`.
+  - Calls (only when this device can call): VoLTE Calls, IMS and Re-register (see VoLTE Calls and Re-register), Use LTE for Outgoing Calls, Return to 5G SA After a Call, Answer Automatically and its delay. `CallPolicySection`.
   - The call card shows "Switching to LTE…" with Cancel while PREPARING.
 - Code: `internal/netmode` (pure: modes, masks, parsing, commands), `internal/companion/network.go`, `network_rpc.go`, `calls.go` (PREPARING), `internal/core/host.go` (made once per process, fed with every call).
 

@@ -122,6 +122,30 @@ const (
 	HostOp_HOST_OP_MARK_READ HostOp = 16
 	// Nothing in, HostRoleRefreshResponse out: flip the RoleRefresh alias.
 	HostOp_HOST_OP_SMS_ROLE_REFRESH HostOp = 17
+	// Empty in, HostMmsConfigResponse out: the carrier's MMS settings and our numbers.
+	HostOp_HOST_OP_MMS_CONFIG HostOp = 18
+	// HostMmsStoreRequest in, HostMmsStoreResponse out: write an MMS row (pdu, addr, part).
+	HostOp_HOST_OP_MMS_STORE HostOp = 19
+	// HostMmsSendRequest in, Empty out: SmsManager.sendMultimediaMessage with the file.
+	// The result comes back through host.mmsResult.
+	HostOp_HOST_OP_MMS_SEND HostOp = 20
+	// HostMmsDownloadRequest in, Empty out: SmsManager.downloadMultimediaMessage into the
+	// file. The result comes back through host.mmsResult.
+	HostOp_HOST_OP_MMS_DOWNLOAD HostOp = 21
+	// HostMmsUpdateRequest in, Empty out.
+	HostOp_HOST_OP_MMS_UPDATE HostOp = 22
+	// HostMmsPartDataRequest in, HostMmsPartDataResponse out. NOT_FOUND: an error that
+	// says "not found".
+	HostOp_HOST_OP_MMS_PART_DATA HostOp = 23
+	// HostDeleteMessagesRequest in, DeleteMessagesResponse out.
+	HostOp_HOST_OP_DELETE_MESSAGES HostOp = 24
+	// HostThreadIdRequest in, HostThreadIdResponse out: getOrCreateThreadId for a set.
+	HostOp_HOST_OP_THREAD_ID HostOp = 25
+	// HostMmsFindRequest in, HostMmsFindResponse out: an MMS row by content location,
+	// transaction id or message id (id 0 when none).
+	HostOp_HOST_OP_MMS_FIND HostOp = 26
+	// Empty in, HostCodecListResponse out: the codec kinds MediaCodec has.
+	HostOp_HOST_OP_CODEC_LIST HostOp = 27
 )
 
 // Enum value maps for HostOp.
@@ -145,6 +169,16 @@ var (
 		15: "HOST_OP_SEND_SMS",
 		16: "HOST_OP_MARK_READ",
 		17: "HOST_OP_SMS_ROLE_REFRESH",
+		18: "HOST_OP_MMS_CONFIG",
+		19: "HOST_OP_MMS_STORE",
+		20: "HOST_OP_MMS_SEND",
+		21: "HOST_OP_MMS_DOWNLOAD",
+		22: "HOST_OP_MMS_UPDATE",
+		23: "HOST_OP_MMS_PART_DATA",
+		24: "HOST_OP_DELETE_MESSAGES",
+		25: "HOST_OP_THREAD_ID",
+		26: "HOST_OP_MMS_FIND",
+		27: "HOST_OP_CODEC_LIST",
 	}
 	HostOp_value = map[string]int32{
 		"HOST_OP_UNSPECIFIED":      0,
@@ -165,6 +199,16 @@ var (
 		"HOST_OP_SEND_SMS":         15,
 		"HOST_OP_MARK_READ":        16,
 		"HOST_OP_SMS_ROLE_REFRESH": 17,
+		"HOST_OP_MMS_CONFIG":       18,
+		"HOST_OP_MMS_STORE":        19,
+		"HOST_OP_MMS_SEND":         20,
+		"HOST_OP_MMS_DOWNLOAD":     21,
+		"HOST_OP_MMS_UPDATE":       22,
+		"HOST_OP_MMS_PART_DATA":    23,
+		"HOST_OP_DELETE_MESSAGES":  24,
+		"HOST_OP_THREAD_ID":        25,
+		"HOST_OP_MMS_FIND":         26,
+		"HOST_OP_CODEC_LIST":       27,
 	}
 )
 
@@ -201,6 +245,11 @@ const (
 	HostCodecOpenRequest_KIND_UNSPECIFIED    HostCodecOpenRequest_Kind = 0
 	HostCodecOpenRequest_KIND_AMR_WB_DECODER HostCodecOpenRequest_Kind = 1
 	HostCodecOpenRequest_KIND_AMR_WB_ENCODER HostCodecOpenRequest_Kind = 2
+	// Opus (MIMETYPE_AUDIO_OPUS), for SIP. Decoder input: one Opus packet; output PCM16
+	// at output_sample_rate. Encoder input: 20 ms of PCM16 at sample_rate; output: Opus
+	// packets (the first codec-config output dropped).
+	HostCodecOpenRequest_KIND_OPUS_DECODER HostCodecOpenRequest_Kind = 3
+	HostCodecOpenRequest_KIND_OPUS_ENCODER HostCodecOpenRequest_Kind = 4
 )
 
 // Enum value maps for HostCodecOpenRequest_Kind.
@@ -209,11 +258,15 @@ var (
 		0: "KIND_UNSPECIFIED",
 		1: "KIND_AMR_WB_DECODER",
 		2: "KIND_AMR_WB_ENCODER",
+		3: "KIND_OPUS_DECODER",
+		4: "KIND_OPUS_ENCODER",
 	}
 	HostCodecOpenRequest_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":    0,
 		"KIND_AMR_WB_DECODER": 1,
 		"KIND_AMR_WB_ENCODER": 2,
+		"KIND_OPUS_DECODER":   3,
+		"KIND_OPUS_ENCODER":   4,
 	}
 )
 
@@ -242,6 +295,61 @@ func (x HostCodecOpenRequest_Kind) Number() protoreflect.EnumNumber {
 // Deprecated: Use HostCodecOpenRequest_Kind.Descriptor instead.
 func (HostCodecOpenRequest_Kind) EnumDescriptor() ([]byte, []int) {
 	return file_scr01_v1_host_proto_rawDescGZIP(), []int{10, 0}
+}
+
+type HostMmsSendRequest_Purpose int32
+
+const (
+	HostMmsSendRequest_PURPOSE_UNSPECIFIED HostMmsSendRequest_Purpose = 0
+	// An m-send-req of ours.
+	HostMmsSendRequest_PURPOSE_SEND_REQ HostMmsSendRequest_Purpose = 1
+	// m-notifyresp-ind after a download.
+	HostMmsSendRequest_PURPOSE_NOTIFY_RESP HostMmsSendRequest_Purpose = 2
+	// m-acknowledge-ind after a manual download.
+	HostMmsSendRequest_PURPOSE_ACKNOWLEDGE HostMmsSendRequest_Purpose = 3
+)
+
+// Enum value maps for HostMmsSendRequest_Purpose.
+var (
+	HostMmsSendRequest_Purpose_name = map[int32]string{
+		0: "PURPOSE_UNSPECIFIED",
+		1: "PURPOSE_SEND_REQ",
+		2: "PURPOSE_NOTIFY_RESP",
+		3: "PURPOSE_ACKNOWLEDGE",
+	}
+	HostMmsSendRequest_Purpose_value = map[string]int32{
+		"PURPOSE_UNSPECIFIED": 0,
+		"PURPOSE_SEND_REQ":    1,
+		"PURPOSE_NOTIFY_RESP": 2,
+		"PURPOSE_ACKNOWLEDGE": 3,
+	}
+)
+
+func (x HostMmsSendRequest_Purpose) Enum() *HostMmsSendRequest_Purpose {
+	p := new(HostMmsSendRequest_Purpose)
+	*p = x
+	return p
+}
+
+func (x HostMmsSendRequest_Purpose) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HostMmsSendRequest_Purpose) Descriptor() protoreflect.EnumDescriptor {
+	return file_scr01_v1_host_proto_enumTypes[3].Descriptor()
+}
+
+func (HostMmsSendRequest_Purpose) Type() protoreflect.EnumType {
+	return &file_scr01_v1_host_proto_enumTypes[3]
+}
+
+func (x HostMmsSendRequest_Purpose) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HostMmsSendRequest_Purpose.Descriptor instead.
+func (HostMmsSendRequest_Purpose) EnumDescriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{38, 0}
 }
 
 // host.start: serve on the SCR01's Wi‑Fi side. Stops a server already running.
@@ -861,9 +969,18 @@ func (x *HostAnswerCallResponse) GetAnswered() bool {
 type HostCodecOpenRequest struct {
 	state protoimpl.MessageState    `protogen:"open.v1"`
 	Kind  HostCodecOpenRequest_Kind `protobuf:"varint,1,opt,name=kind,proto3,enum=scr01.v1.HostCodecOpenRequest_Kind" json:"kind,omitempty"`
-	// Encoder only: bits per second, one of AMR-WB's modes 0-8 (6600, 8850, 12650, 14250,
-	// 15850, 18250, 19850, 23050, 23850); 0 means 12650.
-	BitRate       int32 `protobuf:"varint,2,opt,name=bit_rate,json=bitRate,proto3" json:"bit_rate,omitempty"`
+	// Encoder only: bits per second. AMR-WB: one of its modes 0-8 (6600, 8850, 12650,
+	// 14250, 15850, 18250, 19850, 23050, 23850); 0 means 12650. Opus: 0 means 24000.
+	BitRate int32 `protobuf:"varint,2,opt,name=bit_rate,json=bitRate,proto3" json:"bit_rate,omitempty"`
+	// Opus: 16000.
+	SampleRate int32 `protobuf:"varint,3,opt,name=sample_rate,json=sampleRate,proto3" json:"sample_rate,omitempty"`
+	// Opus: 1.
+	Channels int32 `protobuf:"varint,4,opt,name=channels,proto3" json:"channels,omitempty"`
+	// Opus decoder: csd-0, the OpusHead (RFC 7845 section 5.1).
+	Csd0 []byte `protobuf:"bytes,5,opt,name=csd0,proto3" json:"csd0,omitempty"`
+	// Opus decoder: csd-1 (pre-skip) and csd-2 (seek pre-roll), in nanoseconds.
+	CodecDelayNs  int64 `protobuf:"varint,6,opt,name=codec_delay_ns,json=codecDelayNs,proto3" json:"codec_delay_ns,omitempty"`
+	SeekPrerollNs int64 `protobuf:"varint,7,opt,name=seek_preroll_ns,json=seekPrerollNs,proto3" json:"seek_preroll_ns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -912,13 +1029,51 @@ func (x *HostCodecOpenRequest) GetBitRate() int32 {
 	return 0
 }
 
+func (x *HostCodecOpenRequest) GetSampleRate() int32 {
+	if x != nil {
+		return x.SampleRate
+	}
+	return 0
+}
+
+func (x *HostCodecOpenRequest) GetChannels() int32 {
+	if x != nil {
+		return x.Channels
+	}
+	return 0
+}
+
+func (x *HostCodecOpenRequest) GetCsd0() []byte {
+	if x != nil {
+		return x.Csd0
+	}
+	return nil
+}
+
+func (x *HostCodecOpenRequest) GetCodecDelayNs() int64 {
+	if x != nil {
+		return x.CodecDelayNs
+	}
+	return 0
+}
+
+func (x *HostCodecOpenRequest) GetSeekPrerollNs() int64 {
+	if x != nil {
+		return x.SeekPrerollNs
+	}
+	return 0
+}
+
 type HostCodecOpenResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	// MediaCodec's name, e.g. c2.android.amrwb.decoder.
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Decoders: the PCM rate of the output (INFO_OUTPUT_FORMAT_CHANGED or the input
+	// format's); 0 when not known yet (Go then takes the configured rate).
+	OutputSampleRate int32 `protobuf:"varint,3,opt,name=output_sample_rate,json=outputSampleRate,proto3" json:"output_sample_rate,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *HostCodecOpenResponse) Reset() {
@@ -965,6 +1120,67 @@ func (x *HostCodecOpenResponse) GetName() string {
 	return ""
 }
 
+func (x *HostCodecOpenResponse) GetOutputSampleRate() int32 {
+	if x != nil {
+		return x.OutputSampleRate
+	}
+	return 0
+}
+
+// HOST_OP_CODEC_LIST: which codec kinds the app can open (MediaCodecList, REGULAR_CODECS).
+type HostCodecListResponse struct {
+	state protoimpl.MessageState      `protogen:"open.v1"`
+	Kinds []HostCodecOpenRequest_Kind `protobuf:"varint,1,rep,packed,name=kinds,proto3,enum=scr01.v1.HostCodecOpenRequest_Kind" json:"kinds,omitempty"`
+	// Their MediaCodec names, for the log.
+	Names         []string `protobuf:"bytes,2,rep,name=names,proto3" json:"names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostCodecListResponse) Reset() {
+	*x = HostCodecListResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostCodecListResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostCodecListResponse) ProtoMessage() {}
+
+func (x *HostCodecListResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostCodecListResponse.ProtoReflect.Descriptor instead.
+func (*HostCodecListResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *HostCodecListResponse) GetKinds() []HostCodecOpenRequest_Kind {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+func (x *HostCodecListResponse) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
 type HostCodecProcessRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -978,7 +1194,7 @@ type HostCodecProcessRequest struct {
 
 func (x *HostCodecProcessRequest) Reset() {
 	*x = HostCodecProcessRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[12]
+	mi := &file_scr01_v1_host_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -990,7 +1206,7 @@ func (x *HostCodecProcessRequest) String() string {
 func (*HostCodecProcessRequest) ProtoMessage() {}
 
 func (x *HostCodecProcessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[12]
+	mi := &file_scr01_v1_host_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1003,7 +1219,7 @@ func (x *HostCodecProcessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCodecProcessRequest.ProtoReflect.Descriptor instead.
 func (*HostCodecProcessRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{12}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *HostCodecProcessRequest) GetId() int64 {
@@ -1031,7 +1247,7 @@ type HostCodecProcessResponse struct {
 
 func (x *HostCodecProcessResponse) Reset() {
 	*x = HostCodecProcessResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[13]
+	mi := &file_scr01_v1_host_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1043,7 +1259,7 @@ func (x *HostCodecProcessResponse) String() string {
 func (*HostCodecProcessResponse) ProtoMessage() {}
 
 func (x *HostCodecProcessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[13]
+	mi := &file_scr01_v1_host_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1056,7 +1272,7 @@ func (x *HostCodecProcessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCodecProcessResponse.ProtoReflect.Descriptor instead.
 func (*HostCodecProcessResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{13}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *HostCodecProcessResponse) GetOutput() [][]byte {
@@ -1075,7 +1291,7 @@ type HostCodecCloseRequest struct {
 
 func (x *HostCodecCloseRequest) Reset() {
 	*x = HostCodecCloseRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[14]
+	mi := &file_scr01_v1_host_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1087,7 +1303,7 @@ func (x *HostCodecCloseRequest) String() string {
 func (*HostCodecCloseRequest) ProtoMessage() {}
 
 func (x *HostCodecCloseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[14]
+	mi := &file_scr01_v1_host_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1100,7 +1316,7 @@ func (x *HostCodecCloseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCodecCloseRequest.ProtoReflect.Descriptor instead.
 func (*HostCodecCloseRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{14}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *HostCodecCloseRequest) GetId() int64 {
@@ -1119,7 +1335,7 @@ type HostPlaceCallRequest struct {
 
 func (x *HostPlaceCallRequest) Reset() {
 	*x = HostPlaceCallRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[15]
+	mi := &file_scr01_v1_host_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1131,7 +1347,7 @@ func (x *HostPlaceCallRequest) String() string {
 func (*HostPlaceCallRequest) ProtoMessage() {}
 
 func (x *HostPlaceCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[15]
+	mi := &file_scr01_v1_host_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1144,7 +1360,7 @@ func (x *HostPlaceCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostPlaceCallRequest.ProtoReflect.Descriptor instead.
 func (*HostPlaceCallRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{15}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *HostPlaceCallRequest) GetNumber() string {
@@ -1170,7 +1386,7 @@ type HostCallsResponse struct {
 
 func (x *HostCallsResponse) Reset() {
 	*x = HostCallsResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[16]
+	mi := &file_scr01_v1_host_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1182,7 +1398,7 @@ func (x *HostCallsResponse) String() string {
 func (*HostCallsResponse) ProtoMessage() {}
 
 func (x *HostCallsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[16]
+	mi := &file_scr01_v1_host_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1195,7 +1411,7 @@ func (x *HostCallsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCallsResponse.ProtoReflect.Descriptor instead.
 func (*HostCallsResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{16}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *HostCallsResponse) GetAvailable() bool {
@@ -1229,7 +1445,7 @@ type HostCallRequest struct {
 
 func (x *HostCallRequest) Reset() {
 	*x = HostCallRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[17]
+	mi := &file_scr01_v1_host_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1241,7 +1457,7 @@ func (x *HostCallRequest) String() string {
 func (*HostCallRequest) ProtoMessage() {}
 
 func (x *HostCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[17]
+	mi := &file_scr01_v1_host_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1254,7 +1470,7 @@ func (x *HostCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCallRequest.ProtoReflect.Descriptor instead.
 func (*HostCallRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{17}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *HostCallRequest) GetCall() *Call {
@@ -1273,7 +1489,7 @@ type HostUsageRequest struct {
 
 func (x *HostUsageRequest) Reset() {
 	*x = HostUsageRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[18]
+	mi := &file_scr01_v1_host_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1285,7 +1501,7 @@ func (x *HostUsageRequest) String() string {
 func (*HostUsageRequest) ProtoMessage() {}
 
 func (x *HostUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[18]
+	mi := &file_scr01_v1_host_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1298,7 +1514,7 @@ func (x *HostUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostUsageRequest.ProtoReflect.Descriptor instead.
 func (*HostUsageRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{18}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *HostUsageRequest) GetWindows() []*UsageWindowRequest {
@@ -1318,7 +1534,7 @@ type HostUsageResponse struct {
 
 func (x *HostUsageResponse) Reset() {
 	*x = HostUsageResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[19]
+	mi := &file_scr01_v1_host_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1330,7 +1546,7 @@ func (x *HostUsageResponse) String() string {
 func (*HostUsageResponse) ProtoMessage() {}
 
 func (x *HostUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[19]
+	mi := &file_scr01_v1_host_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1343,7 +1559,7 @@ func (x *HostUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostUsageResponse.ProtoReflect.Descriptor instead.
 func (*HostUsageResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{19}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *HostUsageResponse) GetBytes() []int64 {
@@ -1359,15 +1575,28 @@ type HostMessagesRequest struct {
 	ThreadId     int64                  `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	BeforeDateMs int64                  `protobuf:"varint,3,opt,name=before_date_ms,json=beforeDateMs,proto3" json:"before_date_ms,omitempty"`
 	AllBoxes     bool                   `protobuf:"varint,4,opt,name=all_boxes,json=allBoxes,proto3" json:"all_boxes,omitempty"`
-	// Only these SMS ids, when set.
-	Ids           []int64 `protobuf:"varint,5,rep,packed,name=ids,proto3" json:"ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// When ids or mms_ids is set, only those rows: SMS rows by ids, MMS rows by mms_ids
+	// (none of a kind whose list is empty).
+	Ids []int64 `protobuf:"varint,5,rep,packed,name=ids,proto3" json:"ids,omitempty"`
+	// MMS rows too (m_type 128, 130 and 132), merged with SMS by date. For an MMS row:
+	// kind MMS, mms_pending for m_type 130, raw_status = st, mms_status = resp_st (sent
+	// rows) or retr_st (received rows), 0 for null; mms_expiry_ms from exp; mms_size from
+	// m_size; subject; addresses = everyone but this SCR01 (the sender and the other
+	// recipients); address = the sender (inbox) or the first recipient; parts without
+	// SMIL; body empty (Go joins the text parts).
+	IncludeMms bool    `protobuf:"varint,6,opt,name=include_mms,json=includeMms,proto3" json:"include_mms,omitempty"`
+	MmsIds     []int64 `protobuf:"varint,7,rep,packed,name=mms_ids,json=mmsIds,proto3" json:"mms_ids,omitempty"`
+	// Image parts carry thumbnails, newest first, until thumbnail_budget is used.
+	IncludeThumbnails bool `protobuf:"varint,8,opt,name=include_thumbnails,json=includeThumbnails,proto3" json:"include_thumbnails,omitempty"`
+	// Bytes for all thumbnails together; 0 means 1 MiB.
+	ThumbnailBudget int64 `protobuf:"varint,9,opt,name=thumbnail_budget,json=thumbnailBudget,proto3" json:"thumbnail_budget,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *HostMessagesRequest) Reset() {
 	*x = HostMessagesRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[20]
+	mi := &file_scr01_v1_host_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1379,7 +1608,7 @@ func (x *HostMessagesRequest) String() string {
 func (*HostMessagesRequest) ProtoMessage() {}
 
 func (x *HostMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[20]
+	mi := &file_scr01_v1_host_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1392,7 +1621,7 @@ func (x *HostMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostMessagesRequest.ProtoReflect.Descriptor instead.
 func (*HostMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{20}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *HostMessagesRequest) GetLimit() int32 {
@@ -1430,6 +1659,34 @@ func (x *HostMessagesRequest) GetIds() []int64 {
 	return nil
 }
 
+func (x *HostMessagesRequest) GetIncludeMms() bool {
+	if x != nil {
+		return x.IncludeMms
+	}
+	return false
+}
+
+func (x *HostMessagesRequest) GetMmsIds() []int64 {
+	if x != nil {
+		return x.MmsIds
+	}
+	return nil
+}
+
+func (x *HostMessagesRequest) GetIncludeThumbnails() bool {
+	if x != nil {
+		return x.IncludeThumbnails
+	}
+	return false
+}
+
+func (x *HostMessagesRequest) GetThumbnailBudget() int64 {
+	if x != nil {
+		return x.ThumbnailBudget
+	}
+	return 0
+}
+
 type HostMessagesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Messages      []*SmsMessage          `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
@@ -1439,7 +1696,7 @@ type HostMessagesResponse struct {
 
 func (x *HostMessagesResponse) Reset() {
 	*x = HostMessagesResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[21]
+	mi := &file_scr01_v1_host_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1451,7 +1708,7 @@ func (x *HostMessagesResponse) String() string {
 func (*HostMessagesResponse) ProtoMessage() {}
 
 func (x *HostMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[21]
+	mi := &file_scr01_v1_host_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1464,7 +1721,7 @@ func (x *HostMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostMessagesResponse.ProtoReflect.Descriptor instead.
 func (*HostMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{21}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *HostMessagesResponse) GetMessages() []*SmsMessage {
@@ -1486,7 +1743,7 @@ type HostBootResponse struct {
 
 func (x *HostBootResponse) Reset() {
 	*x = HostBootResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[22]
+	mi := &file_scr01_v1_host_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1498,7 +1755,7 @@ func (x *HostBootResponse) String() string {
 func (*HostBootResponse) ProtoMessage() {}
 
 func (x *HostBootResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[22]
+	mi := &file_scr01_v1_host_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1511,7 +1768,7 @@ func (x *HostBootResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostBootResponse.ProtoReflect.Descriptor instead.
 func (*HostBootResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{22}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *HostBootResponse) GetAutoStart() bool {
@@ -1537,7 +1794,7 @@ type HostInstallRequest struct {
 
 func (x *HostInstallRequest) Reset() {
 	*x = HostInstallRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[23]
+	mi := &file_scr01_v1_host_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1549,7 +1806,7 @@ func (x *HostInstallRequest) String() string {
 func (*HostInstallRequest) ProtoMessage() {}
 
 func (x *HostInstallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[23]
+	mi := &file_scr01_v1_host_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1562,7 +1819,7 @@ func (x *HostInstallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostInstallRequest.ProtoReflect.Descriptor instead.
 func (*HostInstallRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{23}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *HostInstallRequest) GetPath() string {
@@ -1586,7 +1843,7 @@ type HostMessagingStateResponse struct {
 
 func (x *HostMessagingStateResponse) Reset() {
 	*x = HostMessagingStateResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[24]
+	mi := &file_scr01_v1_host_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1598,7 +1855,7 @@ func (x *HostMessagingStateResponse) String() string {
 func (*HostMessagingStateResponse) ProtoMessage() {}
 
 func (x *HostMessagingStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[24]
+	mi := &file_scr01_v1_host_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1611,7 +1868,7 @@ func (x *HostMessagingStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostMessagingStateResponse.ProtoReflect.Descriptor instead.
 func (*HostMessagingStateResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{24}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *HostMessagingStateResponse) GetDefaultPackage() string {
@@ -1666,7 +1923,7 @@ type HostConversationsRequest struct {
 
 func (x *HostConversationsRequest) Reset() {
 	*x = HostConversationsRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[25]
+	mi := &file_scr01_v1_host_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1678,7 +1935,7 @@ func (x *HostConversationsRequest) String() string {
 func (*HostConversationsRequest) ProtoMessage() {}
 
 func (x *HostConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[25]
+	mi := &file_scr01_v1_host_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1691,7 +1948,7 @@ func (x *HostConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostConversationsRequest.ProtoReflect.Descriptor instead.
 func (*HostConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{25}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *HostConversationsRequest) GetLimit() int32 {
@@ -1717,7 +1974,7 @@ type HostConversationsResponse struct {
 
 func (x *HostConversationsResponse) Reset() {
 	*x = HostConversationsResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[26]
+	mi := &file_scr01_v1_host_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1729,7 +1986,7 @@ func (x *HostConversationsResponse) String() string {
 func (*HostConversationsResponse) ProtoMessage() {}
 
 func (x *HostConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[26]
+	mi := &file_scr01_v1_host_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1742,7 +1999,7 @@ func (x *HostConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostConversationsResponse.ProtoReflect.Descriptor instead.
 func (*HostConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{26}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *HostConversationsResponse) GetConversations() []*Conversation {
@@ -1762,7 +2019,7 @@ type HostSendSmsRequest struct {
 
 func (x *HostSendSmsRequest) Reset() {
 	*x = HostSendSmsRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[27]
+	mi := &file_scr01_v1_host_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1774,7 +2031,7 @@ func (x *HostSendSmsRequest) String() string {
 func (*HostSendSmsRequest) ProtoMessage() {}
 
 func (x *HostSendSmsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[27]
+	mi := &file_scr01_v1_host_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1787,7 +2044,7 @@ func (x *HostSendSmsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostSendSmsRequest.ProtoReflect.Descriptor instead.
 func (*HostSendSmsRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{27}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *HostSendSmsRequest) GetAddress() string {
@@ -1816,7 +2073,7 @@ type HostSendSmsResponse struct {
 
 func (x *HostSendSmsResponse) Reset() {
 	*x = HostSendSmsResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[28]
+	mi := &file_scr01_v1_host_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1828,7 +2085,7 @@ func (x *HostSendSmsResponse) String() string {
 func (*HostSendSmsResponse) ProtoMessage() {}
 
 func (x *HostSendSmsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[28]
+	mi := &file_scr01_v1_host_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1841,7 +2098,7 @@ func (x *HostSendSmsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostSendSmsResponse.ProtoReflect.Descriptor instead.
 func (*HostSendSmsResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{28}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *HostSendSmsResponse) GetId() int64 {
@@ -1874,7 +2131,7 @@ type HostRoleRefreshResponse struct {
 
 func (x *HostRoleRefreshResponse) Reset() {
 	*x = HostRoleRefreshResponse{}
-	mi := &file_scr01_v1_host_proto_msgTypes[29]
+	mi := &file_scr01_v1_host_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1886,7 +2143,7 @@ func (x *HostRoleRefreshResponse) String() string {
 func (*HostRoleRefreshResponse) ProtoMessage() {}
 
 func (x *HostRoleRefreshResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[29]
+	mi := &file_scr01_v1_host_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1899,7 +2156,7 @@ func (x *HostRoleRefreshResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostRoleRefreshResponse.ProtoReflect.Descriptor instead.
 func (*HostRoleRefreshResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{29}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *HostRoleRefreshResponse) GetToggled() bool {
@@ -1909,17 +2166,22 @@ func (x *HostRoleRefreshResponse) GetToggled() bool {
 	return false
 }
 
-// host.mmsNotification: the WAP push's data, MmsNotification out.
+// host.mmsNotification: the WAP push's data, MmsNotification out (the fallback while the
+// server is not running). host.mmsReceived: HostMmsReceivedResponse out; Go stores the
+// row and queues the download.
 type HostMmsPushRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Pdu           []byte                 `protobuf:"bytes,1,opt,name=pdu,proto3" json:"pdu,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Pdu   []byte                 `protobuf:"bytes,1,opt,name=pdu,proto3" json:"pdu,omitempty"`
+	SubId int32                  `protobuf:"varint,2,opt,name=sub_id,json=subId,proto3" json:"sub_id,omitempty"`
+	// The push's originating address, when the intent has one.
+	Address       string `protobuf:"bytes,3,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *HostMmsPushRequest) Reset() {
 	*x = HostMmsPushRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[30]
+	mi := &file_scr01_v1_host_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1931,7 +2193,7 @@ func (x *HostMmsPushRequest) String() string {
 func (*HostMmsPushRequest) ProtoMessage() {}
 
 func (x *HostMmsPushRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[30]
+	mi := &file_scr01_v1_host_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1944,7 +2206,7 @@ func (x *HostMmsPushRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostMmsPushRequest.ProtoReflect.Descriptor instead.
 func (*HostMmsPushRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{30}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *HostMmsPushRequest) GetPdu() []byte {
@@ -1952,6 +2214,1513 @@ func (x *HostMmsPushRequest) GetPdu() []byte {
 		return x.Pdu
 	}
 	return nil
+}
+
+func (x *HostMmsPushRequest) GetSubId() int32 {
+	if x != nil {
+		return x.SubId
+	}
+	return 0
+}
+
+func (x *HostMmsPushRequest) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+type HostMmsReceivedResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The m_type=130 row; 0 when the push was a duplicate or not a notification.
+	Id             int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	QueuedDownload bool  `protobuf:"varint,2,opt,name=queued_download,json=queuedDownload,proto3" json:"queued_download,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HostMmsReceivedResponse) Reset() {
+	*x = HostMmsReceivedResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsReceivedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsReceivedResponse) ProtoMessage() {}
+
+func (x *HostMmsReceivedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsReceivedResponse.ProtoReflect.Descriptor instead.
+func (*HostMmsReceivedResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *HostMmsReceivedResponse) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *HostMmsReceivedResponse) GetQueuedDownload() bool {
+	if x != nil {
+		return x.QueuedDownload
+	}
+	return false
+}
+
+type HostMmsConfigResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	SubId int32                  `protobuf:"varint,1,opt,name=sub_id,json=subId,proto3" json:"sub_id,omitempty"`
+	// SmsManager carrier config: maxMessageSize and the image size.
+	MaxMessageSize int64 `protobuf:"varint,2,opt,name=max_message_size,json=maxMessageSize,proto3" json:"max_message_size,omitempty"`
+	MaxImageWidth  int32 `protobuf:"varint,3,opt,name=max_image_width,json=maxImageWidth,proto3" json:"max_image_width,omitempty"`
+	MaxImageHeight int32 `protobuf:"varint,4,opt,name=max_image_height,json=maxImageHeight,proto3" json:"max_image_height,omitempty"`
+	// What Android would send (only logged as set or empty).
+	UserAgent string `protobuf:"bytes,5,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	UaprofUrl string `protobuf:"bytes,6,opt,name=uaprof_url,json=uaprofUrl,proto3" json:"uaprof_url,omitempty"`
+	// enabledNotifyWapMMSC: the m-notifyresp-ind goes to the content location.
+	NotifyWapMmsc bool `protobuf:"varint,7,opt,name=notify_wap_mmsc,json=notifyWapMmsc,proto3" json:"notify_wap_mmsc,omitempty"`
+	// getLine1Number(): our own numbers, to leave out of group participants.
+	OwnNumbers []string `protobuf:"bytes,8,rep,name=own_numbers,json=ownNumbers,proto3" json:"own_numbers,omitempty"`
+	// TelephonyManager.isDataEnabled().
+	MobileData    bool `protobuf:"varint,9,opt,name=mobile_data,json=mobileData,proto3" json:"mobile_data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsConfigResponse) Reset() {
+	*x = HostMmsConfigResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsConfigResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsConfigResponse) ProtoMessage() {}
+
+func (x *HostMmsConfigResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsConfigResponse.ProtoReflect.Descriptor instead.
+func (*HostMmsConfigResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *HostMmsConfigResponse) GetSubId() int32 {
+	if x != nil {
+		return x.SubId
+	}
+	return 0
+}
+
+func (x *HostMmsConfigResponse) GetMaxMessageSize() int64 {
+	if x != nil {
+		return x.MaxMessageSize
+	}
+	return 0
+}
+
+func (x *HostMmsConfigResponse) GetMaxImageWidth() int32 {
+	if x != nil {
+		return x.MaxImageWidth
+	}
+	return 0
+}
+
+func (x *HostMmsConfigResponse) GetMaxImageHeight() int32 {
+	if x != nil {
+		return x.MaxImageHeight
+	}
+	return 0
+}
+
+func (x *HostMmsConfigResponse) GetUserAgent() string {
+	if x != nil {
+		return x.UserAgent
+	}
+	return ""
+}
+
+func (x *HostMmsConfigResponse) GetUaprofUrl() string {
+	if x != nil {
+		return x.UaprofUrl
+	}
+	return ""
+}
+
+func (x *HostMmsConfigResponse) GetNotifyWapMmsc() bool {
+	if x != nil {
+		return x.NotifyWapMmsc
+	}
+	return false
+}
+
+func (x *HostMmsConfigResponse) GetOwnNumbers() []string {
+	if x != nil {
+		return x.OwnNumbers
+	}
+	return nil
+}
+
+func (x *HostMmsConfigResponse) GetMobileData() bool {
+	if x != nil {
+		return x.MobileData
+	}
+	return false
+}
+
+// One content://mms/<id>/addr row.
+type HostMmsAddress struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Address string                 `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+	// PduHeaders: 137 FROM, 151 TO, 130 CC, 129 BCC.
+	Type          int32 `protobuf:"varint,2,opt,name=type,proto3" json:"type,omitempty"`
+	Charset       int32 `protobuf:"varint,3,opt,name=charset,proto3" json:"charset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsAddress) Reset() {
+	*x = HostMmsAddress{}
+	mi := &file_scr01_v1_host_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsAddress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsAddress) ProtoMessage() {}
+
+func (x *HostMmsAddress) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsAddress.ProtoReflect.Descriptor instead.
+func (*HostMmsAddress) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *HostMmsAddress) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *HostMmsAddress) GetType() int32 {
+	if x != nil {
+		return x.Type
+	}
+	return 0
+}
+
+func (x *HostMmsAddress) GetCharset() int32 {
+	if x != nil {
+		return x.Charset
+	}
+	return 0
+}
+
+// One content://mms/part row to write: text and SMIL go in text, others in data.
+type HostMmsPartRow struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Seq             int32                  `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	ContentType     string                 `protobuf:"bytes,2,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Name            string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Charset         int32                  `protobuf:"varint,4,opt,name=charset,proto3" json:"charset,omitempty"`
+	ContentId       string                 `protobuf:"bytes,5,opt,name=content_id,json=contentId,proto3" json:"content_id,omitempty"`
+	ContentLocation string                 `protobuf:"bytes,6,opt,name=content_location,json=contentLocation,proto3" json:"content_location,omitempty"`
+	Text            string                 `protobuf:"bytes,7,opt,name=text,proto3" json:"text,omitempty"`
+	Data            []byte                 `protobuf:"bytes,8,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *HostMmsPartRow) Reset() {
+	*x = HostMmsPartRow{}
+	mi := &file_scr01_v1_host_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsPartRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsPartRow) ProtoMessage() {}
+
+func (x *HostMmsPartRow) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsPartRow.ProtoReflect.Descriptor instead.
+func (*HostMmsPartRow) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *HostMmsPartRow) GetSeq() int32 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *HostMmsPartRow) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *HostMmsPartRow) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HostMmsPartRow) GetCharset() int32 {
+	if x != nil {
+		return x.Charset
+	}
+	return 0
+}
+
+func (x *HostMmsPartRow) GetContentId() string {
+	if x != nil {
+		return x.ContentId
+	}
+	return ""
+}
+
+func (x *HostMmsPartRow) GetContentLocation() string {
+	if x != nil {
+		return x.ContentLocation
+	}
+	return ""
+}
+
+func (x *HostMmsPartRow) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *HostMmsPartRow) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// An MMS row to insert into content://mms, with its addr and part rows.
+type HostMmsStoreRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// msg_box: 1 inbox, 2 sent, 4 outbox.
+	Box int32 `protobuf:"varint,1,opt,name=box,proto3" json:"box,omitempty"`
+	// m_type: 128 send-req, 130 notification-ind, 132 retrieve-conf.
+	MessageType     int32             `protobuf:"varint,2,opt,name=message_type,json=messageType,proto3" json:"message_type,omitempty"`
+	DateS           int64             `protobuf:"varint,3,opt,name=date_s,json=dateS,proto3" json:"date_s,omitempty"`
+	DateSentS       int64             `protobuf:"varint,4,opt,name=date_sent_s,json=dateSentS,proto3" json:"date_sent_s,omitempty"`
+	MessageId       string            `protobuf:"bytes,5,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	TransactionId   string            `protobuf:"bytes,6,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	ContentLocation string            `protobuf:"bytes,7,opt,name=content_location,json=contentLocation,proto3" json:"content_location,omitempty"`
+	ContentType     string            `protobuf:"bytes,8,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Subject         string            `protobuf:"bytes,9,opt,name=subject,proto3" json:"subject,omitempty"`
+	SubjectCharset  int32             `protobuf:"varint,10,opt,name=subject_charset,json=subjectCharset,proto3" json:"subject_charset,omitempty"`
+	Size            int64             `protobuf:"varint,11,opt,name=size,proto3" json:"size,omitempty"`
+	ExpiryS         int64             `protobuf:"varint,12,opt,name=expiry_s,json=expiryS,proto3" json:"expiry_s,omitempty"`
+	Read            bool              `protobuf:"varint,13,opt,name=read,proto3" json:"read,omitempty"`
+	SubId           int32             `protobuf:"varint,14,opt,name=sub_id,json=subId,proto3" json:"sub_id,omitempty"`
+	Addresses       []*HostMmsAddress `protobuf:"bytes,15,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	Parts           []*HostMmsPartRow `protobuf:"bytes,16,rep,name=parts,proto3" json:"parts,omitempty"`
+	// For Telephony.Threads.getOrCreateThreadId(Set).
+	ThreadAddresses []string `protobuf:"bytes,17,rep,name=thread_addresses,json=threadAddresses,proto3" json:"thread_addresses,omitempty"`
+	// A row to delete after the insert (the notification a download replaces).
+	ReplaceId    int64 `protobuf:"varint,18,opt,name=replace_id,json=replaceId,proto3" json:"replace_id,omitempty"`
+	Priority     int32 `protobuf:"varint,19,opt,name=priority,proto3" json:"priority,omitempty"`
+	MessageClass int32 `protobuf:"varint,20,opt,name=message_class,json=messageClass,proto3" json:"message_class,omitempty"`
+	// st: 0 leaves it null.
+	Status int32 `protobuf:"varint,21,opt,name=status,proto3" json:"status,omitempty"`
+	// The PDU version (v), as AOSP writes it.
+	Version int32 `protobuf:"varint,22,opt,name=version,proto3" json:"version,omitempty"`
+	// retr_st: 0 leaves it null.
+	RetrieveStatus int32 `protobuf:"varint,23,opt,name=retrieve_status,json=retrieveStatus,proto3" json:"retrieve_status,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HostMmsStoreRequest) Reset() {
+	*x = HostMmsStoreRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsStoreRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsStoreRequest) ProtoMessage() {}
+
+func (x *HostMmsStoreRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsStoreRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsStoreRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *HostMmsStoreRequest) GetBox() int32 {
+	if x != nil {
+		return x.Box
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetMessageType() int32 {
+	if x != nil {
+		return x.MessageType
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetDateS() int64 {
+	if x != nil {
+		return x.DateS
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetDateSentS() int64 {
+	if x != nil {
+		return x.DateSentS
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *HostMmsStoreRequest) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *HostMmsStoreRequest) GetContentLocation() string {
+	if x != nil {
+		return x.ContentLocation
+	}
+	return ""
+}
+
+func (x *HostMmsStoreRequest) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *HostMmsStoreRequest) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *HostMmsStoreRequest) GetSubjectCharset() int32 {
+	if x != nil {
+		return x.SubjectCharset
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetExpiryS() int64 {
+	if x != nil {
+		return x.ExpiryS
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetRead() bool {
+	if x != nil {
+		return x.Read
+	}
+	return false
+}
+
+func (x *HostMmsStoreRequest) GetSubId() int32 {
+	if x != nil {
+		return x.SubId
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetAddresses() []*HostMmsAddress {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+func (x *HostMmsStoreRequest) GetParts() []*HostMmsPartRow {
+	if x != nil {
+		return x.Parts
+	}
+	return nil
+}
+
+func (x *HostMmsStoreRequest) GetThreadAddresses() []string {
+	if x != nil {
+		return x.ThreadAddresses
+	}
+	return nil
+}
+
+func (x *HostMmsStoreRequest) GetReplaceId() int64 {
+	if x != nil {
+		return x.ReplaceId
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetPriority() int32 {
+	if x != nil {
+		return x.Priority
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetMessageClass() int32 {
+	if x != nil {
+		return x.MessageClass
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetStatus() int32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *HostMmsStoreRequest) GetRetrieveStatus() int32 {
+	if x != nil {
+		return x.RetrieveStatus
+	}
+	return 0
+}
+
+type HostMmsStoreResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	ThreadId      int64                  `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsStoreResponse) Reset() {
+	*x = HostMmsStoreResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsStoreResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsStoreResponse) ProtoMessage() {}
+
+func (x *HostMmsStoreResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsStoreResponse.ProtoReflect.Descriptor instead.
+func (*HostMmsStoreResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *HostMmsStoreResponse) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *HostMmsStoreResponse) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+type HostMmsSendRequest struct {
+	state   protoimpl.MessageState     `protogen:"open.v1"`
+	Purpose HostMmsSendRequest_Purpose `protobuf:"varint,1,opt,name=purpose,proto3,enum=scr01.v1.HostMmsSendRequest_Purpose" json:"purpose,omitempty"`
+	// The PDU file's name in data_dir/mms (<uuid>.pdu), served by the app's provider.
+	File string `protobuf:"bytes,2,opt,name=file,proto3" json:"file,omitempty"`
+	// Empty: the MMSC from carrier config.
+	LocationUrl string `protobuf:"bytes,3,opt,name=location_url,json=locationUrl,proto3" json:"location_url,omitempty"`
+	RowId       int64  `protobuf:"varint,4,opt,name=row_id,json=rowId,proto3" json:"row_id,omitempty"`
+	SubId       int32  `protobuf:"varint,5,opt,name=sub_id,json=subId,proto3" json:"sub_id,omitempty"`
+	// configOverrides, only when set.
+	UserAgent     string `protobuf:"bytes,6,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	UaprofUrl     string `protobuf:"bytes,7,opt,name=uaprof_url,json=uaprofUrl,proto3" json:"uaprof_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsSendRequest) Reset() {
+	*x = HostMmsSendRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsSendRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsSendRequest) ProtoMessage() {}
+
+func (x *HostMmsSendRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsSendRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsSendRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *HostMmsSendRequest) GetPurpose() HostMmsSendRequest_Purpose {
+	if x != nil {
+		return x.Purpose
+	}
+	return HostMmsSendRequest_PURPOSE_UNSPECIFIED
+}
+
+func (x *HostMmsSendRequest) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *HostMmsSendRequest) GetLocationUrl() string {
+	if x != nil {
+		return x.LocationUrl
+	}
+	return ""
+}
+
+func (x *HostMmsSendRequest) GetRowId() int64 {
+	if x != nil {
+		return x.RowId
+	}
+	return 0
+}
+
+func (x *HostMmsSendRequest) GetSubId() int32 {
+	if x != nil {
+		return x.SubId
+	}
+	return 0
+}
+
+func (x *HostMmsSendRequest) GetUserAgent() string {
+	if x != nil {
+		return x.UserAgent
+	}
+	return ""
+}
+
+func (x *HostMmsSendRequest) GetUaprofUrl() string {
+	if x != nil {
+		return x.UaprofUrl
+	}
+	return ""
+}
+
+type HostMmsDownloadRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The file to download into (data_dir/mms/<uuid>.pdu).
+	File          string `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
+	LocationUrl   string `protobuf:"bytes,2,opt,name=location_url,json=locationUrl,proto3" json:"location_url,omitempty"`
+	RowId         int64  `protobuf:"varint,3,opt,name=row_id,json=rowId,proto3" json:"row_id,omitempty"`
+	SubId         int32  `protobuf:"varint,4,opt,name=sub_id,json=subId,proto3" json:"sub_id,omitempty"`
+	UserAgent     string `protobuf:"bytes,5,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	UaprofUrl     string `protobuf:"bytes,6,opt,name=uaprof_url,json=uaprofUrl,proto3" json:"uaprof_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsDownloadRequest) Reset() {
+	*x = HostMmsDownloadRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsDownloadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsDownloadRequest) ProtoMessage() {}
+
+func (x *HostMmsDownloadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsDownloadRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsDownloadRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *HostMmsDownloadRequest) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *HostMmsDownloadRequest) GetLocationUrl() string {
+	if x != nil {
+		return x.LocationUrl
+	}
+	return ""
+}
+
+func (x *HostMmsDownloadRequest) GetRowId() int64 {
+	if x != nil {
+		return x.RowId
+	}
+	return 0
+}
+
+func (x *HostMmsDownloadRequest) GetSubId() int32 {
+	if x != nil {
+		return x.SubId
+	}
+	return 0
+}
+
+func (x *HostMmsDownloadRequest) GetUserAgent() string {
+	if x != nil {
+		return x.UserAgent
+	}
+	return ""
+}
+
+func (x *HostMmsDownloadRequest) GetUaprofUrl() string {
+	if x != nil {
+		return x.UaprofUrl
+	}
+	return ""
+}
+
+// host.mmsResult: HostMmsResultRequest in, Empty out. The app writes the same bytes to
+// data_dir/mms/<uuid>.result first (the file's name with .pdu replaced), so a result
+// survives the process dying; Go deletes it once processed.
+type HostMmsResultRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// UNSPECIFIED for a download.
+	Purpose HostMmsSendRequest_Purpose `protobuf:"varint,1,opt,name=purpose,proto3,enum=scr01.v1.HostMmsSendRequest_Purpose" json:"purpose,omitempty"`
+	File    string                     `protobuf:"bytes,2,opt,name=file,proto3" json:"file,omitempty"`
+	RowId   int64                      `protobuf:"varint,3,opt,name=row_id,json=rowId,proto3" json:"row_id,omitempty"`
+	// Activity.RESULT_OK (-1) or SmsManager.MMS_ERROR_* (1-8).
+	ResultCode int32 `protobuf:"varint,4,opt,name=result_code,json=resultCode,proto3" json:"result_code,omitempty"`
+	HttpStatus int32 `protobuf:"varint,5,opt,name=http_status,json=httpStatus,proto3" json:"http_status,omitempty"`
+	// EXTRA_MMS_DATA (m-send-conf for a send).
+	Data          []byte `protobuf:"bytes,6,opt,name=data,proto3" json:"data,omitempty"`
+	Download      bool   `protobuf:"varint,7,opt,name=download,proto3" json:"download,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsResultRequest) Reset() {
+	*x = HostMmsResultRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsResultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsResultRequest) ProtoMessage() {}
+
+func (x *HostMmsResultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsResultRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsResultRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *HostMmsResultRequest) GetPurpose() HostMmsSendRequest_Purpose {
+	if x != nil {
+		return x.Purpose
+	}
+	return HostMmsSendRequest_PURPOSE_UNSPECIFIED
+}
+
+func (x *HostMmsResultRequest) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *HostMmsResultRequest) GetRowId() int64 {
+	if x != nil {
+		return x.RowId
+	}
+	return 0
+}
+
+func (x *HostMmsResultRequest) GetResultCode() int32 {
+	if x != nil {
+		return x.ResultCode
+	}
+	return 0
+}
+
+func (x *HostMmsResultRequest) GetHttpStatus() int32 {
+	if x != nil {
+		return x.HttpStatus
+	}
+	return 0
+}
+
+func (x *HostMmsResultRequest) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *HostMmsResultRequest) GetDownload() bool {
+	if x != nil {
+		return x.Download
+	}
+	return false
+}
+
+type HostMmsUpdateRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// msg_box; 0 leaves it.
+	Box int32 `protobuf:"varint,2,opt,name=box,proto3" json:"box,omitempty"`
+	// m_id; empty leaves it.
+	MessageId string `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// resp_st, retr_st, st; 0 leaves them.
+	ResponseStatus int32 `protobuf:"varint,4,opt,name=response_status,json=responseStatus,proto3" json:"response_status,omitempty"`
+	RetrieveStatus int32 `protobuf:"varint,5,opt,name=retrieve_status,json=retrieveStatus,proto3" json:"retrieve_status,omitempty"`
+	Status         int32 `protobuf:"varint,6,opt,name=status,proto3" json:"status,omitempty"`
+	// Set st or retr_st to null.
+	ClearStatus         bool `protobuf:"varint,7,opt,name=clear_status,json=clearStatus,proto3" json:"clear_status,omitempty"`
+	ClearRetrieveStatus bool `protobuf:"varint,8,opt,name=clear_retrieve_status,json=clearRetrieveStatus,proto3" json:"clear_retrieve_status,omitempty"`
+	// date; 0 leaves it.
+	DateS int64 `protobuf:"varint,9,opt,name=date_s,json=dateS,proto3" json:"date_s,omitempty"`
+	// Set resp_st to null.
+	ClearResponseStatus bool `protobuf:"varint,10,opt,name=clear_response_status,json=clearResponseStatus,proto3" json:"clear_response_status,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *HostMmsUpdateRequest) Reset() {
+	*x = HostMmsUpdateRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsUpdateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsUpdateRequest) ProtoMessage() {}
+
+func (x *HostMmsUpdateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsUpdateRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsUpdateRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *HostMmsUpdateRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *HostMmsUpdateRequest) GetBox() int32 {
+	if x != nil {
+		return x.Box
+	}
+	return 0
+}
+
+func (x *HostMmsUpdateRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *HostMmsUpdateRequest) GetResponseStatus() int32 {
+	if x != nil {
+		return x.ResponseStatus
+	}
+	return 0
+}
+
+func (x *HostMmsUpdateRequest) GetRetrieveStatus() int32 {
+	if x != nil {
+		return x.RetrieveStatus
+	}
+	return 0
+}
+
+func (x *HostMmsUpdateRequest) GetStatus() int32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+func (x *HostMmsUpdateRequest) GetClearStatus() bool {
+	if x != nil {
+		return x.ClearStatus
+	}
+	return false
+}
+
+func (x *HostMmsUpdateRequest) GetClearRetrieveStatus() bool {
+	if x != nil {
+		return x.ClearRetrieveStatus
+	}
+	return false
+}
+
+func (x *HostMmsUpdateRequest) GetDateS() int64 {
+	if x != nil {
+		return x.DateS
+	}
+	return 0
+}
+
+func (x *HostMmsUpdateRequest) GetClearResponseStatus() bool {
+	if x != nil {
+		return x.ClearResponseStatus
+	}
+	return false
+}
+
+type HostMmsPartDataRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	PartId int64                  `protobuf:"varint,1,opt,name=part_id,json=partId,proto3" json:"part_id,omitempty"`
+	Offset int64                  `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Length int32                  `protobuf:"varint,3,opt,name=length,proto3" json:"length,omitempty"`
+	// The part's thumbnail (images only) instead of its bytes; offset and length ignored.
+	Thumbnail     bool `protobuf:"varint,4,opt,name=thumbnail,proto3" json:"thumbnail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsPartDataRequest) Reset() {
+	*x = HostMmsPartDataRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsPartDataRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsPartDataRequest) ProtoMessage() {}
+
+func (x *HostMmsPartDataRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsPartDataRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsPartDataRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *HostMmsPartDataRequest) GetPartId() int64 {
+	if x != nil {
+		return x.PartId
+	}
+	return 0
+}
+
+func (x *HostMmsPartDataRequest) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *HostMmsPartDataRequest) GetLength() int32 {
+	if x != nil {
+		return x.Length
+	}
+	return 0
+}
+
+func (x *HostMmsPartDataRequest) GetThumbnail() bool {
+	if x != nil {
+		return x.Thumbnail
+	}
+	return false
+}
+
+type HostMmsPartDataResponse struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Data        []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	Total       int64                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	ContentType string                 `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Name        string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	// The MMS row the part belongs to (mid).
+	MessageId     int64 `protobuf:"varint,5,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostMmsPartDataResponse) Reset() {
+	*x = HostMmsPartDataResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsPartDataResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsPartDataResponse) ProtoMessage() {}
+
+func (x *HostMmsPartDataResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsPartDataResponse.ProtoReflect.Descriptor instead.
+func (*HostMmsPartDataResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *HostMmsPartDataResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *HostMmsPartDataResponse) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *HostMmsPartDataResponse) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *HostMmsPartDataResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HostMmsPartDataResponse) GetMessageId() int64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+type HostDeleteMessagesRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	SmsIds []int64                `protobuf:"varint,1,rep,packed,name=sms_ids,json=smsIds,proto3" json:"sms_ids,omitempty"`
+	MmsIds []int64                `protobuf:"varint,2,rep,packed,name=mms_ids,json=mmsIds,proto3" json:"mms_ids,omitempty"`
+	// A whole conversation (content://mms-sms/conversations/<id>).
+	ThreadId      int64 `protobuf:"varint,3,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostDeleteMessagesRequest) Reset() {
+	*x = HostDeleteMessagesRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostDeleteMessagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostDeleteMessagesRequest) ProtoMessage() {}
+
+func (x *HostDeleteMessagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostDeleteMessagesRequest.ProtoReflect.Descriptor instead.
+func (*HostDeleteMessagesRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *HostDeleteMessagesRequest) GetSmsIds() []int64 {
+	if x != nil {
+		return x.SmsIds
+	}
+	return nil
+}
+
+func (x *HostDeleteMessagesRequest) GetMmsIds() []int64 {
+	if x != nil {
+		return x.MmsIds
+	}
+	return nil
+}
+
+func (x *HostDeleteMessagesRequest) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+type HostThreadIdRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Addresses     []string               `protobuf:"bytes,1,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostThreadIdRequest) Reset() {
+	*x = HostThreadIdRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostThreadIdRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostThreadIdRequest) ProtoMessage() {}
+
+func (x *HostThreadIdRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostThreadIdRequest.ProtoReflect.Descriptor instead.
+func (*HostThreadIdRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *HostThreadIdRequest) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+type HostThreadIdResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ThreadId      int64                  `protobuf:"varint,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostThreadIdResponse) Reset() {
+	*x = HostThreadIdResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostThreadIdResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostThreadIdResponse) ProtoMessage() {}
+
+func (x *HostThreadIdResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostThreadIdResponse.ProtoReflect.Descriptor instead.
+func (*HostThreadIdResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *HostThreadIdResponse) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+// The first set field decides: id, then content_location (m_type 130 rows), then
+// transaction_id, then message_id.
+type HostMmsFindRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ContentLocation string                 `protobuf:"bytes,1,opt,name=content_location,json=contentLocation,proto3" json:"content_location,omitempty"`
+	TransactionId   string                 `protobuf:"bytes,2,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	MessageId       string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	Id              int64                  `protobuf:"varint,4,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *HostMmsFindRequest) Reset() {
+	*x = HostMmsFindRequest{}
+	mi := &file_scr01_v1_host_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsFindRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsFindRequest) ProtoMessage() {}
+
+func (x *HostMmsFindRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsFindRequest.ProtoReflect.Descriptor instead.
+func (*HostMmsFindRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *HostMmsFindRequest) GetContentLocation() string {
+	if x != nil {
+		return x.ContentLocation
+	}
+	return ""
+}
+
+func (x *HostMmsFindRequest) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *HostMmsFindRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *HostMmsFindRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type HostMmsFindResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 0 when none.
+	Id          int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	MessageType int32 `protobuf:"varint,2,opt,name=message_type,json=messageType,proto3" json:"message_type,omitempty"`
+	// st and retr_st, 0 when null.
+	Status         int32 `protobuf:"varint,3,opt,name=status,proto3" json:"status,omitempty"`
+	RetrieveStatus int32 `protobuf:"varint,4,opt,name=retrieve_status,json=retrieveStatus,proto3" json:"retrieve_status,omitempty"`
+	// ct_l, tr_id, exp (seconds), m_size, sub_id and msg_box of the row.
+	ContentLocation string `protobuf:"bytes,5,opt,name=content_location,json=contentLocation,proto3" json:"content_location,omitempty"`
+	TransactionId   string `protobuf:"bytes,6,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	ExpiryS         int64  `protobuf:"varint,7,opt,name=expiry_s,json=expiryS,proto3" json:"expiry_s,omitempty"`
+	Size            int64  `protobuf:"varint,8,opt,name=size,proto3" json:"size,omitempty"`
+	SubId           int32  `protobuf:"varint,9,opt,name=sub_id,json=subId,proto3" json:"sub_id,omitempty"`
+	Box             int32  `protobuf:"varint,10,opt,name=box,proto3" json:"box,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *HostMmsFindResponse) Reset() {
+	*x = HostMmsFindResponse{}
+	mi := &file_scr01_v1_host_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostMmsFindResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostMmsFindResponse) ProtoMessage() {}
+
+func (x *HostMmsFindResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostMmsFindResponse.ProtoReflect.Descriptor instead.
+func (*HostMmsFindResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *HostMmsFindResponse) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *HostMmsFindResponse) GetMessageType() int32 {
+	if x != nil {
+		return x.MessageType
+	}
+	return 0
+}
+
+func (x *HostMmsFindResponse) GetStatus() int32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+func (x *HostMmsFindResponse) GetRetrieveStatus() int32 {
+	if x != nil {
+		return x.RetrieveStatus
+	}
+	return 0
+}
+
+func (x *HostMmsFindResponse) GetContentLocation() string {
+	if x != nil {
+		return x.ContentLocation
+	}
+	return ""
+}
+
+func (x *HostMmsFindResponse) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *HostMmsFindResponse) GetExpiryS() int64 {
+	if x != nil {
+		return x.ExpiryS
+	}
+	return 0
+}
+
+func (x *HostMmsFindResponse) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *HostMmsFindResponse) GetSubId() int32 {
+	if x != nil {
+		return x.SubId
+	}
+	return 0
+}
+
+func (x *HostMmsFindResponse) GetBox() int32 {
+	if x != nil {
+		return x.Box
+	}
+	return 0
 }
 
 type HostPushTarget struct {
@@ -1969,7 +3738,7 @@ type HostPushTarget struct {
 
 func (x *HostPushTarget) Reset() {
 	*x = HostPushTarget{}
-	mi := &file_scr01_v1_host_proto_msgTypes[31]
+	mi := &file_scr01_v1_host_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1981,7 +3750,7 @@ func (x *HostPushTarget) String() string {
 func (*HostPushTarget) ProtoMessage() {}
 
 func (x *HostPushTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[31]
+	mi := &file_scr01_v1_host_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1994,7 +3763,7 @@ func (x *HostPushTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostPushTarget.ProtoReflect.Descriptor instead.
 func (*HostPushTarget) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{31}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *HostPushTarget) GetClientId() string {
@@ -2046,6 +3815,96 @@ func (x *HostPushTarget) GetSandbox() bool {
 	return false
 }
 
+// host.voice: Empty in, HostVoiceState out: VoLTE Calls and IMS, for the app's screen.
+// host.setCallPolicy: CallPolicy in (whole: start from the state's policy), HostVoiceState out.
+// host.reregisterIms: ReregisterImsRequest in, ReregisterImsResponse out (as the RPC).
+type HostVoiceState struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Policy *CallPolicy            `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	// ims_registered and ims_access; detail when the network mode can't be read.
+	Network *CellularNetwork `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
+	// The voice setup is done, or why not (with VoLTE Calls off: what a check found).
+	SetupReady  bool   `protobuf:"varint,3,opt,name=setup_ready,json=setupReady,proto3" json:"setup_ready,omitempty"`
+	SetupDetail string `protobuf:"bytes,4,opt,name=setup_detail,json=setupDetail,proto3" json:"setup_detail,omitempty"`
+	// Root, the root build, and no call: what Re-register needs.
+	CanReregister bool `protobuf:"varint,5,opt,name=can_reregister,json=canReregister,proto3" json:"can_reregister,omitempty"`
+	Reregistering bool `protobuf:"varint,6,opt,name=reregistering,proto3" json:"reregistering,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostVoiceState) Reset() {
+	*x = HostVoiceState{}
+	mi := &file_scr01_v1_host_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostVoiceState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostVoiceState) ProtoMessage() {}
+
+func (x *HostVoiceState) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_host_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostVoiceState.ProtoReflect.Descriptor instead.
+func (*HostVoiceState) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *HostVoiceState) GetPolicy() *CallPolicy {
+	if x != nil {
+		return x.Policy
+	}
+	return nil
+}
+
+func (x *HostVoiceState) GetNetwork() *CellularNetwork {
+	if x != nil {
+		return x.Network
+	}
+	return nil
+}
+
+func (x *HostVoiceState) GetSetupReady() bool {
+	if x != nil {
+		return x.SetupReady
+	}
+	return false
+}
+
+func (x *HostVoiceState) GetSetupDetail() string {
+	if x != nil {
+		return x.SetupDetail
+	}
+	return ""
+}
+
+func (x *HostVoiceState) GetCanReregister() bool {
+	if x != nil {
+		return x.CanReregister
+	}
+	return false
+}
+
+func (x *HostVoiceState) GetReregistering() bool {
+	if x != nil {
+		return x.Reregistering
+	}
+	return false
+}
+
 // host.removePushTarget: Empty out.
 type HostRemovePushTargetRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2056,7 +3915,7 @@ type HostRemovePushTargetRequest struct {
 
 func (x *HostRemovePushTargetRequest) Reset() {
 	*x = HostRemovePushTargetRequest{}
-	mi := &file_scr01_v1_host_proto_msgTypes[32]
+	mi := &file_scr01_v1_host_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2068,7 +3927,7 @@ func (x *HostRemovePushTargetRequest) String() string {
 func (*HostRemovePushTargetRequest) ProtoMessage() {}
 
 func (x *HostRemovePushTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_host_proto_msgTypes[32]
+	mi := &file_scr01_v1_host_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2081,7 +3940,7 @@ func (x *HostRemovePushTargetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostRemovePushTargetRequest.ProtoReflect.Descriptor instead.
 func (*HostRemovePushTargetRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_host_proto_rawDescGZIP(), []int{32}
+	return file_scr01_v1_host_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *HostRemovePushTargetRequest) GetClientId() string {
@@ -2140,17 +3999,29 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\x13HostEndCallResponse\x12\x14\n" +
 	"\x05ended\x18\x01 \x01(\bR\x05ended\"4\n" +
 	"\x16HostAnswerCallResponse\x12\x1a\n" +
-	"\banswered\x18\x01 \x01(\bR\banswered\"\xba\x01\n" +
+	"\banswered\x18\x01 \x01(\bR\banswered\"\x87\x03\n" +
 	"\x14HostCodecOpenRequest\x127\n" +
 	"\x04kind\x18\x01 \x01(\x0e2#.scr01.v1.HostCodecOpenRequest.KindR\x04kind\x12\x19\n" +
-	"\bbit_rate\x18\x02 \x01(\x05R\abitRate\"N\n" +
+	"\bbit_rate\x18\x02 \x01(\x05R\abitRate\x12\x1f\n" +
+	"\vsample_rate\x18\x03 \x01(\x05R\n" +
+	"sampleRate\x12\x1a\n" +
+	"\bchannels\x18\x04 \x01(\x05R\bchannels\x12\x12\n" +
+	"\x04csd0\x18\x05 \x01(\fR\x04csd0\x12$\n" +
+	"\x0ecodec_delay_ns\x18\x06 \x01(\x03R\fcodecDelayNs\x12&\n" +
+	"\x0fseek_preroll_ns\x18\a \x01(\x03R\rseekPrerollNs\"|\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13KIND_AMR_WB_DECODER\x10\x01\x12\x17\n" +
-	"\x13KIND_AMR_WB_ENCODER\x10\x02\";\n" +
+	"\x13KIND_AMR_WB_ENCODER\x10\x02\x12\x15\n" +
+	"\x11KIND_OPUS_DECODER\x10\x03\x12\x15\n" +
+	"\x11KIND_OPUS_ENCODER\x10\x04\"i\n" +
 	"\x15HostCodecOpenResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"?\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12,\n" +
+	"\x12output_sample_rate\x18\x03 \x01(\x05R\x10outputSampleRate\"h\n" +
+	"\x15HostCodecListResponse\x129\n" +
+	"\x05kinds\x18\x01 \x03(\x0e2#.scr01.v1.HostCodecOpenRequest.KindR\x05kinds\x12\x14\n" +
+	"\x05names\x18\x02 \x03(\tR\x05names\"?\n" +
 	"\x17HostCodecProcessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05input\x18\x02 \x01(\fR\x05input\"2\n" +
@@ -2169,13 +4040,18 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\x10HostUsageRequest\x126\n" +
 	"\awindows\x18\x01 \x03(\v2\x1c.scr01.v1.UsageWindowRequestR\awindows\")\n" +
 	"\x11HostUsageResponse\x12\x14\n" +
-	"\x05bytes\x18\x01 \x03(\x03R\x05bytes\"\x9d\x01\n" +
+	"\x05bytes\x18\x01 \x03(\x03R\x05bytes\"\xb1\x02\n" +
 	"\x13HostMessagesRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x1b\n" +
 	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\x12$\n" +
 	"\x0ebefore_date_ms\x18\x03 \x01(\x03R\fbeforeDateMs\x12\x1b\n" +
 	"\tall_boxes\x18\x04 \x01(\bR\ballBoxes\x12\x10\n" +
-	"\x03ids\x18\x05 \x03(\x03R\x03ids\"H\n" +
+	"\x03ids\x18\x05 \x03(\x03R\x03ids\x12\x1f\n" +
+	"\vinclude_mms\x18\x06 \x01(\bR\n" +
+	"includeMms\x12\x17\n" +
+	"\amms_ids\x18\a \x03(\x03R\x06mmsIds\x12-\n" +
+	"\x12include_thumbnails\x18\b \x01(\bR\x11includeThumbnails\x12)\n" +
+	"\x10thumbnail_budget\x18\t \x01(\x03R\x0fthumbnailBudget\"H\n" +
 	"\x14HostMessagesResponse\x120\n" +
 	"\bmessages\x18\x01 \x03(\v2\x14.scr01.v1.SmsMessageR\bmessages\"M\n" +
 	"\x10HostBootResponse\x12\x1d\n" +
@@ -2206,9 +4082,157 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\x12\x14\n" +
 	"\x05parts\x18\x03 \x01(\x05R\x05parts\"3\n" +
 	"\x17HostRoleRefreshResponse\x12\x18\n" +
-	"\atoggled\x18\x01 \x01(\bR\atoggled\"&\n" +
+	"\atoggled\x18\x01 \x01(\bR\atoggled\"W\n" +
 	"\x12HostMmsPushRequest\x12\x10\n" +
-	"\x03pdu\x18\x01 \x01(\fR\x03pdu\"\xe2\x01\n" +
+	"\x03pdu\x18\x01 \x01(\fR\x03pdu\x12\x15\n" +
+	"\x06sub_id\x18\x02 \x01(\x05R\x05subId\x12\x18\n" +
+	"\aaddress\x18\x03 \x01(\tR\aaddress\"R\n" +
+	"\x17HostMmsReceivedResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12'\n" +
+	"\x0fqueued_download\x18\x02 \x01(\bR\x0equeuedDownload\"\xd2\x02\n" +
+	"\x15HostMmsConfigResponse\x12\x15\n" +
+	"\x06sub_id\x18\x01 \x01(\x05R\x05subId\x12(\n" +
+	"\x10max_message_size\x18\x02 \x01(\x03R\x0emaxMessageSize\x12&\n" +
+	"\x0fmax_image_width\x18\x03 \x01(\x05R\rmaxImageWidth\x12(\n" +
+	"\x10max_image_height\x18\x04 \x01(\x05R\x0emaxImageHeight\x12\x1d\n" +
+	"\n" +
+	"user_agent\x18\x05 \x01(\tR\tuserAgent\x12\x1d\n" +
+	"\n" +
+	"uaprof_url\x18\x06 \x01(\tR\tuaprofUrl\x12&\n" +
+	"\x0fnotify_wap_mmsc\x18\a \x01(\bR\rnotifyWapMmsc\x12\x1f\n" +
+	"\vown_numbers\x18\b \x03(\tR\n" +
+	"ownNumbers\x12\x1f\n" +
+	"\vmobile_data\x18\t \x01(\bR\n" +
+	"mobileData\"X\n" +
+	"\x0eHostMmsAddress\x12\x18\n" +
+	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\x05R\x04type\x12\x18\n" +
+	"\acharset\x18\x03 \x01(\x05R\acharset\"\xe5\x01\n" +
+	"\x0eHostMmsPartRow\x12\x10\n" +
+	"\x03seq\x18\x01 \x01(\x05R\x03seq\x12!\n" +
+	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x18\n" +
+	"\acharset\x18\x04 \x01(\x05R\acharset\x12\x1d\n" +
+	"\n" +
+	"content_id\x18\x05 \x01(\tR\tcontentId\x12)\n" +
+	"\x10content_location\x18\x06 \x01(\tR\x0fcontentLocation\x12\x12\n" +
+	"\x04text\x18\a \x01(\tR\x04text\x12\x12\n" +
+	"\x04data\x18\b \x01(\fR\x04data\"\x80\x06\n" +
+	"\x13HostMmsStoreRequest\x12\x10\n" +
+	"\x03box\x18\x01 \x01(\x05R\x03box\x12!\n" +
+	"\fmessage_type\x18\x02 \x01(\x05R\vmessageType\x12\x15\n" +
+	"\x06date_s\x18\x03 \x01(\x03R\x05dateS\x12\x1e\n" +
+	"\vdate_sent_s\x18\x04 \x01(\x03R\tdateSentS\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x05 \x01(\tR\tmessageId\x12%\n" +
+	"\x0etransaction_id\x18\x06 \x01(\tR\rtransactionId\x12)\n" +
+	"\x10content_location\x18\a \x01(\tR\x0fcontentLocation\x12!\n" +
+	"\fcontent_type\x18\b \x01(\tR\vcontentType\x12\x18\n" +
+	"\asubject\x18\t \x01(\tR\asubject\x12'\n" +
+	"\x0fsubject_charset\x18\n" +
+	" \x01(\x05R\x0esubjectCharset\x12\x12\n" +
+	"\x04size\x18\v \x01(\x03R\x04size\x12\x19\n" +
+	"\bexpiry_s\x18\f \x01(\x03R\aexpiryS\x12\x12\n" +
+	"\x04read\x18\r \x01(\bR\x04read\x12\x15\n" +
+	"\x06sub_id\x18\x0e \x01(\x05R\x05subId\x126\n" +
+	"\taddresses\x18\x0f \x03(\v2\x18.scr01.v1.HostMmsAddressR\taddresses\x12.\n" +
+	"\x05parts\x18\x10 \x03(\v2\x18.scr01.v1.HostMmsPartRowR\x05parts\x12)\n" +
+	"\x10thread_addresses\x18\x11 \x03(\tR\x0fthreadAddresses\x12\x1d\n" +
+	"\n" +
+	"replace_id\x18\x12 \x01(\x03R\treplaceId\x12\x1a\n" +
+	"\bpriority\x18\x13 \x01(\x05R\bpriority\x12#\n" +
+	"\rmessage_class\x18\x14 \x01(\x05R\fmessageClass\x12\x16\n" +
+	"\x06status\x18\x15 \x01(\x05R\x06status\x12\x18\n" +
+	"\aversion\x18\x16 \x01(\x05R\aversion\x12'\n" +
+	"\x0fretrieve_status\x18\x17 \x01(\x05R\x0eretrieveStatus\"C\n" +
+	"\x14HostMmsStoreResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\"\xe3\x02\n" +
+	"\x12HostMmsSendRequest\x12>\n" +
+	"\apurpose\x18\x01 \x01(\x0e2$.scr01.v1.HostMmsSendRequest.PurposeR\apurpose\x12\x12\n" +
+	"\x04file\x18\x02 \x01(\tR\x04file\x12!\n" +
+	"\flocation_url\x18\x03 \x01(\tR\vlocationUrl\x12\x15\n" +
+	"\x06row_id\x18\x04 \x01(\x03R\x05rowId\x12\x15\n" +
+	"\x06sub_id\x18\x05 \x01(\x05R\x05subId\x12\x1d\n" +
+	"\n" +
+	"user_agent\x18\x06 \x01(\tR\tuserAgent\x12\x1d\n" +
+	"\n" +
+	"uaprof_url\x18\a \x01(\tR\tuaprofUrl\"j\n" +
+	"\aPurpose\x12\x17\n" +
+	"\x13PURPOSE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10PURPOSE_SEND_REQ\x10\x01\x12\x17\n" +
+	"\x13PURPOSE_NOTIFY_RESP\x10\x02\x12\x17\n" +
+	"\x13PURPOSE_ACKNOWLEDGE\x10\x03\"\xbb\x01\n" +
+	"\x16HostMmsDownloadRequest\x12\x12\n" +
+	"\x04file\x18\x01 \x01(\tR\x04file\x12!\n" +
+	"\flocation_url\x18\x02 \x01(\tR\vlocationUrl\x12\x15\n" +
+	"\x06row_id\x18\x03 \x01(\x03R\x05rowId\x12\x15\n" +
+	"\x06sub_id\x18\x04 \x01(\x05R\x05subId\x12\x1d\n" +
+	"\n" +
+	"user_agent\x18\x05 \x01(\tR\tuserAgent\x12\x1d\n" +
+	"\n" +
+	"uaprof_url\x18\x06 \x01(\tR\tuaprofUrl\"\xf3\x01\n" +
+	"\x14HostMmsResultRequest\x12>\n" +
+	"\apurpose\x18\x01 \x01(\x0e2$.scr01.v1.HostMmsSendRequest.PurposeR\apurpose\x12\x12\n" +
+	"\x04file\x18\x02 \x01(\tR\x04file\x12\x15\n" +
+	"\x06row_id\x18\x03 \x01(\x03R\x05rowId\x12\x1f\n" +
+	"\vresult_code\x18\x04 \x01(\x05R\n" +
+	"resultCode\x12\x1f\n" +
+	"\vhttp_status\x18\x05 \x01(\x05R\n" +
+	"httpStatus\x12\x12\n" +
+	"\x04data\x18\x06 \x01(\fR\x04data\x12\x1a\n" +
+	"\bdownload\x18\a \x01(\bR\bdownload\"\xe3\x02\n" +
+	"\x14HostMmsUpdateRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x10\n" +
+	"\x03box\x18\x02 \x01(\x05R\x03box\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\x12'\n" +
+	"\x0fresponse_status\x18\x04 \x01(\x05R\x0eresponseStatus\x12'\n" +
+	"\x0fretrieve_status\x18\x05 \x01(\x05R\x0eretrieveStatus\x12\x16\n" +
+	"\x06status\x18\x06 \x01(\x05R\x06status\x12!\n" +
+	"\fclear_status\x18\a \x01(\bR\vclearStatus\x122\n" +
+	"\x15clear_retrieve_status\x18\b \x01(\bR\x13clearRetrieveStatus\x12\x15\n" +
+	"\x06date_s\x18\t \x01(\x03R\x05dateS\x122\n" +
+	"\x15clear_response_status\x18\n" +
+	" \x01(\bR\x13clearResponseStatus\"\x7f\n" +
+	"\x16HostMmsPartDataRequest\x12\x17\n" +
+	"\apart_id\x18\x01 \x01(\x03R\x06partId\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x03R\x06offset\x12\x16\n" +
+	"\x06length\x18\x03 \x01(\x05R\x06length\x12\x1c\n" +
+	"\tthumbnail\x18\x04 \x01(\bR\tthumbnail\"\x99\x01\n" +
+	"\x17HostMmsPartDataResponse\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\x12!\n" +
+	"\fcontent_type\x18\x03 \x01(\tR\vcontentType\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x05 \x01(\x03R\tmessageId\"j\n" +
+	"\x19HostDeleteMessagesRequest\x12\x17\n" +
+	"\asms_ids\x18\x01 \x03(\x03R\x06smsIds\x12\x17\n" +
+	"\amms_ids\x18\x02 \x03(\x03R\x06mmsIds\x12\x1b\n" +
+	"\tthread_id\x18\x03 \x01(\x03R\bthreadId\"3\n" +
+	"\x13HostThreadIdRequest\x12\x1c\n" +
+	"\taddresses\x18\x01 \x03(\tR\taddresses\"3\n" +
+	"\x14HostThreadIdResponse\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\x03R\bthreadId\"\x95\x01\n" +
+	"\x12HostMmsFindRequest\x12)\n" +
+	"\x10content_location\x18\x01 \x01(\tR\x0fcontentLocation\x12%\n" +
+	"\x0etransaction_id\x18\x02 \x01(\tR\rtransactionId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\x03R\x02id\"\xb3\x02\n" +
+	"\x13HostMmsFindResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12!\n" +
+	"\fmessage_type\x18\x02 \x01(\x05R\vmessageType\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\x05R\x06status\x12'\n" +
+	"\x0fretrieve_status\x18\x04 \x01(\x05R\x0eretrieveStatus\x12)\n" +
+	"\x10content_location\x18\x05 \x01(\tR\x0fcontentLocation\x12%\n" +
+	"\x0etransaction_id\x18\x06 \x01(\tR\rtransactionId\x12\x19\n" +
+	"\bexpiry_s\x18\a \x01(\x03R\aexpiryS\x12\x12\n" +
+	"\x04size\x18\b \x01(\x03R\x04size\x12\x15\n" +
+	"\x06sub_id\x18\t \x01(\x05R\x05subId\x12\x10\n" +
+	"\x03box\x18\n" +
+	" \x01(\x05R\x03box\"\xe2\x01\n" +
 	"\x0eHostPushTarget\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
@@ -2219,7 +4243,15 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"lastSentMs\x12\x1f\n" +
 	"\vlast_result\x18\x06 \x01(\tR\n" +
 	"lastResult\x12\x18\n" +
-	"\asandbox\x18\a \x01(\bR\asandbox\":\n" +
+	"\asandbox\x18\a \x01(\bR\asandbox\"\x84\x02\n" +
+	"\x0eHostVoiceState\x12,\n" +
+	"\x06policy\x18\x01 \x01(\v2\x14.scr01.v1.CallPolicyR\x06policy\x123\n" +
+	"\anetwork\x18\x02 \x01(\v2\x19.scr01.v1.CellularNetworkR\anetwork\x12\x1f\n" +
+	"\vsetup_ready\x18\x03 \x01(\bR\n" +
+	"setupReady\x12!\n" +
+	"\fsetup_detail\x18\x04 \x01(\tR\vsetupDetail\x12%\n" +
+	"\x0ecan_reregister\x18\x05 \x01(\bR\rcanReregister\x12$\n" +
+	"\rreregistering\x18\x06 \x01(\bR\rreregistering\":\n" +
 	"\x1bHostRemovePushTargetRequest\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId*|\n" +
 	"\n" +
@@ -2227,7 +4259,7 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\x17HOST_CHANGE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12HOST_CHANGE_STATUS\x10\x01\x12\x18\n" +
 	"\x14HOST_CHANGE_MESSAGES\x10\x02\x12\x1f\n" +
-	"\x1bHOST_CHANGE_MESSAGING_STATE\x10\x03*\xb0\x03\n" +
+	"\x1bHOST_CHANGE_MESSAGING_STATE\x10\x03*\xa4\x05\n" +
 	"\x06HostOp\x12\x17\n" +
 	"\x13HOST_OP_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10HOST_OP_MESSAGES\x10\x01\x12\x10\n" +
@@ -2247,7 +4279,17 @@ const file_scr01_v1_host_proto_rawDesc = "" +
 	"\x15HOST_OP_CONVERSATIONS\x10\x0e\x12\x14\n" +
 	"\x10HOST_OP_SEND_SMS\x10\x0f\x12\x15\n" +
 	"\x11HOST_OP_MARK_READ\x10\x10\x12\x1c\n" +
-	"\x18HOST_OP_SMS_ROLE_REFRESH\x10\x11BZ\n" +
+	"\x18HOST_OP_SMS_ROLE_REFRESH\x10\x11\x12\x16\n" +
+	"\x12HOST_OP_MMS_CONFIG\x10\x12\x12\x15\n" +
+	"\x11HOST_OP_MMS_STORE\x10\x13\x12\x14\n" +
+	"\x10HOST_OP_MMS_SEND\x10\x14\x12\x18\n" +
+	"\x14HOST_OP_MMS_DOWNLOAD\x10\x15\x12\x16\n" +
+	"\x12HOST_OP_MMS_UPDATE\x10\x16\x12\x19\n" +
+	"\x15HOST_OP_MMS_PART_DATA\x10\x17\x12\x1b\n" +
+	"\x17HOST_OP_DELETE_MESSAGES\x10\x18\x12\x15\n" +
+	"\x11HOST_OP_THREAD_ID\x10\x19\x12\x14\n" +
+	"\x10HOST_OP_MMS_FIND\x10\x1a\x12\x16\n" +
+	"\x12HOST_OP_CODEC_LIST\x10\x1bBZ\n" +
 	"!me.alex4386.utils.scr01tray.protoP\x01Z3github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1b\x06proto3"
 
 var (
@@ -2262,66 +4304,95 @@ func file_scr01_v1_host_proto_rawDescGZIP() []byte {
 	return file_scr01_v1_host_proto_rawDescData
 }
 
-var file_scr01_v1_host_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_scr01_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_scr01_v1_host_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_scr01_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_scr01_v1_host_proto_goTypes = []any{
 	(HostChange)(0),                     // 0: scr01.v1.HostChange
 	(HostOp)(0),                         // 1: scr01.v1.HostOp
 	(HostCodecOpenRequest_Kind)(0),      // 2: scr01.v1.HostCodecOpenRequest.Kind
-	(*HostStartRequest)(nil),            // 3: scr01.v1.HostStartRequest
-	(*HostStateRequest)(nil),            // 4: scr01.v1.HostStateRequest
-	(*HostStateResponse)(nil),           // 5: scr01.v1.HostStateResponse
-	(*HostSession)(nil),                 // 6: scr01.v1.HostSession
-	(*HostSignOutRequest)(nil),          // 7: scr01.v1.HostSignOutRequest
-	(*HostChangedRequest)(nil),          // 8: scr01.v1.HostChangedRequest
-	(*HostCallLogRequest)(nil),          // 9: scr01.v1.HostCallLogRequest
-	(*HostCallLogResponse)(nil),         // 10: scr01.v1.HostCallLogResponse
-	(*HostEndCallResponse)(nil),         // 11: scr01.v1.HostEndCallResponse
-	(*HostAnswerCallResponse)(nil),      // 12: scr01.v1.HostAnswerCallResponse
-	(*HostCodecOpenRequest)(nil),        // 13: scr01.v1.HostCodecOpenRequest
-	(*HostCodecOpenResponse)(nil),       // 14: scr01.v1.HostCodecOpenResponse
-	(*HostCodecProcessRequest)(nil),     // 15: scr01.v1.HostCodecProcessRequest
-	(*HostCodecProcessResponse)(nil),    // 16: scr01.v1.HostCodecProcessResponse
-	(*HostCodecCloseRequest)(nil),       // 17: scr01.v1.HostCodecCloseRequest
-	(*HostPlaceCallRequest)(nil),        // 18: scr01.v1.HostPlaceCallRequest
-	(*HostCallsResponse)(nil),           // 19: scr01.v1.HostCallsResponse
-	(*HostCallRequest)(nil),             // 20: scr01.v1.HostCallRequest
-	(*HostUsageRequest)(nil),            // 21: scr01.v1.HostUsageRequest
-	(*HostUsageResponse)(nil),           // 22: scr01.v1.HostUsageResponse
-	(*HostMessagesRequest)(nil),         // 23: scr01.v1.HostMessagesRequest
-	(*HostMessagesResponse)(nil),        // 24: scr01.v1.HostMessagesResponse
-	(*HostBootResponse)(nil),            // 25: scr01.v1.HostBootResponse
-	(*HostInstallRequest)(nil),          // 26: scr01.v1.HostInstallRequest
-	(*HostMessagingStateResponse)(nil),  // 27: scr01.v1.HostMessagingStateResponse
-	(*HostConversationsRequest)(nil),    // 28: scr01.v1.HostConversationsRequest
-	(*HostConversationsResponse)(nil),   // 29: scr01.v1.HostConversationsResponse
-	(*HostSendSmsRequest)(nil),          // 30: scr01.v1.HostSendSmsRequest
-	(*HostSendSmsResponse)(nil),         // 31: scr01.v1.HostSendSmsResponse
-	(*HostRoleRefreshResponse)(nil),     // 32: scr01.v1.HostRoleRefreshResponse
-	(*HostMmsPushRequest)(nil),          // 33: scr01.v1.HostMmsPushRequest
-	(*HostPushTarget)(nil),              // 34: scr01.v1.HostPushTarget
-	(*HostRemovePushTargetRequest)(nil), // 35: scr01.v1.HostRemovePushTargetRequest
-	(*CallLogEntry)(nil),                // 36: scr01.v1.CallLogEntry
-	(*Call)(nil),                        // 37: scr01.v1.Call
-	(*UsageWindowRequest)(nil),          // 38: scr01.v1.UsageWindowRequest
-	(*SmsMessage)(nil),                  // 39: scr01.v1.SmsMessage
-	(*Conversation)(nil),                // 40: scr01.v1.Conversation
+	(HostMmsSendRequest_Purpose)(0),     // 3: scr01.v1.HostMmsSendRequest.Purpose
+	(*HostStartRequest)(nil),            // 4: scr01.v1.HostStartRequest
+	(*HostStateRequest)(nil),            // 5: scr01.v1.HostStateRequest
+	(*HostStateResponse)(nil),           // 6: scr01.v1.HostStateResponse
+	(*HostSession)(nil),                 // 7: scr01.v1.HostSession
+	(*HostSignOutRequest)(nil),          // 8: scr01.v1.HostSignOutRequest
+	(*HostChangedRequest)(nil),          // 9: scr01.v1.HostChangedRequest
+	(*HostCallLogRequest)(nil),          // 10: scr01.v1.HostCallLogRequest
+	(*HostCallLogResponse)(nil),         // 11: scr01.v1.HostCallLogResponse
+	(*HostEndCallResponse)(nil),         // 12: scr01.v1.HostEndCallResponse
+	(*HostAnswerCallResponse)(nil),      // 13: scr01.v1.HostAnswerCallResponse
+	(*HostCodecOpenRequest)(nil),        // 14: scr01.v1.HostCodecOpenRequest
+	(*HostCodecOpenResponse)(nil),       // 15: scr01.v1.HostCodecOpenResponse
+	(*HostCodecListResponse)(nil),       // 16: scr01.v1.HostCodecListResponse
+	(*HostCodecProcessRequest)(nil),     // 17: scr01.v1.HostCodecProcessRequest
+	(*HostCodecProcessResponse)(nil),    // 18: scr01.v1.HostCodecProcessResponse
+	(*HostCodecCloseRequest)(nil),       // 19: scr01.v1.HostCodecCloseRequest
+	(*HostPlaceCallRequest)(nil),        // 20: scr01.v1.HostPlaceCallRequest
+	(*HostCallsResponse)(nil),           // 21: scr01.v1.HostCallsResponse
+	(*HostCallRequest)(nil),             // 22: scr01.v1.HostCallRequest
+	(*HostUsageRequest)(nil),            // 23: scr01.v1.HostUsageRequest
+	(*HostUsageResponse)(nil),           // 24: scr01.v1.HostUsageResponse
+	(*HostMessagesRequest)(nil),         // 25: scr01.v1.HostMessagesRequest
+	(*HostMessagesResponse)(nil),        // 26: scr01.v1.HostMessagesResponse
+	(*HostBootResponse)(nil),            // 27: scr01.v1.HostBootResponse
+	(*HostInstallRequest)(nil),          // 28: scr01.v1.HostInstallRequest
+	(*HostMessagingStateResponse)(nil),  // 29: scr01.v1.HostMessagingStateResponse
+	(*HostConversationsRequest)(nil),    // 30: scr01.v1.HostConversationsRequest
+	(*HostConversationsResponse)(nil),   // 31: scr01.v1.HostConversationsResponse
+	(*HostSendSmsRequest)(nil),          // 32: scr01.v1.HostSendSmsRequest
+	(*HostSendSmsResponse)(nil),         // 33: scr01.v1.HostSendSmsResponse
+	(*HostRoleRefreshResponse)(nil),     // 34: scr01.v1.HostRoleRefreshResponse
+	(*HostMmsPushRequest)(nil),          // 35: scr01.v1.HostMmsPushRequest
+	(*HostMmsReceivedResponse)(nil),     // 36: scr01.v1.HostMmsReceivedResponse
+	(*HostMmsConfigResponse)(nil),       // 37: scr01.v1.HostMmsConfigResponse
+	(*HostMmsAddress)(nil),              // 38: scr01.v1.HostMmsAddress
+	(*HostMmsPartRow)(nil),              // 39: scr01.v1.HostMmsPartRow
+	(*HostMmsStoreRequest)(nil),         // 40: scr01.v1.HostMmsStoreRequest
+	(*HostMmsStoreResponse)(nil),        // 41: scr01.v1.HostMmsStoreResponse
+	(*HostMmsSendRequest)(nil),          // 42: scr01.v1.HostMmsSendRequest
+	(*HostMmsDownloadRequest)(nil),      // 43: scr01.v1.HostMmsDownloadRequest
+	(*HostMmsResultRequest)(nil),        // 44: scr01.v1.HostMmsResultRequest
+	(*HostMmsUpdateRequest)(nil),        // 45: scr01.v1.HostMmsUpdateRequest
+	(*HostMmsPartDataRequest)(nil),      // 46: scr01.v1.HostMmsPartDataRequest
+	(*HostMmsPartDataResponse)(nil),     // 47: scr01.v1.HostMmsPartDataResponse
+	(*HostDeleteMessagesRequest)(nil),   // 48: scr01.v1.HostDeleteMessagesRequest
+	(*HostThreadIdRequest)(nil),         // 49: scr01.v1.HostThreadIdRequest
+	(*HostThreadIdResponse)(nil),        // 50: scr01.v1.HostThreadIdResponse
+	(*HostMmsFindRequest)(nil),          // 51: scr01.v1.HostMmsFindRequest
+	(*HostMmsFindResponse)(nil),         // 52: scr01.v1.HostMmsFindResponse
+	(*HostPushTarget)(nil),              // 53: scr01.v1.HostPushTarget
+	(*HostVoiceState)(nil),              // 54: scr01.v1.HostVoiceState
+	(*HostRemovePushTargetRequest)(nil), // 55: scr01.v1.HostRemovePushTargetRequest
+	(*CallLogEntry)(nil),                // 56: scr01.v1.CallLogEntry
+	(*Call)(nil),                        // 57: scr01.v1.Call
+	(*UsageWindowRequest)(nil),          // 58: scr01.v1.UsageWindowRequest
+	(*SmsMessage)(nil),                  // 59: scr01.v1.SmsMessage
+	(*Conversation)(nil),                // 60: scr01.v1.Conversation
+	(*CallPolicy)(nil),                  // 61: scr01.v1.CallPolicy
+	(*CellularNetwork)(nil),             // 62: scr01.v1.CellularNetwork
 }
 var file_scr01_v1_host_proto_depIdxs = []int32{
-	6,  // 0: scr01.v1.HostStateResponse.sessions:type_name -> scr01.v1.HostSession
-	34, // 1: scr01.v1.HostStateResponse.push_targets:type_name -> scr01.v1.HostPushTarget
+	7,  // 0: scr01.v1.HostStateResponse.sessions:type_name -> scr01.v1.HostSession
+	53, // 1: scr01.v1.HostStateResponse.push_targets:type_name -> scr01.v1.HostPushTarget
 	0,  // 2: scr01.v1.HostChangedRequest.change:type_name -> scr01.v1.HostChange
-	36, // 3: scr01.v1.HostCallLogResponse.calls:type_name -> scr01.v1.CallLogEntry
+	56, // 3: scr01.v1.HostCallLogResponse.calls:type_name -> scr01.v1.CallLogEntry
 	2,  // 4: scr01.v1.HostCodecOpenRequest.kind:type_name -> scr01.v1.HostCodecOpenRequest.Kind
-	37, // 5: scr01.v1.HostCallRequest.call:type_name -> scr01.v1.Call
-	38, // 6: scr01.v1.HostUsageRequest.windows:type_name -> scr01.v1.UsageWindowRequest
-	39, // 7: scr01.v1.HostMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
-	40, // 8: scr01.v1.HostConversationsResponse.conversations:type_name -> scr01.v1.Conversation
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	2,  // 5: scr01.v1.HostCodecListResponse.kinds:type_name -> scr01.v1.HostCodecOpenRequest.Kind
+	57, // 6: scr01.v1.HostCallRequest.call:type_name -> scr01.v1.Call
+	58, // 7: scr01.v1.HostUsageRequest.windows:type_name -> scr01.v1.UsageWindowRequest
+	59, // 8: scr01.v1.HostMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
+	60, // 9: scr01.v1.HostConversationsResponse.conversations:type_name -> scr01.v1.Conversation
+	38, // 10: scr01.v1.HostMmsStoreRequest.addresses:type_name -> scr01.v1.HostMmsAddress
+	39, // 11: scr01.v1.HostMmsStoreRequest.parts:type_name -> scr01.v1.HostMmsPartRow
+	3,  // 12: scr01.v1.HostMmsSendRequest.purpose:type_name -> scr01.v1.HostMmsSendRequest.Purpose
+	3,  // 13: scr01.v1.HostMmsResultRequest.purpose:type_name -> scr01.v1.HostMmsSendRequest.Purpose
+	61, // 14: scr01.v1.HostVoiceState.policy:type_name -> scr01.v1.CallPolicy
+	62, // 15: scr01.v1.HostVoiceState.network:type_name -> scr01.v1.CellularNetwork
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_scr01_v1_host_proto_init() }
@@ -2337,8 +4408,8 @@ func file_scr01_v1_host_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scr01_v1_host_proto_rawDesc), len(file_scr01_v1_host_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   33,
+			NumEnums:      4,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

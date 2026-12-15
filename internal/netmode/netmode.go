@@ -132,6 +132,12 @@ func ParseIMS(text string) IMS {
 	return ims
 }
 
+// RegisteredOnLTE says whether the last event is a registration on LTE: what a
+// VoLTE call needs. Unknown or a registration on another rat is no.
+func (i IMS) RegisteredOnLTE() bool {
+	return i.Known && i.Registered && OnLTE(IMSAccess(i.Rat))
+}
+
 // IMSAccess is the access of an IMS rat number: Samsung IMS logs both the RIL radio
 // technology (14 LTE, 19 LTE_CA, 20 NR) and the network type (13 LTE).
 func IMSAccess(rat int) pb.RadioAccess {
@@ -307,9 +313,11 @@ func GuardedCommand(command string) string {
 	return "if " + idleGuard + "; then " + command + "; else echo busy=1; fi"
 }
 
+// imsLines keeps the LGU VoLTE profile only: the emergency or SMS profile's lines say
+// nothing about VoLTE calls.
 const (
 	callsLine = `echo "calls: $(dumpsys telephony.registry 2>/dev/null | grep -o -E 'mCallState=[0-9]+' | cut -d= -f2 | tr '\n' ' ')"`
-	imsLines  = `dumpsys secims 2>/dev/null | grep -E '\|[A-Z_]+\].*(rat=|RAT = )[0-9]+|RegisterTask\(s\):' | grep -v -i -E 'impi|impu|imsi|msisdn|sip:|tel:' | tail -3 | sed 's/^/ims: /'`
+	imsLines  = `dumpsys secims 2>/dev/null | grep -E '\|[A-Z_]+\].*(rat=|RAT = )[0-9]+|RegisterTask\(s\):' | grep -F 'LGU VoLTE' | grep -v -i -E 'impi|impu|imsi|msisdn|sip:|tel:' | tail -3 | sed 's/^/ims: /'`
 	typeLine  = `echo "type=$(getprop gsm.network.type)"`
 )
 
@@ -418,6 +426,12 @@ func NeedsLTEHold(access pb.RadioAccess, saved int, policy *pb.CallPolicy) bool 
 // DefaultPolicy is the call policy before anyone changes it.
 func DefaultPolicy() *pb.CallPolicy {
 	return &pb.CallPolicy{LteForOutgoingCalls: true, BackToSaAfterCall: true, AutoAnswerAfterMs: 3000}
+}
+
+// VoLTESetup says whether the companion applies and keeps the VoLTE setup (VoLTE
+// Calls). Unset means on, as before the setting existed.
+func VoLTESetup(policy *pb.CallPolicy) bool {
+	return policy == nil || policy.VolteSetup == nil || policy.GetVolteSetup()
 }
 
 // ClampAutoAnswer keeps the delay within 0..30 s.

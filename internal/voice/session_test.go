@@ -357,3 +357,22 @@ func TestSessionUnplayableCodec(t *testing.T) {
 		return len(h.status) > 0 && h.status[len(h.status)-1] == Status{Media: true, Detail: UnplayableDetail}
 	})
 }
+
+// EVS (not AMR-WB, so unparseable here) still gives the uplink its port: frames the
+// bridge queues for passthrough go out.
+func TestSessionPassthroughUplinkWithUnparseableDownlink(t *testing.T) {
+	h := newHarness(t, false)
+	payload := []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+	if _, _, _, err := ParsePayload(payload, FormatUnknown); err == nil {
+		t.Fatal("test payload parses")
+	}
+	h.send(1238, Packet{PayloadType: 110, Seq: 1, Timestamp: 320, SSRC: 7, Payload: payload}.Marshal())
+	time.Sleep(20 * time.Millisecond)
+	for i := 0; i < 4; i++ {
+		h.session.QueueUplink([]byte{byte(i), 1, 2, 3})
+	}
+	eventually(t, "passthrough uplink", func() bool { return len(h.link.uplinks()) > 0 })
+	if up := h.link.uplinks()[0]; up.Port != 1238 {
+		t.Fatalf("uplink to %d", up.Port)
+	}
+}

@@ -123,10 +123,52 @@ message SmsMessage {
   int32 error_code = 12;
   // As people write the number (010-1234-5678).
   string display_address = 13;
-  // An MMS notification not downloaded yet (this build: every MMS row).
+  // An MMS notification not downloaded yet (m-notification-ind row): mms_download says
+  // where its download is.
   bool mms_pending = 14;
   int64 mms_expiry_ms = 15;
-  // 16-24 are kept for MMS: subject, parts, addresses.
+  // MMS only, from here to 23.
+  string subject = 16;
+  // The parts in order, without SMIL. Text parts carry their text; image parts may carry
+  // a thumbnail (GetMessagePart has the bytes).
+  repeated MmsPart parts = 17;
+  // Everyone in the message but this SCR01: the sender and the other recipients.
+  repeated string addresses = 18;
+  repeated string display_addresses = 19;
+  MmsDownload mms_download = 20;
+  // The message's size in bytes, as the notification or the PDU says.
+  int64 mms_size = 21;
+  // More than one other person.
+  bool group = 22;
+  // Response-Status (sent) or Retrieve-Status (received), raw; 0 when none.
+  int32 mms_status = 23;
+  // 24 kept.
+}
+
+// Where an MMS notification's download is (the row's st and retr_st columns).
+enum MmsDownload {
+  // Downloaded, or not an MMS notification.
+  MMS_DOWNLOAD_UNSPECIFIED = 0;
+  // Not tried yet: queued, or waiting for DownloadMessage when automatic download is off.
+  MMS_DOWNLOAD_PENDING = 1;
+  MMS_DOWNLOAD_DOWNLOADING = 2;
+  MMS_DOWNLOAD_FAILED = 3;
+  MMS_DOWNLOAD_EXPIRED = 4;
+}
+
+// One part of an MMS (Android's content://mms/part row).
+message MmsPart {
+  // Android's part _id.
+  int64 id = 1;
+  string content_type = 2;
+  string name = 3;
+  int64 size = 4;
+  // text/plain parts.
+  string text = 5;
+  // JPEG, longest side 320 px; images only, may be empty (GetMessagePart with thumbnail).
+  bytes thumbnail = 6;
+  int32 width = 7;
+  int32 height = 8;
 }
 
 enum MessageBox {

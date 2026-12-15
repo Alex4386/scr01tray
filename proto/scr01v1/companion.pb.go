@@ -301,7 +301,7 @@ func (x InstallUpdateResponse_Method) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InstallUpdateResponse_Method.Descriptor instead.
 func (InstallUpdateResponse_Method) EnumDescriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{30, 0}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{32, 0}
 }
 
 // One call in the SCR01's call log.
@@ -1384,9 +1384,19 @@ type Capabilities struct {
 	CanSendMessages bool          `protobuf:"varint,22,opt,name=can_send_messages,json=canSendMessages,proto3" json:"can_send_messages,omitempty"`
 	MessagingDetail string        `protobuf:"bytes,23,opt,name=messaging_detail,json=messagingDetail,proto3" json:"messaging_detail,omitempty"`
 	// ReportClientState is served, and pushes skip clients in the foreground.
-	ClientState   bool `protobuf:"varint,24,opt,name=client_state,json=clientState,proto3" json:"client_state,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ClientState bool `protobuf:"varint,24,opt,name=client_state,json=clientState,proto3" json:"client_state,omitempty"`
+	// The MMS RPCs (GetMessagePart, UploadAttachment, DownloadMessage, DeleteMessages) and
+	// SendMessage with attachments, a subject or several numbers are served.
+	Mms bool `protobuf:"varint,25,opt,name=mms,proto3" json:"mms,omitempty"`
+	// GetSip, SetSip and RemoveSipRegistration are served (the root build).
+	Sip bool `protobuf:"varint,26,opt,name=sip,proto3" json:"sip,omitempty"`
+	// ReregisterIms and CallPolicy.volte_setup are served.
+	ImsReregister bool `protobuf:"varint,27,opt,name=ims_reregister,json=imsReregister,proto3" json:"ims_reregister,omitempty"`
+	// Why the VoLTE setup is not done (with VoLTE Calls off: what a check found); empty
+	// when it is.
+	VoiceSetupDetail string `protobuf:"bytes,28,opt,name=voice_setup_detail,json=voiceSetupDetail,proto3" json:"voice_setup_detail,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Capabilities) Reset() {
@@ -1587,6 +1597,34 @@ func (x *Capabilities) GetClientState() bool {
 	return false
 }
 
+func (x *Capabilities) GetMms() bool {
+	if x != nil {
+		return x.Mms
+	}
+	return false
+}
+
+func (x *Capabilities) GetSip() bool {
+	if x != nil {
+		return x.Sip
+	}
+	return false
+}
+
+func (x *Capabilities) GetImsReregister() bool {
+	if x != nil {
+		return x.ImsReregister
+	}
+	return false
+}
+
+func (x *Capabilities) GetVoiceSetupDetail() string {
+	if x != nil {
+		return x.VoiceSetupDetail
+	}
+	return ""
+}
+
 type CellularNetwork struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Mode  NetworkMode            `protobuf:"varint,1,opt,name=mode,proto3,enum=scr01.v1.NetworkMode" json:"mode,omitempty"`
@@ -1595,7 +1633,9 @@ type CellularNetwork struct {
 	Access        RadioAccess `protobuf:"varint,3,opt,name=access,proto3,enum=scr01.v1.RadioAccess" json:"access,omitempty"`
 	ImsRegistered bool        `protobuf:"varint,4,opt,name=ims_registered,json=imsRegistered,proto3" json:"ims_registered,omitempty"`
 	ImsAccess     RadioAccess `protobuf:"varint,5,opt,name=ims_access,json=imsAccess,proto3,enum=scr01.v1.RadioAccess" json:"ims_access,omitempty"`
-	Hold          NetworkHold `protobuf:"varint,6,opt,name=hold,proto3,enum=scr01.v1.NetworkHold" json:"hold,omitempty"`
+	// ims_registered was read; when false the IMS state is unknown.
+	ImsKnown bool        `protobuf:"varint,10,opt,name=ims_known,json=imsKnown,proto3" json:"ims_known,omitempty"`
+	Hold     NetworkHold `protobuf:"varint,6,opt,name=hold,proto3,enum=scr01.v1.NetworkHold" json:"hold,omitempty"`
 	// The hold changed the saved mode (the in-memory hold did not work); restored after the call.
 	PersistentHold bool `protobuf:"varint,7,opt,name=persistent_hold,json=persistentHold,proto3" json:"persistent_hold,omitempty"`
 	// SetNetworkMode works now: root, idle, no hold.
@@ -1669,6 +1709,13 @@ func (x *CellularNetwork) GetImsAccess() RadioAccess {
 		return x.ImsAccess
 	}
 	return RadioAccess_RADIO_ACCESS_UNSPECIFIED
+}
+
+func (x *CellularNetwork) GetImsKnown() bool {
+	if x != nil {
+		return x.ImsKnown
+	}
+	return false
 }
 
 func (x *CellularNetwork) GetHold() NetworkHold {
@@ -1831,8 +1878,8 @@ func (x *NetworkModeResponse) GetNetwork() *CellularNetwork {
 	return nil
 }
 
-// Kept by the companion in its data dir. Defaults: lte_for_outgoing_calls and
-// back_to_sa_after_call on, auto_answer off, auto_answer_after_ms 3000.
+// Kept by the companion in its data dir. Defaults: lte_for_outgoing_calls,
+// back_to_sa_after_call and volte_setup on, auto_answer off, auto_answer_after_ms 3000.
 type CallPolicy struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	LteForOutgoingCalls bool                   `protobuf:"varint,1,opt,name=lte_for_outgoing_calls,json=lteForOutgoingCalls,proto3" json:"lte_for_outgoing_calls,omitempty"`
@@ -1842,8 +1889,12 @@ type CallPolicy struct {
 	AutoAnswer bool `protobuf:"varint,3,opt,name=auto_answer,json=autoAnswer,proto3" json:"auto_answer,omitempty"`
 	// 0..30000.
 	AutoAnswerAfterMs int32 `protobuf:"varint,4,opt,name=auto_answer_after_ms,json=autoAnswerAfterMs,proto3" json:"auto_answer_after_ms,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// VoLTE Calls: the companion applies the VoLTE setup as root (voice overlay, Samsung
+	// IMS's switches, IMS APN, carrier config, kicks) and keeps it applied. Unset means on.
+	// Off stops applying and maintaining it; nothing already applied is undone.
+	VolteSetup    *bool `protobuf:"varint,5,opt,name=volte_setup,json=volteSetup,proto3,oneof" json:"volte_setup,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CallPolicy) Reset() {
@@ -1902,6 +1953,13 @@ func (x *CallPolicy) GetAutoAnswerAfterMs() int32 {
 		return x.AutoAnswerAfterMs
 	}
 	return 0
+}
+
+func (x *CallPolicy) GetVolteSetup() bool {
+	if x != nil && x.VolteSetup != nil {
+		return *x.VolteSetup
+	}
+	return false
 }
 
 type GetCallPolicyRequest struct {
@@ -2028,6 +2086,139 @@ func (x *CallPolicyResponse) GetPolicy() *CallPolicy {
 	return nil
 }
 
+type ReregisterImsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When restarting Samsung IMS did not help, restart the phone process too.
+	RestartPhone  bool `protobuf:"varint,1,opt,name=restart_phone,json=restartPhone,proto3" json:"restart_phone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReregisterImsRequest) Reset() {
+	*x = ReregisterImsRequest{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReregisterImsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReregisterImsRequest) ProtoMessage() {}
+
+func (x *ReregisterImsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReregisterImsRequest.ProtoReflect.Descriptor instead.
+func (*ReregisterImsRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ReregisterImsRequest) GetRestartPhone() bool {
+	if x != nil {
+		return x.RestartPhone
+	}
+	return false
+}
+
+type ReregisterImsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The network after it, with ims_registered and ims_access.
+	Network    *CellularNetwork `protobuf:"bytes,1,opt,name=network,proto3" json:"network,omitempty"`
+	Registered bool             `protobuf:"varint,2,opt,name=registered,proto3" json:"registered,omitempty"`
+	// What was done and how it went, for people.
+	Detail         string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	RestartedIms   bool   `protobuf:"varint,4,opt,name=restarted_ims,json=restartedIms,proto3" json:"restarted_ims,omitempty"`
+	RestartedPhone bool   `protobuf:"varint,5,opt,name=restarted_phone,json=restartedPhone,proto3" json:"restarted_phone,omitempty"`
+	// Restarting the phone service is the next step: Samsung IMS was restarted (or was
+	// restarted a moment ago) and IMS is still not registered.
+	CanRestartPhone bool `protobuf:"varint,6,opt,name=can_restart_phone,json=canRestartPhone,proto3" json:"can_restart_phone,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ReregisterImsResponse) Reset() {
+	*x = ReregisterImsResponse{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReregisterImsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReregisterImsResponse) ProtoMessage() {}
+
+func (x *ReregisterImsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReregisterImsResponse.ProtoReflect.Descriptor instead.
+func (*ReregisterImsResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ReregisterImsResponse) GetNetwork() *CellularNetwork {
+	if x != nil {
+		return x.Network
+	}
+	return nil
+}
+
+func (x *ReregisterImsResponse) GetRegistered() bool {
+	if x != nil {
+		return x.Registered
+	}
+	return false
+}
+
+func (x *ReregisterImsResponse) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *ReregisterImsResponse) GetRestartedIms() bool {
+	if x != nil {
+		return x.RestartedIms
+	}
+	return false
+}
+
+func (x *ReregisterImsResponse) GetRestartedPhone() bool {
+	if x != nil {
+		return x.RestartedPhone
+	}
+	return false
+}
+
+func (x *ReregisterImsResponse) GetCanRestartPhone() bool {
+	if x != nil {
+		return x.CanRestartPhone
+	}
+	return false
+}
+
 type InstallUpdateRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Part:
@@ -2041,7 +2232,7 @@ type InstallUpdateRequest struct {
 
 func (x *InstallUpdateRequest) Reset() {
 	*x = InstallUpdateRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[28]
+	mi := &file_scr01_v1_companion_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2053,7 +2244,7 @@ func (x *InstallUpdateRequest) String() string {
 func (*InstallUpdateRequest) ProtoMessage() {}
 
 func (x *InstallUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[28]
+	mi := &file_scr01_v1_companion_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2066,7 +2257,7 @@ func (x *InstallUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallUpdateRequest.ProtoReflect.Descriptor instead.
 func (*InstallUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{28}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *InstallUpdateRequest) GetPart() isInstallUpdateRequest_Part {
@@ -2123,7 +2314,7 @@ type UpdateInfo struct {
 
 func (x *UpdateInfo) Reset() {
 	*x = UpdateInfo{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[29]
+	mi := &file_scr01_v1_companion_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2135,7 +2326,7 @@ func (x *UpdateInfo) String() string {
 func (*UpdateInfo) ProtoMessage() {}
 
 func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[29]
+	mi := &file_scr01_v1_companion_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2148,7 +2339,7 @@ func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInfo.ProtoReflect.Descriptor instead.
 func (*UpdateInfo) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{29}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *UpdateInfo) GetVersion() string {
@@ -2181,7 +2372,7 @@ type InstallUpdateResponse struct {
 
 func (x *InstallUpdateResponse) Reset() {
 	*x = InstallUpdateResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[30]
+	mi := &file_scr01_v1_companion_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2193,7 +2384,7 @@ func (x *InstallUpdateResponse) String() string {
 func (*InstallUpdateResponse) ProtoMessage() {}
 
 func (x *InstallUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[30]
+	mi := &file_scr01_v1_companion_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2206,7 +2397,7 @@ func (x *InstallUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallUpdateResponse.ProtoReflect.Descriptor instead.
 func (*InstallUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{30}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *InstallUpdateResponse) GetMethod() InstallUpdateResponse_Method {
@@ -2227,7 +2418,7 @@ type SignInRequest struct {
 
 func (x *SignInRequest) Reset() {
 	*x = SignInRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[31]
+	mi := &file_scr01_v1_companion_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2239,7 +2430,7 @@ func (x *SignInRequest) String() string {
 func (*SignInRequest) ProtoMessage() {}
 
 func (x *SignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[31]
+	mi := &file_scr01_v1_companion_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2252,7 +2443,7 @@ func (x *SignInRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInRequest.ProtoReflect.Descriptor instead.
 func (*SignInRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{31}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SignInRequest) GetPassword() string {
@@ -2280,7 +2471,7 @@ type SignInResponse struct {
 
 func (x *SignInResponse) Reset() {
 	*x = SignInResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[32]
+	mi := &file_scr01_v1_companion_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2292,7 +2483,7 @@ func (x *SignInResponse) String() string {
 func (*SignInResponse) ProtoMessage() {}
 
 func (x *SignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[32]
+	mi := &file_scr01_v1_companion_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2305,7 +2496,7 @@ func (x *SignInResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInResponse.ProtoReflect.Descriptor instead.
 func (*SignInResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{32}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SignInResponse) GetSession() string {
@@ -2323,7 +2514,7 @@ type GetStatusRequest struct {
 
 func (x *GetStatusRequest) Reset() {
 	*x = GetStatusRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[33]
+	mi := &file_scr01_v1_companion_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2335,7 +2526,7 @@ func (x *GetStatusRequest) String() string {
 func (*GetStatusRequest) ProtoMessage() {}
 
 func (x *GetStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[33]
+	mi := &file_scr01_v1_companion_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2348,7 +2539,7 @@ func (x *GetStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetStatusRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{33}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{35}
 }
 
 type GetStatusResponse struct {
@@ -2360,7 +2551,7 @@ type GetStatusResponse struct {
 
 func (x *GetStatusResponse) Reset() {
 	*x = GetStatusResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[34]
+	mi := &file_scr01_v1_companion_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2372,7 +2563,7 @@ func (x *GetStatusResponse) String() string {
 func (*GetStatusResponse) ProtoMessage() {}
 
 func (x *GetStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[34]
+	mi := &file_scr01_v1_companion_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2385,7 +2576,7 @@ func (x *GetStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetStatusResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{34}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetStatusResponse) GetStatus() *AndroidStatus {
@@ -2403,7 +2594,7 @@ type WatchStatusRequest struct {
 
 func (x *WatchStatusRequest) Reset() {
 	*x = WatchStatusRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[35]
+	mi := &file_scr01_v1_companion_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2415,7 +2606,7 @@ func (x *WatchStatusRequest) String() string {
 func (*WatchStatusRequest) ProtoMessage() {}
 
 func (x *WatchStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[35]
+	mi := &file_scr01_v1_companion_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2428,7 +2619,7 @@ func (x *WatchStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchStatusRequest.ProtoReflect.Descriptor instead.
 func (*WatchStatusRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{35}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{37}
 }
 
 type WatchDeviceRequest struct {
@@ -2439,7 +2630,7 @@ type WatchDeviceRequest struct {
 
 func (x *WatchDeviceRequest) Reset() {
 	*x = WatchDeviceRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[36]
+	mi := &file_scr01_v1_companion_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2451,7 +2642,7 @@ func (x *WatchDeviceRequest) String() string {
 func (*WatchDeviceRequest) ProtoMessage() {}
 
 func (x *WatchDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[36]
+	mi := &file_scr01_v1_companion_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2464,7 +2655,7 @@ func (x *WatchDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchDeviceRequest.ProtoReflect.Descriptor instead.
 func (*WatchDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{36}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{38}
 }
 
 // The same as core.proto's FetchResponse, from the companion.
@@ -2479,7 +2670,7 @@ type WatchDeviceResponse struct {
 
 func (x *WatchDeviceResponse) Reset() {
 	*x = WatchDeviceResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[37]
+	mi := &file_scr01_v1_companion_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2491,7 +2682,7 @@ func (x *WatchDeviceResponse) String() string {
 func (*WatchDeviceResponse) ProtoMessage() {}
 
 func (x *WatchDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[37]
+	mi := &file_scr01_v1_companion_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2504,7 +2695,7 @@ func (x *WatchDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchDeviceResponse.ProtoReflect.Descriptor instead.
 func (*WatchDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{37}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *WatchDeviceResponse) GetStatus() *DeviceStatus {
@@ -2537,7 +2728,7 @@ type WatchStatusResponse struct {
 
 func (x *WatchStatusResponse) Reset() {
 	*x = WatchStatusResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[38]
+	mi := &file_scr01_v1_companion_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2549,7 +2740,7 @@ func (x *WatchStatusResponse) String() string {
 func (*WatchStatusResponse) ProtoMessage() {}
 
 func (x *WatchStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[38]
+	mi := &file_scr01_v1_companion_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2562,7 +2753,7 @@ func (x *WatchStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchStatusResponse.ProtoReflect.Descriptor instead.
 func (*WatchStatusResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{38}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *WatchStatusResponse) GetStatus() *AndroidStatus {
@@ -2585,7 +2776,7 @@ type ListMessagesRequest struct {
 
 func (x *ListMessagesRequest) Reset() {
 	*x = ListMessagesRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[39]
+	mi := &file_scr01_v1_companion_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2597,7 +2788,7 @@ func (x *ListMessagesRequest) String() string {
 func (*ListMessagesRequest) ProtoMessage() {}
 
 func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[39]
+	mi := &file_scr01_v1_companion_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2610,7 +2801,7 @@ func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{39}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListMessagesRequest) GetLimit() int32 {
@@ -2650,7 +2841,7 @@ type ListMessagesResponse struct {
 
 func (x *ListMessagesResponse) Reset() {
 	*x = ListMessagesResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[40]
+	mi := &file_scr01_v1_companion_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2662,7 +2853,7 @@ func (x *ListMessagesResponse) String() string {
 func (*ListMessagesResponse) ProtoMessage() {}
 
 func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[40]
+	mi := &file_scr01_v1_companion_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2675,7 +2866,7 @@ func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{40}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListMessagesResponse) GetMessages() []*SmsMessage {
@@ -2695,7 +2886,7 @@ type WatchMessagesRequest struct {
 
 func (x *WatchMessagesRequest) Reset() {
 	*x = WatchMessagesRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[41]
+	mi := &file_scr01_v1_companion_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2707,7 +2898,7 @@ func (x *WatchMessagesRequest) String() string {
 func (*WatchMessagesRequest) ProtoMessage() {}
 
 func (x *WatchMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[41]
+	mi := &file_scr01_v1_companion_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2720,7 +2911,7 @@ func (x *WatchMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchMessagesRequest.ProtoReflect.Descriptor instead.
 func (*WatchMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{41}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *WatchMessagesRequest) GetAllBoxes() bool {
@@ -2743,7 +2934,7 @@ type WatchMessagesResponse struct {
 
 func (x *WatchMessagesResponse) Reset() {
 	*x = WatchMessagesResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[42]
+	mi := &file_scr01_v1_companion_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2755,7 +2946,7 @@ func (x *WatchMessagesResponse) String() string {
 func (*WatchMessagesResponse) ProtoMessage() {}
 
 func (x *WatchMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[42]
+	mi := &file_scr01_v1_companion_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2768,7 +2959,7 @@ func (x *WatchMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchMessagesResponse.ProtoReflect.Descriptor instead.
 func (*WatchMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{42}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *WatchMessagesResponse) GetMessage() *SmsMessage {
@@ -2802,7 +2993,7 @@ type TerminalSize struct {
 
 func (x *TerminalSize) Reset() {
 	*x = TerminalSize{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[43]
+	mi := &file_scr01_v1_companion_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2814,7 +3005,7 @@ func (x *TerminalSize) String() string {
 func (*TerminalSize) ProtoMessage() {}
 
 func (x *TerminalSize) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[43]
+	mi := &file_scr01_v1_companion_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2827,7 +3018,7 @@ func (x *TerminalSize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalSize.ProtoReflect.Descriptor instead.
 func (*TerminalSize) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{43}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *TerminalSize) GetRows() uint32 {
@@ -2857,7 +3048,7 @@ type OpenTerminalRequest struct {
 
 func (x *OpenTerminalRequest) Reset() {
 	*x = OpenTerminalRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[44]
+	mi := &file_scr01_v1_companion_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2869,7 +3060,7 @@ func (x *OpenTerminalRequest) String() string {
 func (*OpenTerminalRequest) ProtoMessage() {}
 
 func (x *OpenTerminalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[44]
+	mi := &file_scr01_v1_companion_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2882,7 +3073,7 @@ func (x *OpenTerminalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenTerminalRequest.ProtoReflect.Descriptor instead.
 func (*OpenTerminalRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{44}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *OpenTerminalRequest) GetInput() isOpenTerminalRequest_Input {
@@ -2939,7 +3130,7 @@ type OpenTerminalResponse struct {
 
 func (x *OpenTerminalResponse) Reset() {
 	*x = OpenTerminalResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[45]
+	mi := &file_scr01_v1_companion_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2951,7 +3142,7 @@ func (x *OpenTerminalResponse) String() string {
 func (*OpenTerminalResponse) ProtoMessage() {}
 
 func (x *OpenTerminalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[45]
+	mi := &file_scr01_v1_companion_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2964,7 +3155,7 @@ func (x *OpenTerminalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenTerminalResponse.ProtoReflect.Descriptor instead.
 func (*OpenTerminalResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{45}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *OpenTerminalResponse) GetOutput() isOpenTerminalResponse_Output {
@@ -3017,7 +3208,7 @@ type GetMessagingRequest struct {
 
 func (x *GetMessagingRequest) Reset() {
 	*x = GetMessagingRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[46]
+	mi := &file_scr01_v1_companion_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3029,7 +3220,7 @@ func (x *GetMessagingRequest) String() string {
 func (*GetMessagingRequest) ProtoMessage() {}
 
 func (x *GetMessagingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[46]
+	mi := &file_scr01_v1_companion_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3042,7 +3233,7 @@ func (x *GetMessagingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMessagingRequest.ProtoReflect.Descriptor instead.
 func (*GetMessagingRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{46}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{48}
 }
 
 type SetMessagingRequest struct {
@@ -3054,7 +3245,7 @@ type SetMessagingRequest struct {
 
 func (x *SetMessagingRequest) Reset() {
 	*x = SetMessagingRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[47]
+	mi := &file_scr01_v1_companion_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3066,7 +3257,7 @@ func (x *SetMessagingRequest) String() string {
 func (*SetMessagingRequest) ProtoMessage() {}
 
 func (x *SetMessagingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[47]
+	mi := &file_scr01_v1_companion_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3079,7 +3270,7 @@ func (x *SetMessagingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMessagingRequest.ProtoReflect.Descriptor instead.
 func (*SetMessagingRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{47}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SetMessagingRequest) GetSettings() *MessagingSettings {
@@ -3098,7 +3289,7 @@ type MessagingResponse struct {
 
 func (x *MessagingResponse) Reset() {
 	*x = MessagingResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[48]
+	mi := &file_scr01_v1_companion_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3110,7 +3301,7 @@ func (x *MessagingResponse) String() string {
 func (*MessagingResponse) ProtoMessage() {}
 
 func (x *MessagingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[48]
+	mi := &file_scr01_v1_companion_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3123,7 +3314,7 @@ func (x *MessagingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessagingResponse.ProtoReflect.Descriptor instead.
 func (*MessagingResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{48}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *MessagingResponse) GetState() *MessagingState {
@@ -3144,7 +3335,7 @@ type ListConversationsRequest struct {
 
 func (x *ListConversationsRequest) Reset() {
 	*x = ListConversationsRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[49]
+	mi := &file_scr01_v1_companion_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3156,7 +3347,7 @@ func (x *ListConversationsRequest) String() string {
 func (*ListConversationsRequest) ProtoMessage() {}
 
 func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[49]
+	mi := &file_scr01_v1_companion_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3169,7 +3360,7 @@ func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsRequest.ProtoReflect.Descriptor instead.
 func (*ListConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{49}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListConversationsRequest) GetLimit() int32 {
@@ -3196,7 +3387,7 @@ type ListConversationsResponse struct {
 
 func (x *ListConversationsResponse) Reset() {
 	*x = ListConversationsResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[50]
+	mi := &file_scr01_v1_companion_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3208,7 +3399,7 @@ func (x *ListConversationsResponse) String() string {
 func (*ListConversationsResponse) ProtoMessage() {}
 
 func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[50]
+	mi := &file_scr01_v1_companion_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3221,7 +3412,7 @@ func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{50}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListConversationsResponse) GetConversations() []*Conversation {
@@ -3240,18 +3431,23 @@ func (x *ListConversationsResponse) GetState() *MessagingState {
 
 type SendMessageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// One number in this build.
+	// One number for SMS; up to 20 for MMS (a group).
 	To   []string `protobuf:"bytes,1,rep,name=to,proto3" json:"to,omitempty"`
 	Body string   `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
 	// Random per send: a retry with the same ref within 10 min is not sent twice.
-	ClientRef     string `protobuf:"bytes,3,opt,name=client_ref,json=clientRef,proto3" json:"client_ref,omitempty"`
+	ClientRef string `protobuf:"bytes,3,opt,name=client_ref,json=clientRef,proto3" json:"client_ref,omitempty"`
+	// MMS: images or contacts, inline or uploaded.
+	Attachments []*Attachment `protobuf:"bytes,4,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	Subject     string        `protobuf:"bytes,5,opt,name=subject,proto3" json:"subject,omitempty"`
+	// An MMS row that failed to send, to send again (to and body are ignored).
+	RetryId       int64 `protobuf:"varint,6,opt,name=retry_id,json=retryId,proto3" json:"retry_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[51]
+	mi := &file_scr01_v1_companion_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3263,7 +3459,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[51]
+	mi := &file_scr01_v1_companion_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3276,7 +3472,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{51}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *SendMessageRequest) GetTo() []string {
@@ -3300,17 +3496,39 @@ func (x *SendMessageRequest) GetClientRef() string {
 	return ""
 }
 
+func (x *SendMessageRequest) GetAttachments() []*Attachment {
+	if x != nil {
+		return x.Attachments
+	}
+	return nil
+}
+
+func (x *SendMessageRequest) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *SendMessageRequest) GetRetryId() int64 {
+	if x != nil {
+		return x.RetryId
+	}
+	return 0
+}
+
 type SendMessageResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Message       *SmsMessage            `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
 	Parts         int32                  `protobuf:"varint,2,opt,name=parts,proto3" json:"parts,omitempty"`
+	Kind          MessageKind            `protobuf:"varint,3,opt,name=kind,proto3,enum=scr01.v1.MessageKind" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SendMessageResponse) Reset() {
 	*x = SendMessageResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[52]
+	mi := &file_scr01_v1_companion_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3322,7 +3540,7 @@ func (x *SendMessageResponse) String() string {
 func (*SendMessageResponse) ProtoMessage() {}
 
 func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[52]
+	mi := &file_scr01_v1_companion_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3335,7 +3553,7 @@ func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageResponse.ProtoReflect.Descriptor instead.
 func (*SendMessageResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{52}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SendMessageResponse) GetMessage() *SmsMessage {
@@ -3352,19 +3570,28 @@ func (x *SendMessageResponse) GetParts() int32 {
 	return 0
 }
 
+func (x *SendMessageResponse) GetKind() MessageKind {
+	if x != nil {
+		return x.Kind
+	}
+	return MessageKind_MESSAGE_KIND_UNSPECIFIED
+}
+
 type MarkReadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Every unread message of the conversation, when set.
 	ThreadId int64 `protobuf:"varint,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
-	// SMS ids (not MMS).
-	Ids           []int64 `protobuf:"varint,2,rep,packed,name=ids,proto3" json:"ids,omitempty"`
+	// SMS ids.
+	Ids []int64 `protobuf:"varint,2,rep,packed,name=ids,proto3" json:"ids,omitempty"`
+	// MMS ids.
+	MmsIds        []int64 `protobuf:"varint,3,rep,packed,name=mms_ids,json=mmsIds,proto3" json:"mms_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MarkReadRequest) Reset() {
 	*x = MarkReadRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[53]
+	mi := &file_scr01_v1_companion_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3376,7 +3603,7 @@ func (x *MarkReadRequest) String() string {
 func (*MarkReadRequest) ProtoMessage() {}
 
 func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[53]
+	mi := &file_scr01_v1_companion_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3389,7 +3616,7 @@ func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadRequest.ProtoReflect.Descriptor instead.
 func (*MarkReadRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{53}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *MarkReadRequest) GetThreadId() int64 {
@@ -3406,6 +3633,545 @@ func (x *MarkReadRequest) GetIds() []int64 {
 	return nil
 }
 
+func (x *MarkReadRequest) GetMmsIds() []int64 {
+	if x != nil {
+		return x.MmsIds
+	}
+	return nil
+}
+
+type GetMessagePartRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The MMS row's id.
+	MessageId int64 `protobuf:"varint,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// MmsPart.id.
+	PartId int64 `protobuf:"varint,2,opt,name=part_id,json=partId,proto3" json:"part_id,omitempty"`
+	// The part's thumbnail (images only, one chunk) instead of its bytes.
+	Thumbnail     bool `protobuf:"varint,3,opt,name=thumbnail,proto3" json:"thumbnail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMessagePartRequest) Reset() {
+	*x = GetMessagePartRequest{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMessagePartRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMessagePartRequest) ProtoMessage() {}
+
+func (x *GetMessagePartRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMessagePartRequest.ProtoReflect.Descriptor instead.
+func (*GetMessagePartRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *GetMessagePartRequest) GetMessageId() int64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+func (x *GetMessagePartRequest) GetPartId() int64 {
+	if x != nil {
+		return x.PartId
+	}
+	return 0
+}
+
+func (x *GetMessagePartRequest) GetThumbnail() bool {
+	if x != nil {
+		return x.Thumbnail
+	}
+	return false
+}
+
+type GetMessagePartResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Data  []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	// Where data starts in the part.
+	Offset int64 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Total  int64 `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`
+	// Set on the first chunk.
+	ContentType   string `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Name          string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMessagePartResponse) Reset() {
+	*x = GetMessagePartResponse{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMessagePartResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMessagePartResponse) ProtoMessage() {}
+
+func (x *GetMessagePartResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMessagePartResponse.ProtoReflect.Descriptor instead.
+func (*GetMessagePartResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *GetMessagePartResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *GetMessagePartResponse) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *GetMessagePartResponse) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *GetMessagePartResponse) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *GetMessagePartResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type AttachmentInfo struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ContentType string                 `protobuf:"bytes,1,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Size        int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// Of the whole attachment; checked when the upload ends, when set.
+	Sha256        []byte `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttachmentInfo) Reset() {
+	*x = AttachmentInfo{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttachmentInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttachmentInfo) ProtoMessage() {}
+
+func (x *AttachmentInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttachmentInfo.ProtoReflect.Descriptor instead.
+func (*AttachmentInfo) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *AttachmentInfo) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *AttachmentInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AttachmentInfo) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *AttachmentInfo) GetSha256() []byte {
+	if x != nil {
+		return x.Sha256
+	}
+	return nil
+}
+
+type UploadAttachmentRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Part:
+	//
+	//	*UploadAttachmentRequest_Info
+	//	*UploadAttachmentRequest_Data
+	Part          isUploadAttachmentRequest_Part `protobuf_oneof:"part"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadAttachmentRequest) Reset() {
+	*x = UploadAttachmentRequest{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadAttachmentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadAttachmentRequest) ProtoMessage() {}
+
+func (x *UploadAttachmentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadAttachmentRequest.ProtoReflect.Descriptor instead.
+func (*UploadAttachmentRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *UploadAttachmentRequest) GetPart() isUploadAttachmentRequest_Part {
+	if x != nil {
+		return x.Part
+	}
+	return nil
+}
+
+func (x *UploadAttachmentRequest) GetInfo() *AttachmentInfo {
+	if x != nil {
+		if x, ok := x.Part.(*UploadAttachmentRequest_Info); ok {
+			return x.Info
+		}
+	}
+	return nil
+}
+
+func (x *UploadAttachmentRequest) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Part.(*UploadAttachmentRequest_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+type isUploadAttachmentRequest_Part interface {
+	isUploadAttachmentRequest_Part()
+}
+
+type UploadAttachmentRequest_Info struct {
+	Info *AttachmentInfo `protobuf:"bytes,1,opt,name=info,proto3,oneof"`
+}
+
+type UploadAttachmentRequest_Data struct {
+	Data []byte `protobuf:"bytes,2,opt,name=data,proto3,oneof"`
+}
+
+func (*UploadAttachmentRequest_Info) isUploadAttachmentRequest_Part() {}
+
+func (*UploadAttachmentRequest_Data) isUploadAttachmentRequest_Part() {}
+
+type UploadAttachmentResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// For Attachment.upload_id, in this session.
+	UploadId      string `protobuf:"bytes,1,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	ExpiresMs     int64  `protobuf:"varint,2,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadAttachmentResponse) Reset() {
+	*x = UploadAttachmentResponse{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadAttachmentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadAttachmentResponse) ProtoMessage() {}
+
+func (x *UploadAttachmentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadAttachmentResponse.ProtoReflect.Descriptor instead.
+func (*UploadAttachmentResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *UploadAttachmentResponse) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
+func (x *UploadAttachmentResponse) GetExpiresMs() int64 {
+	if x != nil {
+		return x.ExpiresMs
+	}
+	return 0
+}
+
+type DownloadMessageRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The MMS row's id.
+	Id            int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DownloadMessageRequest) Reset() {
+	*x = DownloadMessageRequest{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DownloadMessageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DownloadMessageRequest) ProtoMessage() {}
+
+func (x *DownloadMessageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DownloadMessageRequest.ProtoReflect.Descriptor instead.
+func (*DownloadMessageRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *DownloadMessageRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type DownloadMessageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Message       *SmsMessage            `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DownloadMessageResponse) Reset() {
+	*x = DownloadMessageResponse{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DownloadMessageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DownloadMessageResponse) ProtoMessage() {}
+
+func (x *DownloadMessageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DownloadMessageResponse.ProtoReflect.Descriptor instead.
+func (*DownloadMessageResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *DownloadMessageResponse) GetMessage() *SmsMessage {
+	if x != nil {
+		return x.Message
+	}
+	return nil
+}
+
+type DeleteMessagesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Message keys: "sms:<id>" or "mms:<id>".
+	Keys []string `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	// A whole conversation, when set.
+	ThreadId      int64 `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteMessagesRequest) Reset() {
+	*x = DeleteMessagesRequest{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMessagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMessagesRequest) ProtoMessage() {}
+
+func (x *DeleteMessagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMessagesRequest.ProtoReflect.Descriptor instead.
+func (*DeleteMessagesRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *DeleteMessagesRequest) GetKeys() []string {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
+func (x *DeleteMessagesRequest) GetThreadId() int64 {
+	if x != nil {
+		return x.ThreadId
+	}
+	return 0
+}
+
+type DeleteMessagesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Deleted       int32                  `protobuf:"varint,1,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteMessagesResponse) Reset() {
+	*x = DeleteMessagesResponse{}
+	mi := &file_scr01_v1_companion_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMessagesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMessagesResponse) ProtoMessage() {}
+
+func (x *DeleteMessagesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_companion_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMessagesResponse.ProtoReflect.Descriptor instead.
+func (*DeleteMessagesResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *DeleteMessagesResponse) GetDeleted() int32 {
+	if x != nil {
+		return x.Deleted
+	}
+	return 0
+}
+
 type MarkReadResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Updated       int32                  `protobuf:"varint,1,opt,name=updated,proto3" json:"updated,omitempty"`
@@ -3415,7 +4181,7 @@ type MarkReadResponse struct {
 
 func (x *MarkReadResponse) Reset() {
 	*x = MarkReadResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[54]
+	mi := &file_scr01_v1_companion_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3427,7 +4193,7 @@ func (x *MarkReadResponse) String() string {
 func (*MarkReadResponse) ProtoMessage() {}
 
 func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[54]
+	mi := &file_scr01_v1_companion_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3440,7 +4206,7 @@ func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadResponse.ProtoReflect.Descriptor instead.
 func (*MarkReadResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{54}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *MarkReadResponse) GetUpdated() int32 {
@@ -3458,7 +4224,7 @@ type GetPushKeyRequest struct {
 
 func (x *GetPushKeyRequest) Reset() {
 	*x = GetPushKeyRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[55]
+	mi := &file_scr01_v1_companion_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3470,7 +4236,7 @@ func (x *GetPushKeyRequest) String() string {
 func (*GetPushKeyRequest) ProtoMessage() {}
 
 func (x *GetPushKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[55]
+	mi := &file_scr01_v1_companion_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3483,7 +4249,7 @@ func (x *GetPushKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPushKeyRequest.ProtoReflect.Descriptor instead.
 func (*GetPushKeyRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{55}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{66}
 }
 
 type GetPushKeyResponse struct {
@@ -3496,7 +4262,7 @@ type GetPushKeyResponse struct {
 
 func (x *GetPushKeyResponse) Reset() {
 	*x = GetPushKeyResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[56]
+	mi := &file_scr01_v1_companion_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3508,7 +4274,7 @@ func (x *GetPushKeyResponse) String() string {
 func (*GetPushKeyResponse) ProtoMessage() {}
 
 func (x *GetPushKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[56]
+	mi := &file_scr01_v1_companion_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3521,7 +4287,7 @@ func (x *GetPushKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPushKeyResponse.ProtoReflect.Descriptor instead.
 func (*GetPushKeyResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{56}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *GetPushKeyResponse) GetServerKey() string {
@@ -3559,7 +4325,7 @@ type PushTarget struct {
 
 func (x *PushTarget) Reset() {
 	*x = PushTarget{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[57]
+	mi := &file_scr01_v1_companion_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3571,7 +4337,7 @@ func (x *PushTarget) String() string {
 func (*PushTarget) ProtoMessage() {}
 
 func (x *PushTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[57]
+	mi := &file_scr01_v1_companion_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3584,7 +4350,7 @@ func (x *PushTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushTarget.ProtoReflect.Descriptor instead.
 func (*PushTarget) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{57}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *PushTarget) GetClientId() string {
@@ -3666,7 +4432,7 @@ type RegisterPushTargetRequest struct {
 
 func (x *RegisterPushTargetRequest) Reset() {
 	*x = RegisterPushTargetRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[58]
+	mi := &file_scr01_v1_companion_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3678,7 +4444,7 @@ func (x *RegisterPushTargetRequest) String() string {
 func (*RegisterPushTargetRequest) ProtoMessage() {}
 
 func (x *RegisterPushTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[58]
+	mi := &file_scr01_v1_companion_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3691,7 +4457,7 @@ func (x *RegisterPushTargetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterPushTargetRequest.ProtoReflect.Descriptor instead.
 func (*RegisterPushTargetRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{58}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *RegisterPushTargetRequest) GetTarget() *PushTarget {
@@ -3709,7 +4475,7 @@ type RegisterPushTargetResponse struct {
 
 func (x *RegisterPushTargetResponse) Reset() {
 	*x = RegisterPushTargetResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[59]
+	mi := &file_scr01_v1_companion_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3721,7 +4487,7 @@ func (x *RegisterPushTargetResponse) String() string {
 func (*RegisterPushTargetResponse) ProtoMessage() {}
 
 func (x *RegisterPushTargetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[59]
+	mi := &file_scr01_v1_companion_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3734,7 +4500,7 @@ func (x *RegisterPushTargetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterPushTargetResponse.ProtoReflect.Descriptor instead.
 func (*RegisterPushTargetResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{59}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{70}
 }
 
 type UnregisterPushTargetRequest struct {
@@ -3746,7 +4512,7 @@ type UnregisterPushTargetRequest struct {
 
 func (x *UnregisterPushTargetRequest) Reset() {
 	*x = UnregisterPushTargetRequest{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[60]
+	mi := &file_scr01_v1_companion_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3758,7 +4524,7 @@ func (x *UnregisterPushTargetRequest) String() string {
 func (*UnregisterPushTargetRequest) ProtoMessage() {}
 
 func (x *UnregisterPushTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[60]
+	mi := &file_scr01_v1_companion_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3771,7 +4537,7 @@ func (x *UnregisterPushTargetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnregisterPushTargetRequest.ProtoReflect.Descriptor instead.
 func (*UnregisterPushTargetRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{60}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *UnregisterPushTargetRequest) GetClientId() string {
@@ -3790,7 +4556,7 @@ type UnregisterPushTargetResponse struct {
 
 func (x *UnregisterPushTargetResponse) Reset() {
 	*x = UnregisterPushTargetResponse{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[61]
+	mi := &file_scr01_v1_companion_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3802,7 +4568,7 @@ func (x *UnregisterPushTargetResponse) String() string {
 func (*UnregisterPushTargetResponse) ProtoMessage() {}
 
 func (x *UnregisterPushTargetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[61]
+	mi := &file_scr01_v1_companion_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3815,7 +4581,7 @@ func (x *UnregisterPushTargetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnregisterPushTargetResponse.ProtoReflect.Descriptor instead.
 func (*UnregisterPushTargetResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{61}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *UnregisterPushTargetResponse) GetRemoved() bool {
@@ -3835,7 +4601,7 @@ type PushTargets struct {
 
 func (x *PushTargets) Reset() {
 	*x = PushTargets{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[62]
+	mi := &file_scr01_v1_companion_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3847,7 +4613,7 @@ func (x *PushTargets) String() string {
 func (*PushTargets) ProtoMessage() {}
 
 func (x *PushTargets) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[62]
+	mi := &file_scr01_v1_companion_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3860,7 +4626,7 @@ func (x *PushTargets) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushTargets.ProtoReflect.Descriptor instead.
 func (*PushTargets) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{62}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *PushTargets) GetTargets() []*PushTarget {
@@ -3888,7 +4654,7 @@ type CallPush struct {
 
 func (x *CallPush) Reset() {
 	*x = CallPush{}
-	mi := &file_scr01_v1_companion_proto_msgTypes[63]
+	mi := &file_scr01_v1_companion_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3900,7 +4666,7 @@ func (x *CallPush) String() string {
 func (*CallPush) ProtoMessage() {}
 
 func (x *CallPush) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_companion_proto_msgTypes[63]
+	mi := &file_scr01_v1_companion_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3913,7 +4679,7 @@ func (x *CallPush) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallPush.ProtoReflect.Descriptor instead.
 func (*CallPush) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{63}
+	return file_scr01_v1_companion_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *CallPush) GetCallId() string {
@@ -3962,7 +4728,7 @@ var File_scr01_v1_companion_proto protoreflect.FileDescriptor
 
 const file_scr01_v1_companion_proto_rawDesc = "" +
 	"\n" +
-	"\x18scr01/v1/companion.proto\x12\bscr01.v1\x1a\x16scr01/v1/android.proto\x1a\x17scr01/v1/messages.proto\x1a\x15scr01/v1/status.proto\"\xcc\x02\n" +
+	"\x18scr01/v1/companion.proto\x12\bscr01.v1\x1a\x16scr01/v1/android.proto\x1a\x17scr01/v1/messages.proto\x1a\x12scr01/v1/sip.proto\x1a\x15scr01/v1/status.proto\"\xcc\x02\n" +
 	"\fCallLogEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\tR\x06number\x12%\n" +
@@ -4039,7 +4805,7 @@ const file_scr01_v1_companion_proto_rawDesc = "" +
 	"\x16GetCapabilitiesRequest\x12!\n" +
 	"\frecheck_root\x18\x01 \x01(\bR\vrecheckRoot\"U\n" +
 	"\x17GetCapabilitiesResponse\x12:\n" +
-	"\fcapabilities\x18\x01 \x01(\v2\x16.scr01.v1.CapabilitiesR\fcapabilities\"\xd7\x06\n" +
+	"\fcapabilities\x18\x01 \x01(\v2\x16.scr01.v1.CapabilitiesR\fcapabilities\"\xd0\a\n" +
 	"\fCapabilities\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x1a\n" +
 	"\bfeatures\x18\x02 \x03(\tR\bfeatures\x12\x12\n" +
@@ -4069,14 +4835,20 @@ const file_scr01_v1_companion_proto_rawDesc = "" +
 	"\x0emessaging_mode\x18\x15 \x01(\x0e2\x17.scr01.v1.MessagingModeR\rmessagingMode\x12*\n" +
 	"\x11can_send_messages\x18\x16 \x01(\bR\x0fcanSendMessages\x12)\n" +
 	"\x10messaging_detail\x18\x17 \x01(\tR\x0fmessagingDetail\x12!\n" +
-	"\fclient_state\x18\x18 \x01(\bR\vclientState\"\xfa\x02\n" +
+	"\fclient_state\x18\x18 \x01(\bR\vclientState\x12\x10\n" +
+	"\x03mms\x18\x19 \x01(\bR\x03mms\x12\x10\n" +
+	"\x03sip\x18\x1a \x01(\bR\x03sip\x12%\n" +
+	"\x0eims_reregister\x18\x1b \x01(\bR\rimsReregister\x12,\n" +
+	"\x12voice_setup_detail\x18\x1c \x01(\tR\x10voiceSetupDetail\"\x97\x03\n" +
 	"\x0fCellularNetwork\x12)\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x15.scr01.v1.NetworkModeR\x04mode\x12\x1e\n" +
 	"\bril_mode\x18\x02 \x01(\x05H\x00R\arilMode\x88\x01\x01\x12-\n" +
 	"\x06access\x18\x03 \x01(\x0e2\x15.scr01.v1.RadioAccessR\x06access\x12%\n" +
 	"\x0eims_registered\x18\x04 \x01(\bR\rimsRegistered\x124\n" +
 	"\n" +
-	"ims_access\x18\x05 \x01(\x0e2\x15.scr01.v1.RadioAccessR\timsAccess\x12)\n" +
+	"ims_access\x18\x05 \x01(\x0e2\x15.scr01.v1.RadioAccessR\timsAccess\x12\x1b\n" +
+	"\tims_known\x18\n" +
+	" \x01(\bR\bimsKnown\x12)\n" +
 	"\x04hold\x18\x06 \x01(\x0e2\x15.scr01.v1.NetworkHoldR\x04hold\x12'\n" +
 	"\x0fpersistent_hold\x18\a \x01(\bR\x0epersistentHold\x12\x17\n" +
 	"\acan_set\x18\b \x01(\bR\x06canSet\x12\x16\n" +
@@ -4087,19 +4859,33 @@ const file_scr01_v1_companion_proto_rawDesc = "" +
 	"\x04mode\x18\x01 \x01(\x0e2\x15.scr01.v1.NetworkModeR\x04mode\x12&\n" +
 	"\x0fconfirm_nr_only\x18\x02 \x01(\bR\rconfirmNrOnly\"J\n" +
 	"\x13NetworkModeResponse\x123\n" +
-	"\anetwork\x18\x01 \x01(\v2\x19.scr01.v1.CellularNetworkR\anetwork\"\xc5\x01\n" +
+	"\anetwork\x18\x01 \x01(\v2\x19.scr01.v1.CellularNetworkR\anetwork\"\xfb\x01\n" +
 	"\n" +
 	"CallPolicy\x123\n" +
 	"\x16lte_for_outgoing_calls\x18\x01 \x01(\bR\x13lteForOutgoingCalls\x120\n" +
 	"\x15back_to_sa_after_call\x18\x02 \x01(\bR\x11backToSaAfterCall\x12\x1f\n" +
 	"\vauto_answer\x18\x03 \x01(\bR\n" +
 	"autoAnswer\x12/\n" +
-	"\x14auto_answer_after_ms\x18\x04 \x01(\x05R\x11autoAnswerAfterMs\"\x16\n" +
+	"\x14auto_answer_after_ms\x18\x04 \x01(\x05R\x11autoAnswerAfterMs\x12$\n" +
+	"\vvolte_setup\x18\x05 \x01(\bH\x00R\n" +
+	"volteSetup\x88\x01\x01B\x0e\n" +
+	"\f_volte_setup\"\x16\n" +
 	"\x14GetCallPolicyRequest\"D\n" +
 	"\x14SetCallPolicyRequest\x12,\n" +
 	"\x06policy\x18\x01 \x01(\v2\x14.scr01.v1.CallPolicyR\x06policy\"B\n" +
 	"\x12CallPolicyResponse\x12,\n" +
-	"\x06policy\x18\x01 \x01(\v2\x14.scr01.v1.CallPolicyR\x06policy\"b\n" +
+	"\x06policy\x18\x01 \x01(\v2\x14.scr01.v1.CallPolicyR\x06policy\";\n" +
+	"\x14ReregisterImsRequest\x12#\n" +
+	"\rrestart_phone\x18\x01 \x01(\bR\frestartPhone\"\xfe\x01\n" +
+	"\x15ReregisterImsResponse\x123\n" +
+	"\anetwork\x18\x01 \x01(\v2\x19.scr01.v1.CellularNetworkR\anetwork\x12\x1e\n" +
+	"\n" +
+	"registered\x18\x02 \x01(\bR\n" +
+	"registered\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x12#\n" +
+	"\rrestarted_ims\x18\x04 \x01(\bR\frestartedIms\x12'\n" +
+	"\x0frestarted_phone\x18\x05 \x01(\bR\x0erestartedPhone\x12*\n" +
+	"\x11can_restart_phone\x18\x06 \x01(\bR\x0fcanRestartPhone\"b\n" +
 	"\x14InstallUpdateRequest\x12*\n" +
 	"\x04info\x18\x01 \x01(\v2\x14.scr01.v1.UpdateInfoH\x00R\x04info\x12\x16\n" +
 	"\x05chunk\x18\x02 \x01(\fH\x00R\x05chunkB\x06\n" +
@@ -4168,18 +4954,56 @@ const file_scr01_v1_companion_proto_rawDesc = "" +
 	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\"\x89\x01\n" +
 	"\x19ListConversationsResponse\x12<\n" +
 	"\rconversations\x18\x01 \x03(\v2\x16.scr01.v1.ConversationR\rconversations\x12.\n" +
-	"\x05state\x18\x02 \x01(\v2\x18.scr01.v1.MessagingStateR\x05state\"W\n" +
+	"\x05state\x18\x02 \x01(\v2\x18.scr01.v1.MessagingStateR\x05state\"\xc4\x01\n" +
 	"\x12SendMessageRequest\x12\x0e\n" +
 	"\x02to\x18\x01 \x03(\tR\x02to\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\x12\x1d\n" +
 	"\n" +
-	"client_ref\x18\x03 \x01(\tR\tclientRef\"[\n" +
+	"client_ref\x18\x03 \x01(\tR\tclientRef\x126\n" +
+	"\vattachments\x18\x04 \x03(\v2\x14.scr01.v1.AttachmentR\vattachments\x12\x18\n" +
+	"\asubject\x18\x05 \x01(\tR\asubject\x12\x19\n" +
+	"\bretry_id\x18\x06 \x01(\x03R\aretryId\"\x86\x01\n" +
 	"\x13SendMessageResponse\x12.\n" +
 	"\amessage\x18\x01 \x01(\v2\x14.scr01.v1.SmsMessageR\amessage\x12\x14\n" +
-	"\x05parts\x18\x02 \x01(\x05R\x05parts\"@\n" +
+	"\x05parts\x18\x02 \x01(\x05R\x05parts\x12)\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x15.scr01.v1.MessageKindR\x04kind\"Y\n" +
 	"\x0fMarkReadRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\x03R\bthreadId\x12\x10\n" +
-	"\x03ids\x18\x02 \x03(\x03R\x03ids\",\n" +
+	"\x03ids\x18\x02 \x03(\x03R\x03ids\x12\x17\n" +
+	"\amms_ids\x18\x03 \x03(\x03R\x06mmsIds\"m\n" +
+	"\x15GetMessagePartRequest\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\x03R\tmessageId\x12\x17\n" +
+	"\apart_id\x18\x02 \x01(\x03R\x06partId\x12\x1c\n" +
+	"\tthumbnail\x18\x03 \x01(\bR\tthumbnail\"\x91\x01\n" +
+	"\x16GetMessagePartResponse\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x03R\x06offset\x12\x14\n" +
+	"\x05total\x18\x03 \x01(\x03R\x05total\x12!\n" +
+	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\"s\n" +
+	"\x0eAttachmentInfo\x12!\n" +
+	"\fcontent_type\x18\x01 \x01(\tR\vcontentType\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\fR\x06sha256\"g\n" +
+	"\x17UploadAttachmentRequest\x12.\n" +
+	"\x04info\x18\x01 \x01(\v2\x18.scr01.v1.AttachmentInfoH\x00R\x04info\x12\x14\n" +
+	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\x06\n" +
+	"\x04part\"V\n" +
+	"\x18UploadAttachmentResponse\x12\x1b\n" +
+	"\tupload_id\x18\x01 \x01(\tR\buploadId\x12\x1d\n" +
+	"\n" +
+	"expires_ms\x18\x02 \x01(\x03R\texpiresMs\"(\n" +
+	"\x16DownloadMessageRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"I\n" +
+	"\x17DownloadMessageResponse\x12.\n" +
+	"\amessage\x18\x01 \x01(\v2\x14.scr01.v1.SmsMessageR\amessage\"H\n" +
+	"\x15DeleteMessagesRequest\x12\x12\n" +
+	"\x04keys\x18\x01 \x03(\tR\x04keys\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\x03R\bthreadId\"2\n" +
+	"\x16DeleteMessagesResponse\x12\x18\n" +
+	"\adeleted\x18\x01 \x01(\x05R\adeleted\",\n" +
 	"\x10MarkReadResponse\x12\x18\n" +
 	"\aupdated\x18\x01 \x01(\x05R\aupdated\"\x13\n" +
 	"\x11GetPushKeyRequest\"3\n" +
@@ -4230,7 +5054,7 @@ const file_scr01_v1_companion_proto_rawDesc = "" +
 	"\x18NETWORK_HOLD_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11NETWORK_HOLD_NONE\x10\x01\x12\x1d\n" +
 	"\x19NETWORK_HOLD_LTE_FOR_CALL\x10\x02\x12\x19\n" +
-	"\x15NETWORK_HOLD_NR_NUDGE\x10\x032\xb3\x11\n" +
+	"\x15NETWORK_HOLD_NR_NUDGE\x10\x032\xc4\x16\n" +
 	"\x10CompanionService\x12;\n" +
 	"\x06SignIn\x12\x17.scr01.v1.SignInRequest\x1a\x18.scr01.v1.SignInResponse\x12V\n" +
 	"\x0fGetCapabilities\x12 .scr01.v1.GetCapabilitiesRequest\x1a!.scr01.v1.GetCapabilitiesResponse\x12D\n" +
@@ -4252,17 +5076,25 @@ const file_scr01_v1_companion_proto_rawDesc = "" +
 	"\x0eGetNetworkMode\x12\x1f.scr01.v1.GetNetworkModeRequest\x1a\x1d.scr01.v1.NetworkModeResponse\x12P\n" +
 	"\x0eSetNetworkMode\x12\x1f.scr01.v1.SetNetworkModeRequest\x1a\x1d.scr01.v1.NetworkModeResponse\x12M\n" +
 	"\rGetCallPolicy\x12\x1e.scr01.v1.GetCallPolicyRequest\x1a\x1c.scr01.v1.CallPolicyResponse\x12M\n" +
-	"\rSetCallPolicy\x12\x1e.scr01.v1.SetCallPolicyRequest\x1a\x1c.scr01.v1.CallPolicyResponse\x12J\n" +
+	"\rSetCallPolicy\x12\x1e.scr01.v1.SetCallPolicyRequest\x1a\x1c.scr01.v1.CallPolicyResponse\x12P\n" +
+	"\rReregisterIms\x12\x1e.scr01.v1.ReregisterImsRequest\x1a\x1f.scr01.v1.ReregisterImsResponse\x12J\n" +
 	"\fGetMessaging\x12\x1d.scr01.v1.GetMessagingRequest\x1a\x1b.scr01.v1.MessagingResponse\x12J\n" +
 	"\fSetMessaging\x12\x1d.scr01.v1.SetMessagingRequest\x1a\x1b.scr01.v1.MessagingResponse\x12\\\n" +
 	"\x11ListConversations\x12\".scr01.v1.ListConversationsRequest\x1a#.scr01.v1.ListConversationsResponse\x12J\n" +
 	"\vSendMessage\x12\x1c.scr01.v1.SendMessageRequest\x1a\x1d.scr01.v1.SendMessageResponse\x12A\n" +
-	"\bMarkRead\x12\x19.scr01.v1.MarkReadRequest\x1a\x1a.scr01.v1.MarkReadResponse\x12G\n" +
+	"\bMarkRead\x12\x19.scr01.v1.MarkReadRequest\x1a\x1a.scr01.v1.MarkReadResponse\x12U\n" +
+	"\x0eGetMessagePart\x12\x1f.scr01.v1.GetMessagePartRequest\x1a .scr01.v1.GetMessagePartResponse0\x01\x12[\n" +
+	"\x10UploadAttachment\x12!.scr01.v1.UploadAttachmentRequest\x1a\".scr01.v1.UploadAttachmentResponse(\x01\x12V\n" +
+	"\x0fDownloadMessage\x12 .scr01.v1.DownloadMessageRequest\x1a!.scr01.v1.DownloadMessageResponse\x12S\n" +
+	"\x0eDeleteMessages\x12\x1f.scr01.v1.DeleteMessagesRequest\x1a .scr01.v1.DeleteMessagesResponse\x12G\n" +
 	"\n" +
 	"GetPushKey\x12\x1b.scr01.v1.GetPushKeyRequest\x1a\x1c.scr01.v1.GetPushKeyResponse\x12_\n" +
 	"\x12RegisterPushTarget\x12#.scr01.v1.RegisterPushTargetRequest\x1a$.scr01.v1.RegisterPushTargetResponse\x12e\n" +
 	"\x14UnregisterPushTarget\x12%.scr01.v1.UnregisterPushTargetRequest\x1a&.scr01.v1.UnregisterPushTargetResponse\x12\\\n" +
-	"\x11ReportClientState\x12\".scr01.v1.ReportClientStateRequest\x1a#.scr01.v1.ReportClientStateResponseBZ\n" +
+	"\x11ReportClientState\x12\".scr01.v1.ReportClientStateRequest\x1a#.scr01.v1.ReportClientStateResponse\x128\n" +
+	"\x06GetSip\x12\x17.scr01.v1.GetSipRequest\x1a\x15.scr01.v1.SipResponse\x128\n" +
+	"\x06SetSip\x12\x17.scr01.v1.SetSipRequest\x1a\x15.scr01.v1.SipResponse\x12h\n" +
+	"\x15RemoveSipRegistration\x12&.scr01.v1.RemoveSipRegistrationRequest\x1a'.scr01.v1.RemoveSipRegistrationResponseBZ\n" +
 	"!me.alex4386.utils.scr01tray.protoP\x01Z3github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1b\x06proto3"
 
 var (
@@ -4278,87 +5110,105 @@ func file_scr01_v1_companion_proto_rawDescGZIP() []byte {
 }
 
 var file_scr01_v1_companion_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_scr01_v1_companion_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
+var file_scr01_v1_companion_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
 var file_scr01_v1_companion_proto_goTypes = []any{
-	(NetworkMode)(0),                     // 0: scr01.v1.NetworkMode
-	(NetworkHold)(0),                     // 1: scr01.v1.NetworkHold
-	(CallLogEntry_Kind)(0),               // 2: scr01.v1.CallLogEntry.Kind
-	(Call_State)(0),                      // 3: scr01.v1.Call.State
-	(InstallUpdateResponse_Method)(0),    // 4: scr01.v1.InstallUpdateResponse.Method
-	(*CallLogEntry)(nil),                 // 5: scr01.v1.CallLogEntry
-	(*ListCallsRequest)(nil),             // 6: scr01.v1.ListCallsRequest
-	(*ListCallsResponse)(nil),            // 7: scr01.v1.ListCallsResponse
-	(*Call)(nil),                         // 8: scr01.v1.Call
-	(*WatchCallsRequest)(nil),            // 9: scr01.v1.WatchCallsRequest
-	(*ReportClientStateRequest)(nil),     // 10: scr01.v1.ReportClientStateRequest
-	(*ReportClientStateResponse)(nil),    // 11: scr01.v1.ReportClientStateResponse
-	(*WatchCallsResponse)(nil),           // 12: scr01.v1.WatchCallsResponse
-	(*EndCallRequest)(nil),               // 13: scr01.v1.EndCallRequest
-	(*EndCallResponse)(nil),              // 14: scr01.v1.EndCallResponse
-	(*PlaceCallRequest)(nil),             // 15: scr01.v1.PlaceCallRequest
-	(*PlaceCallResponse)(nil),            // 16: scr01.v1.PlaceCallResponse
-	(*AnswerCallRequest)(nil),            // 17: scr01.v1.AnswerCallRequest
-	(*AnswerCallResponse)(nil),           // 18: scr01.v1.AnswerCallResponse
-	(*CallAudioRequest)(nil),             // 19: scr01.v1.CallAudioRequest
-	(*CallAudioResponse)(nil),            // 20: scr01.v1.CallAudioResponse
-	(*CallAudioStatus)(nil),              // 21: scr01.v1.CallAudioStatus
-	(*GetCapabilitiesRequest)(nil),       // 22: scr01.v1.GetCapabilitiesRequest
-	(*GetCapabilitiesResponse)(nil),      // 23: scr01.v1.GetCapabilitiesResponse
-	(*Capabilities)(nil),                 // 24: scr01.v1.Capabilities
-	(*CellularNetwork)(nil),              // 25: scr01.v1.CellularNetwork
-	(*GetNetworkModeRequest)(nil),        // 26: scr01.v1.GetNetworkModeRequest
-	(*SetNetworkModeRequest)(nil),        // 27: scr01.v1.SetNetworkModeRequest
-	(*NetworkModeResponse)(nil),          // 28: scr01.v1.NetworkModeResponse
-	(*CallPolicy)(nil),                   // 29: scr01.v1.CallPolicy
-	(*GetCallPolicyRequest)(nil),         // 30: scr01.v1.GetCallPolicyRequest
-	(*SetCallPolicyRequest)(nil),         // 31: scr01.v1.SetCallPolicyRequest
-	(*CallPolicyResponse)(nil),           // 32: scr01.v1.CallPolicyResponse
-	(*InstallUpdateRequest)(nil),         // 33: scr01.v1.InstallUpdateRequest
-	(*UpdateInfo)(nil),                   // 34: scr01.v1.UpdateInfo
-	(*InstallUpdateResponse)(nil),        // 35: scr01.v1.InstallUpdateResponse
-	(*SignInRequest)(nil),                // 36: scr01.v1.SignInRequest
-	(*SignInResponse)(nil),               // 37: scr01.v1.SignInResponse
-	(*GetStatusRequest)(nil),             // 38: scr01.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),            // 39: scr01.v1.GetStatusResponse
-	(*WatchStatusRequest)(nil),           // 40: scr01.v1.WatchStatusRequest
-	(*WatchDeviceRequest)(nil),           // 41: scr01.v1.WatchDeviceRequest
-	(*WatchDeviceResponse)(nil),          // 42: scr01.v1.WatchDeviceResponse
-	(*WatchStatusResponse)(nil),          // 43: scr01.v1.WatchStatusResponse
-	(*ListMessagesRequest)(nil),          // 44: scr01.v1.ListMessagesRequest
-	(*ListMessagesResponse)(nil),         // 45: scr01.v1.ListMessagesResponse
-	(*WatchMessagesRequest)(nil),         // 46: scr01.v1.WatchMessagesRequest
-	(*WatchMessagesResponse)(nil),        // 47: scr01.v1.WatchMessagesResponse
-	(*TerminalSize)(nil),                 // 48: scr01.v1.TerminalSize
-	(*OpenTerminalRequest)(nil),          // 49: scr01.v1.OpenTerminalRequest
-	(*OpenTerminalResponse)(nil),         // 50: scr01.v1.OpenTerminalResponse
-	(*GetMessagingRequest)(nil),          // 51: scr01.v1.GetMessagingRequest
-	(*SetMessagingRequest)(nil),          // 52: scr01.v1.SetMessagingRequest
-	(*MessagingResponse)(nil),            // 53: scr01.v1.MessagingResponse
-	(*ListConversationsRequest)(nil),     // 54: scr01.v1.ListConversationsRequest
-	(*ListConversationsResponse)(nil),    // 55: scr01.v1.ListConversationsResponse
-	(*SendMessageRequest)(nil),           // 56: scr01.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),          // 57: scr01.v1.SendMessageResponse
-	(*MarkReadRequest)(nil),              // 58: scr01.v1.MarkReadRequest
-	(*MarkReadResponse)(nil),             // 59: scr01.v1.MarkReadResponse
-	(*GetPushKeyRequest)(nil),            // 60: scr01.v1.GetPushKeyRequest
-	(*GetPushKeyResponse)(nil),           // 61: scr01.v1.GetPushKeyResponse
-	(*PushTarget)(nil),                   // 62: scr01.v1.PushTarget
-	(*RegisterPushTargetRequest)(nil),    // 63: scr01.v1.RegisterPushTargetRequest
-	(*RegisterPushTargetResponse)(nil),   // 64: scr01.v1.RegisterPushTargetResponse
-	(*UnregisterPushTargetRequest)(nil),  // 65: scr01.v1.UnregisterPushTargetRequest
-	(*UnregisterPushTargetResponse)(nil), // 66: scr01.v1.UnregisterPushTargetResponse
-	(*PushTargets)(nil),                  // 67: scr01.v1.PushTargets
-	(*CallPush)(nil),                     // 68: scr01.v1.CallPush
-	(MessagingMode)(0),                   // 69: scr01.v1.MessagingMode
-	(RadioAccess)(0),                     // 70: scr01.v1.RadioAccess
-	(*AndroidStatus)(nil),                // 71: scr01.v1.AndroidStatus
-	(*DeviceStatus)(nil),                 // 72: scr01.v1.DeviceStatus
-	(*Issue)(nil),                        // 73: scr01.v1.Issue
-	(*SmsMessage)(nil),                   // 74: scr01.v1.SmsMessage
-	(MessageEvent)(0),                    // 75: scr01.v1.MessageEvent
-	(*Conversation)(nil),                 // 76: scr01.v1.Conversation
-	(*MessagingSettings)(nil),            // 77: scr01.v1.MessagingSettings
-	(*MessagingState)(nil),               // 78: scr01.v1.MessagingState
+	(NetworkMode)(0),                      // 0: scr01.v1.NetworkMode
+	(NetworkHold)(0),                      // 1: scr01.v1.NetworkHold
+	(CallLogEntry_Kind)(0),                // 2: scr01.v1.CallLogEntry.Kind
+	(Call_State)(0),                       // 3: scr01.v1.Call.State
+	(InstallUpdateResponse_Method)(0),     // 4: scr01.v1.InstallUpdateResponse.Method
+	(*CallLogEntry)(nil),                  // 5: scr01.v1.CallLogEntry
+	(*ListCallsRequest)(nil),              // 6: scr01.v1.ListCallsRequest
+	(*ListCallsResponse)(nil),             // 7: scr01.v1.ListCallsResponse
+	(*Call)(nil),                          // 8: scr01.v1.Call
+	(*WatchCallsRequest)(nil),             // 9: scr01.v1.WatchCallsRequest
+	(*ReportClientStateRequest)(nil),      // 10: scr01.v1.ReportClientStateRequest
+	(*ReportClientStateResponse)(nil),     // 11: scr01.v1.ReportClientStateResponse
+	(*WatchCallsResponse)(nil),            // 12: scr01.v1.WatchCallsResponse
+	(*EndCallRequest)(nil),                // 13: scr01.v1.EndCallRequest
+	(*EndCallResponse)(nil),               // 14: scr01.v1.EndCallResponse
+	(*PlaceCallRequest)(nil),              // 15: scr01.v1.PlaceCallRequest
+	(*PlaceCallResponse)(nil),             // 16: scr01.v1.PlaceCallResponse
+	(*AnswerCallRequest)(nil),             // 17: scr01.v1.AnswerCallRequest
+	(*AnswerCallResponse)(nil),            // 18: scr01.v1.AnswerCallResponse
+	(*CallAudioRequest)(nil),              // 19: scr01.v1.CallAudioRequest
+	(*CallAudioResponse)(nil),             // 20: scr01.v1.CallAudioResponse
+	(*CallAudioStatus)(nil),               // 21: scr01.v1.CallAudioStatus
+	(*GetCapabilitiesRequest)(nil),        // 22: scr01.v1.GetCapabilitiesRequest
+	(*GetCapabilitiesResponse)(nil),       // 23: scr01.v1.GetCapabilitiesResponse
+	(*Capabilities)(nil),                  // 24: scr01.v1.Capabilities
+	(*CellularNetwork)(nil),               // 25: scr01.v1.CellularNetwork
+	(*GetNetworkModeRequest)(nil),         // 26: scr01.v1.GetNetworkModeRequest
+	(*SetNetworkModeRequest)(nil),         // 27: scr01.v1.SetNetworkModeRequest
+	(*NetworkModeResponse)(nil),           // 28: scr01.v1.NetworkModeResponse
+	(*CallPolicy)(nil),                    // 29: scr01.v1.CallPolicy
+	(*GetCallPolicyRequest)(nil),          // 30: scr01.v1.GetCallPolicyRequest
+	(*SetCallPolicyRequest)(nil),          // 31: scr01.v1.SetCallPolicyRequest
+	(*CallPolicyResponse)(nil),            // 32: scr01.v1.CallPolicyResponse
+	(*ReregisterImsRequest)(nil),          // 33: scr01.v1.ReregisterImsRequest
+	(*ReregisterImsResponse)(nil),         // 34: scr01.v1.ReregisterImsResponse
+	(*InstallUpdateRequest)(nil),          // 35: scr01.v1.InstallUpdateRequest
+	(*UpdateInfo)(nil),                    // 36: scr01.v1.UpdateInfo
+	(*InstallUpdateResponse)(nil),         // 37: scr01.v1.InstallUpdateResponse
+	(*SignInRequest)(nil),                 // 38: scr01.v1.SignInRequest
+	(*SignInResponse)(nil),                // 39: scr01.v1.SignInResponse
+	(*GetStatusRequest)(nil),              // 40: scr01.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),             // 41: scr01.v1.GetStatusResponse
+	(*WatchStatusRequest)(nil),            // 42: scr01.v1.WatchStatusRequest
+	(*WatchDeviceRequest)(nil),            // 43: scr01.v1.WatchDeviceRequest
+	(*WatchDeviceResponse)(nil),           // 44: scr01.v1.WatchDeviceResponse
+	(*WatchStatusResponse)(nil),           // 45: scr01.v1.WatchStatusResponse
+	(*ListMessagesRequest)(nil),           // 46: scr01.v1.ListMessagesRequest
+	(*ListMessagesResponse)(nil),          // 47: scr01.v1.ListMessagesResponse
+	(*WatchMessagesRequest)(nil),          // 48: scr01.v1.WatchMessagesRequest
+	(*WatchMessagesResponse)(nil),         // 49: scr01.v1.WatchMessagesResponse
+	(*TerminalSize)(nil),                  // 50: scr01.v1.TerminalSize
+	(*OpenTerminalRequest)(nil),           // 51: scr01.v1.OpenTerminalRequest
+	(*OpenTerminalResponse)(nil),          // 52: scr01.v1.OpenTerminalResponse
+	(*GetMessagingRequest)(nil),           // 53: scr01.v1.GetMessagingRequest
+	(*SetMessagingRequest)(nil),           // 54: scr01.v1.SetMessagingRequest
+	(*MessagingResponse)(nil),             // 55: scr01.v1.MessagingResponse
+	(*ListConversationsRequest)(nil),      // 56: scr01.v1.ListConversationsRequest
+	(*ListConversationsResponse)(nil),     // 57: scr01.v1.ListConversationsResponse
+	(*SendMessageRequest)(nil),            // 58: scr01.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),           // 59: scr01.v1.SendMessageResponse
+	(*MarkReadRequest)(nil),               // 60: scr01.v1.MarkReadRequest
+	(*GetMessagePartRequest)(nil),         // 61: scr01.v1.GetMessagePartRequest
+	(*GetMessagePartResponse)(nil),        // 62: scr01.v1.GetMessagePartResponse
+	(*AttachmentInfo)(nil),                // 63: scr01.v1.AttachmentInfo
+	(*UploadAttachmentRequest)(nil),       // 64: scr01.v1.UploadAttachmentRequest
+	(*UploadAttachmentResponse)(nil),      // 65: scr01.v1.UploadAttachmentResponse
+	(*DownloadMessageRequest)(nil),        // 66: scr01.v1.DownloadMessageRequest
+	(*DownloadMessageResponse)(nil),       // 67: scr01.v1.DownloadMessageResponse
+	(*DeleteMessagesRequest)(nil),         // 68: scr01.v1.DeleteMessagesRequest
+	(*DeleteMessagesResponse)(nil),        // 69: scr01.v1.DeleteMessagesResponse
+	(*MarkReadResponse)(nil),              // 70: scr01.v1.MarkReadResponse
+	(*GetPushKeyRequest)(nil),             // 71: scr01.v1.GetPushKeyRequest
+	(*GetPushKeyResponse)(nil),            // 72: scr01.v1.GetPushKeyResponse
+	(*PushTarget)(nil),                    // 73: scr01.v1.PushTarget
+	(*RegisterPushTargetRequest)(nil),     // 74: scr01.v1.RegisterPushTargetRequest
+	(*RegisterPushTargetResponse)(nil),    // 75: scr01.v1.RegisterPushTargetResponse
+	(*UnregisterPushTargetRequest)(nil),   // 76: scr01.v1.UnregisterPushTargetRequest
+	(*UnregisterPushTargetResponse)(nil),  // 77: scr01.v1.UnregisterPushTargetResponse
+	(*PushTargets)(nil),                   // 78: scr01.v1.PushTargets
+	(*CallPush)(nil),                      // 79: scr01.v1.CallPush
+	(MessagingMode)(0),                    // 80: scr01.v1.MessagingMode
+	(RadioAccess)(0),                      // 81: scr01.v1.RadioAccess
+	(*AndroidStatus)(nil),                 // 82: scr01.v1.AndroidStatus
+	(*DeviceStatus)(nil),                  // 83: scr01.v1.DeviceStatus
+	(*Issue)(nil),                         // 84: scr01.v1.Issue
+	(*SmsMessage)(nil),                    // 85: scr01.v1.SmsMessage
+	(MessageEvent)(0),                     // 86: scr01.v1.MessageEvent
+	(*Conversation)(nil),                  // 87: scr01.v1.Conversation
+	(*MessagingSettings)(nil),             // 88: scr01.v1.MessagingSettings
+	(*MessagingState)(nil),                // 89: scr01.v1.MessagingState
+	(*Attachment)(nil),                    // 90: scr01.v1.Attachment
+	(MessageKind)(0),                      // 91: scr01.v1.MessageKind
+	(*GetSipRequest)(nil),                 // 92: scr01.v1.GetSipRequest
+	(*SetSipRequest)(nil),                 // 93: scr01.v1.SetSipRequest
+	(*RemoveSipRegistrationRequest)(nil),  // 94: scr01.v1.RemoveSipRegistrationRequest
+	(*SipResponse)(nil),                   // 95: scr01.v1.SipResponse
+	(*RemoveSipRegistrationResponse)(nil), // 96: scr01.v1.RemoveSipRegistrationResponse
 }
 var file_scr01_v1_companion_proto_depIdxs = []int32{
 	2,  // 0: scr01.v1.CallLogEntry.kind:type_name -> scr01.v1.CallLogEntry.Kind
@@ -4367,94 +5217,115 @@ var file_scr01_v1_companion_proto_depIdxs = []int32{
 	8,  // 3: scr01.v1.WatchCallsResponse.call:type_name -> scr01.v1.Call
 	21, // 4: scr01.v1.CallAudioResponse.status:type_name -> scr01.v1.CallAudioStatus
 	24, // 5: scr01.v1.GetCapabilitiesResponse.capabilities:type_name -> scr01.v1.Capabilities
-	69, // 6: scr01.v1.Capabilities.messaging_mode:type_name -> scr01.v1.MessagingMode
+	80, // 6: scr01.v1.Capabilities.messaging_mode:type_name -> scr01.v1.MessagingMode
 	0,  // 7: scr01.v1.CellularNetwork.mode:type_name -> scr01.v1.NetworkMode
-	70, // 8: scr01.v1.CellularNetwork.access:type_name -> scr01.v1.RadioAccess
-	70, // 9: scr01.v1.CellularNetwork.ims_access:type_name -> scr01.v1.RadioAccess
+	81, // 8: scr01.v1.CellularNetwork.access:type_name -> scr01.v1.RadioAccess
+	81, // 9: scr01.v1.CellularNetwork.ims_access:type_name -> scr01.v1.RadioAccess
 	1,  // 10: scr01.v1.CellularNetwork.hold:type_name -> scr01.v1.NetworkHold
 	0,  // 11: scr01.v1.SetNetworkModeRequest.mode:type_name -> scr01.v1.NetworkMode
 	25, // 12: scr01.v1.NetworkModeResponse.network:type_name -> scr01.v1.CellularNetwork
 	29, // 13: scr01.v1.SetCallPolicyRequest.policy:type_name -> scr01.v1.CallPolicy
 	29, // 14: scr01.v1.CallPolicyResponse.policy:type_name -> scr01.v1.CallPolicy
-	34, // 15: scr01.v1.InstallUpdateRequest.info:type_name -> scr01.v1.UpdateInfo
-	4,  // 16: scr01.v1.InstallUpdateResponse.method:type_name -> scr01.v1.InstallUpdateResponse.Method
-	71, // 17: scr01.v1.GetStatusResponse.status:type_name -> scr01.v1.AndroidStatus
-	72, // 18: scr01.v1.WatchDeviceResponse.status:type_name -> scr01.v1.DeviceStatus
-	73, // 19: scr01.v1.WatchDeviceResponse.issue:type_name -> scr01.v1.Issue
-	71, // 20: scr01.v1.WatchStatusResponse.status:type_name -> scr01.v1.AndroidStatus
-	74, // 21: scr01.v1.ListMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
-	74, // 22: scr01.v1.WatchMessagesResponse.message:type_name -> scr01.v1.SmsMessage
-	75, // 23: scr01.v1.WatchMessagesResponse.event:type_name -> scr01.v1.MessageEvent
-	76, // 24: scr01.v1.WatchMessagesResponse.conversation:type_name -> scr01.v1.Conversation
-	48, // 25: scr01.v1.OpenTerminalRequest.resize:type_name -> scr01.v1.TerminalSize
-	77, // 26: scr01.v1.SetMessagingRequest.settings:type_name -> scr01.v1.MessagingSettings
-	78, // 27: scr01.v1.MessagingResponse.state:type_name -> scr01.v1.MessagingState
-	76, // 28: scr01.v1.ListConversationsResponse.conversations:type_name -> scr01.v1.Conversation
-	78, // 29: scr01.v1.ListConversationsResponse.state:type_name -> scr01.v1.MessagingState
-	74, // 30: scr01.v1.SendMessageResponse.message:type_name -> scr01.v1.SmsMessage
-	62, // 31: scr01.v1.RegisterPushTargetRequest.target:type_name -> scr01.v1.PushTarget
-	62, // 32: scr01.v1.PushTargets.targets:type_name -> scr01.v1.PushTarget
-	36, // 33: scr01.v1.CompanionService.SignIn:input_type -> scr01.v1.SignInRequest
-	22, // 34: scr01.v1.CompanionService.GetCapabilities:input_type -> scr01.v1.GetCapabilitiesRequest
-	38, // 35: scr01.v1.CompanionService.GetStatus:input_type -> scr01.v1.GetStatusRequest
-	40, // 36: scr01.v1.CompanionService.WatchStatus:input_type -> scr01.v1.WatchStatusRequest
-	41, // 37: scr01.v1.CompanionService.WatchDevice:input_type -> scr01.v1.WatchDeviceRequest
-	44, // 38: scr01.v1.CompanionService.ListMessages:input_type -> scr01.v1.ListMessagesRequest
-	46, // 39: scr01.v1.CompanionService.WatchMessages:input_type -> scr01.v1.WatchMessagesRequest
-	49, // 40: scr01.v1.CompanionService.OpenTerminal:input_type -> scr01.v1.OpenTerminalRequest
-	33, // 41: scr01.v1.CompanionService.InstallUpdate:input_type -> scr01.v1.InstallUpdateRequest
-	9,  // 42: scr01.v1.CompanionService.WatchCalls:input_type -> scr01.v1.WatchCallsRequest
-	13, // 43: scr01.v1.CompanionService.EndCall:input_type -> scr01.v1.EndCallRequest
-	15, // 44: scr01.v1.CompanionService.PlaceCall:input_type -> scr01.v1.PlaceCallRequest
-	6,  // 45: scr01.v1.CompanionService.ListCalls:input_type -> scr01.v1.ListCallsRequest
-	17, // 46: scr01.v1.CompanionService.AnswerCall:input_type -> scr01.v1.AnswerCallRequest
-	19, // 47: scr01.v1.CompanionService.CallAudio:input_type -> scr01.v1.CallAudioRequest
-	26, // 48: scr01.v1.CompanionService.GetNetworkMode:input_type -> scr01.v1.GetNetworkModeRequest
-	27, // 49: scr01.v1.CompanionService.SetNetworkMode:input_type -> scr01.v1.SetNetworkModeRequest
-	30, // 50: scr01.v1.CompanionService.GetCallPolicy:input_type -> scr01.v1.GetCallPolicyRequest
-	31, // 51: scr01.v1.CompanionService.SetCallPolicy:input_type -> scr01.v1.SetCallPolicyRequest
-	51, // 52: scr01.v1.CompanionService.GetMessaging:input_type -> scr01.v1.GetMessagingRequest
-	52, // 53: scr01.v1.CompanionService.SetMessaging:input_type -> scr01.v1.SetMessagingRequest
-	54, // 54: scr01.v1.CompanionService.ListConversations:input_type -> scr01.v1.ListConversationsRequest
-	56, // 55: scr01.v1.CompanionService.SendMessage:input_type -> scr01.v1.SendMessageRequest
-	58, // 56: scr01.v1.CompanionService.MarkRead:input_type -> scr01.v1.MarkReadRequest
-	60, // 57: scr01.v1.CompanionService.GetPushKey:input_type -> scr01.v1.GetPushKeyRequest
-	63, // 58: scr01.v1.CompanionService.RegisterPushTarget:input_type -> scr01.v1.RegisterPushTargetRequest
-	65, // 59: scr01.v1.CompanionService.UnregisterPushTarget:input_type -> scr01.v1.UnregisterPushTargetRequest
-	10, // 60: scr01.v1.CompanionService.ReportClientState:input_type -> scr01.v1.ReportClientStateRequest
-	37, // 61: scr01.v1.CompanionService.SignIn:output_type -> scr01.v1.SignInResponse
-	23, // 62: scr01.v1.CompanionService.GetCapabilities:output_type -> scr01.v1.GetCapabilitiesResponse
-	39, // 63: scr01.v1.CompanionService.GetStatus:output_type -> scr01.v1.GetStatusResponse
-	43, // 64: scr01.v1.CompanionService.WatchStatus:output_type -> scr01.v1.WatchStatusResponse
-	42, // 65: scr01.v1.CompanionService.WatchDevice:output_type -> scr01.v1.WatchDeviceResponse
-	45, // 66: scr01.v1.CompanionService.ListMessages:output_type -> scr01.v1.ListMessagesResponse
-	47, // 67: scr01.v1.CompanionService.WatchMessages:output_type -> scr01.v1.WatchMessagesResponse
-	50, // 68: scr01.v1.CompanionService.OpenTerminal:output_type -> scr01.v1.OpenTerminalResponse
-	35, // 69: scr01.v1.CompanionService.InstallUpdate:output_type -> scr01.v1.InstallUpdateResponse
-	12, // 70: scr01.v1.CompanionService.WatchCalls:output_type -> scr01.v1.WatchCallsResponse
-	14, // 71: scr01.v1.CompanionService.EndCall:output_type -> scr01.v1.EndCallResponse
-	16, // 72: scr01.v1.CompanionService.PlaceCall:output_type -> scr01.v1.PlaceCallResponse
-	7,  // 73: scr01.v1.CompanionService.ListCalls:output_type -> scr01.v1.ListCallsResponse
-	18, // 74: scr01.v1.CompanionService.AnswerCall:output_type -> scr01.v1.AnswerCallResponse
-	20, // 75: scr01.v1.CompanionService.CallAudio:output_type -> scr01.v1.CallAudioResponse
-	28, // 76: scr01.v1.CompanionService.GetNetworkMode:output_type -> scr01.v1.NetworkModeResponse
-	28, // 77: scr01.v1.CompanionService.SetNetworkMode:output_type -> scr01.v1.NetworkModeResponse
-	32, // 78: scr01.v1.CompanionService.GetCallPolicy:output_type -> scr01.v1.CallPolicyResponse
-	32, // 79: scr01.v1.CompanionService.SetCallPolicy:output_type -> scr01.v1.CallPolicyResponse
-	53, // 80: scr01.v1.CompanionService.GetMessaging:output_type -> scr01.v1.MessagingResponse
-	53, // 81: scr01.v1.CompanionService.SetMessaging:output_type -> scr01.v1.MessagingResponse
-	55, // 82: scr01.v1.CompanionService.ListConversations:output_type -> scr01.v1.ListConversationsResponse
-	57, // 83: scr01.v1.CompanionService.SendMessage:output_type -> scr01.v1.SendMessageResponse
-	59, // 84: scr01.v1.CompanionService.MarkRead:output_type -> scr01.v1.MarkReadResponse
-	61, // 85: scr01.v1.CompanionService.GetPushKey:output_type -> scr01.v1.GetPushKeyResponse
-	64, // 86: scr01.v1.CompanionService.RegisterPushTarget:output_type -> scr01.v1.RegisterPushTargetResponse
-	66, // 87: scr01.v1.CompanionService.UnregisterPushTarget:output_type -> scr01.v1.UnregisterPushTargetResponse
-	11, // 88: scr01.v1.CompanionService.ReportClientState:output_type -> scr01.v1.ReportClientStateResponse
-	61, // [61:89] is the sub-list for method output_type
-	33, // [33:61] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	25, // 15: scr01.v1.ReregisterImsResponse.network:type_name -> scr01.v1.CellularNetwork
+	36, // 16: scr01.v1.InstallUpdateRequest.info:type_name -> scr01.v1.UpdateInfo
+	4,  // 17: scr01.v1.InstallUpdateResponse.method:type_name -> scr01.v1.InstallUpdateResponse.Method
+	82, // 18: scr01.v1.GetStatusResponse.status:type_name -> scr01.v1.AndroidStatus
+	83, // 19: scr01.v1.WatchDeviceResponse.status:type_name -> scr01.v1.DeviceStatus
+	84, // 20: scr01.v1.WatchDeviceResponse.issue:type_name -> scr01.v1.Issue
+	82, // 21: scr01.v1.WatchStatusResponse.status:type_name -> scr01.v1.AndroidStatus
+	85, // 22: scr01.v1.ListMessagesResponse.messages:type_name -> scr01.v1.SmsMessage
+	85, // 23: scr01.v1.WatchMessagesResponse.message:type_name -> scr01.v1.SmsMessage
+	86, // 24: scr01.v1.WatchMessagesResponse.event:type_name -> scr01.v1.MessageEvent
+	87, // 25: scr01.v1.WatchMessagesResponse.conversation:type_name -> scr01.v1.Conversation
+	50, // 26: scr01.v1.OpenTerminalRequest.resize:type_name -> scr01.v1.TerminalSize
+	88, // 27: scr01.v1.SetMessagingRequest.settings:type_name -> scr01.v1.MessagingSettings
+	89, // 28: scr01.v1.MessagingResponse.state:type_name -> scr01.v1.MessagingState
+	87, // 29: scr01.v1.ListConversationsResponse.conversations:type_name -> scr01.v1.Conversation
+	89, // 30: scr01.v1.ListConversationsResponse.state:type_name -> scr01.v1.MessagingState
+	90, // 31: scr01.v1.SendMessageRequest.attachments:type_name -> scr01.v1.Attachment
+	85, // 32: scr01.v1.SendMessageResponse.message:type_name -> scr01.v1.SmsMessage
+	91, // 33: scr01.v1.SendMessageResponse.kind:type_name -> scr01.v1.MessageKind
+	63, // 34: scr01.v1.UploadAttachmentRequest.info:type_name -> scr01.v1.AttachmentInfo
+	85, // 35: scr01.v1.DownloadMessageResponse.message:type_name -> scr01.v1.SmsMessage
+	73, // 36: scr01.v1.RegisterPushTargetRequest.target:type_name -> scr01.v1.PushTarget
+	73, // 37: scr01.v1.PushTargets.targets:type_name -> scr01.v1.PushTarget
+	38, // 38: scr01.v1.CompanionService.SignIn:input_type -> scr01.v1.SignInRequest
+	22, // 39: scr01.v1.CompanionService.GetCapabilities:input_type -> scr01.v1.GetCapabilitiesRequest
+	40, // 40: scr01.v1.CompanionService.GetStatus:input_type -> scr01.v1.GetStatusRequest
+	42, // 41: scr01.v1.CompanionService.WatchStatus:input_type -> scr01.v1.WatchStatusRequest
+	43, // 42: scr01.v1.CompanionService.WatchDevice:input_type -> scr01.v1.WatchDeviceRequest
+	46, // 43: scr01.v1.CompanionService.ListMessages:input_type -> scr01.v1.ListMessagesRequest
+	48, // 44: scr01.v1.CompanionService.WatchMessages:input_type -> scr01.v1.WatchMessagesRequest
+	51, // 45: scr01.v1.CompanionService.OpenTerminal:input_type -> scr01.v1.OpenTerminalRequest
+	35, // 46: scr01.v1.CompanionService.InstallUpdate:input_type -> scr01.v1.InstallUpdateRequest
+	9,  // 47: scr01.v1.CompanionService.WatchCalls:input_type -> scr01.v1.WatchCallsRequest
+	13, // 48: scr01.v1.CompanionService.EndCall:input_type -> scr01.v1.EndCallRequest
+	15, // 49: scr01.v1.CompanionService.PlaceCall:input_type -> scr01.v1.PlaceCallRequest
+	6,  // 50: scr01.v1.CompanionService.ListCalls:input_type -> scr01.v1.ListCallsRequest
+	17, // 51: scr01.v1.CompanionService.AnswerCall:input_type -> scr01.v1.AnswerCallRequest
+	19, // 52: scr01.v1.CompanionService.CallAudio:input_type -> scr01.v1.CallAudioRequest
+	26, // 53: scr01.v1.CompanionService.GetNetworkMode:input_type -> scr01.v1.GetNetworkModeRequest
+	27, // 54: scr01.v1.CompanionService.SetNetworkMode:input_type -> scr01.v1.SetNetworkModeRequest
+	30, // 55: scr01.v1.CompanionService.GetCallPolicy:input_type -> scr01.v1.GetCallPolicyRequest
+	31, // 56: scr01.v1.CompanionService.SetCallPolicy:input_type -> scr01.v1.SetCallPolicyRequest
+	33, // 57: scr01.v1.CompanionService.ReregisterIms:input_type -> scr01.v1.ReregisterImsRequest
+	53, // 58: scr01.v1.CompanionService.GetMessaging:input_type -> scr01.v1.GetMessagingRequest
+	54, // 59: scr01.v1.CompanionService.SetMessaging:input_type -> scr01.v1.SetMessagingRequest
+	56, // 60: scr01.v1.CompanionService.ListConversations:input_type -> scr01.v1.ListConversationsRequest
+	58, // 61: scr01.v1.CompanionService.SendMessage:input_type -> scr01.v1.SendMessageRequest
+	60, // 62: scr01.v1.CompanionService.MarkRead:input_type -> scr01.v1.MarkReadRequest
+	61, // 63: scr01.v1.CompanionService.GetMessagePart:input_type -> scr01.v1.GetMessagePartRequest
+	64, // 64: scr01.v1.CompanionService.UploadAttachment:input_type -> scr01.v1.UploadAttachmentRequest
+	66, // 65: scr01.v1.CompanionService.DownloadMessage:input_type -> scr01.v1.DownloadMessageRequest
+	68, // 66: scr01.v1.CompanionService.DeleteMessages:input_type -> scr01.v1.DeleteMessagesRequest
+	71, // 67: scr01.v1.CompanionService.GetPushKey:input_type -> scr01.v1.GetPushKeyRequest
+	74, // 68: scr01.v1.CompanionService.RegisterPushTarget:input_type -> scr01.v1.RegisterPushTargetRequest
+	76, // 69: scr01.v1.CompanionService.UnregisterPushTarget:input_type -> scr01.v1.UnregisterPushTargetRequest
+	10, // 70: scr01.v1.CompanionService.ReportClientState:input_type -> scr01.v1.ReportClientStateRequest
+	92, // 71: scr01.v1.CompanionService.GetSip:input_type -> scr01.v1.GetSipRequest
+	93, // 72: scr01.v1.CompanionService.SetSip:input_type -> scr01.v1.SetSipRequest
+	94, // 73: scr01.v1.CompanionService.RemoveSipRegistration:input_type -> scr01.v1.RemoveSipRegistrationRequest
+	39, // 74: scr01.v1.CompanionService.SignIn:output_type -> scr01.v1.SignInResponse
+	23, // 75: scr01.v1.CompanionService.GetCapabilities:output_type -> scr01.v1.GetCapabilitiesResponse
+	41, // 76: scr01.v1.CompanionService.GetStatus:output_type -> scr01.v1.GetStatusResponse
+	45, // 77: scr01.v1.CompanionService.WatchStatus:output_type -> scr01.v1.WatchStatusResponse
+	44, // 78: scr01.v1.CompanionService.WatchDevice:output_type -> scr01.v1.WatchDeviceResponse
+	47, // 79: scr01.v1.CompanionService.ListMessages:output_type -> scr01.v1.ListMessagesResponse
+	49, // 80: scr01.v1.CompanionService.WatchMessages:output_type -> scr01.v1.WatchMessagesResponse
+	52, // 81: scr01.v1.CompanionService.OpenTerminal:output_type -> scr01.v1.OpenTerminalResponse
+	37, // 82: scr01.v1.CompanionService.InstallUpdate:output_type -> scr01.v1.InstallUpdateResponse
+	12, // 83: scr01.v1.CompanionService.WatchCalls:output_type -> scr01.v1.WatchCallsResponse
+	14, // 84: scr01.v1.CompanionService.EndCall:output_type -> scr01.v1.EndCallResponse
+	16, // 85: scr01.v1.CompanionService.PlaceCall:output_type -> scr01.v1.PlaceCallResponse
+	7,  // 86: scr01.v1.CompanionService.ListCalls:output_type -> scr01.v1.ListCallsResponse
+	18, // 87: scr01.v1.CompanionService.AnswerCall:output_type -> scr01.v1.AnswerCallResponse
+	20, // 88: scr01.v1.CompanionService.CallAudio:output_type -> scr01.v1.CallAudioResponse
+	28, // 89: scr01.v1.CompanionService.GetNetworkMode:output_type -> scr01.v1.NetworkModeResponse
+	28, // 90: scr01.v1.CompanionService.SetNetworkMode:output_type -> scr01.v1.NetworkModeResponse
+	32, // 91: scr01.v1.CompanionService.GetCallPolicy:output_type -> scr01.v1.CallPolicyResponse
+	32, // 92: scr01.v1.CompanionService.SetCallPolicy:output_type -> scr01.v1.CallPolicyResponse
+	34, // 93: scr01.v1.CompanionService.ReregisterIms:output_type -> scr01.v1.ReregisterImsResponse
+	55, // 94: scr01.v1.CompanionService.GetMessaging:output_type -> scr01.v1.MessagingResponse
+	55, // 95: scr01.v1.CompanionService.SetMessaging:output_type -> scr01.v1.MessagingResponse
+	57, // 96: scr01.v1.CompanionService.ListConversations:output_type -> scr01.v1.ListConversationsResponse
+	59, // 97: scr01.v1.CompanionService.SendMessage:output_type -> scr01.v1.SendMessageResponse
+	70, // 98: scr01.v1.CompanionService.MarkRead:output_type -> scr01.v1.MarkReadResponse
+	62, // 99: scr01.v1.CompanionService.GetMessagePart:output_type -> scr01.v1.GetMessagePartResponse
+	65, // 100: scr01.v1.CompanionService.UploadAttachment:output_type -> scr01.v1.UploadAttachmentResponse
+	67, // 101: scr01.v1.CompanionService.DownloadMessage:output_type -> scr01.v1.DownloadMessageResponse
+	69, // 102: scr01.v1.CompanionService.DeleteMessages:output_type -> scr01.v1.DeleteMessagesResponse
+	72, // 103: scr01.v1.CompanionService.GetPushKey:output_type -> scr01.v1.GetPushKeyResponse
+	75, // 104: scr01.v1.CompanionService.RegisterPushTarget:output_type -> scr01.v1.RegisterPushTargetResponse
+	77, // 105: scr01.v1.CompanionService.UnregisterPushTarget:output_type -> scr01.v1.UnregisterPushTargetResponse
+	11, // 106: scr01.v1.CompanionService.ReportClientState:output_type -> scr01.v1.ReportClientStateResponse
+	95, // 107: scr01.v1.CompanionService.GetSip:output_type -> scr01.v1.SipResponse
+	95, // 108: scr01.v1.CompanionService.SetSip:output_type -> scr01.v1.SipResponse
+	96, // 109: scr01.v1.CompanionService.RemoveSipRegistration:output_type -> scr01.v1.RemoveSipRegistrationResponse
+	74, // [74:110] is the sub-list for method output_type
+	38, // [38:74] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_scr01_v1_companion_proto_init() }
@@ -4464,24 +5335,30 @@ func file_scr01_v1_companion_proto_init() {
 	}
 	file_scr01_v1_android_proto_init()
 	file_scr01_v1_messages_proto_init()
+	file_scr01_v1_sip_proto_init()
 	file_scr01_v1_status_proto_init()
 	file_scr01_v1_companion_proto_msgTypes[15].OneofWrappers = []any{
 		(*CallAudioResponse_Pcm)(nil),
 		(*CallAudioResponse_Status)(nil),
 	}
 	file_scr01_v1_companion_proto_msgTypes[20].OneofWrappers = []any{}
-	file_scr01_v1_companion_proto_msgTypes[28].OneofWrappers = []any{
+	file_scr01_v1_companion_proto_msgTypes[24].OneofWrappers = []any{}
+	file_scr01_v1_companion_proto_msgTypes[30].OneofWrappers = []any{
 		(*InstallUpdateRequest_Info)(nil),
 		(*InstallUpdateRequest_Chunk)(nil),
 	}
-	file_scr01_v1_companion_proto_msgTypes[37].OneofWrappers = []any{}
-	file_scr01_v1_companion_proto_msgTypes[44].OneofWrappers = []any{
+	file_scr01_v1_companion_proto_msgTypes[39].OneofWrappers = []any{}
+	file_scr01_v1_companion_proto_msgTypes[46].OneofWrappers = []any{
 		(*OpenTerminalRequest_Data)(nil),
 		(*OpenTerminalRequest_Resize)(nil),
 	}
-	file_scr01_v1_companion_proto_msgTypes[45].OneofWrappers = []any{
+	file_scr01_v1_companion_proto_msgTypes[47].OneofWrappers = []any{
 		(*OpenTerminalResponse_Data)(nil),
 		(*OpenTerminalResponse_ExitCode)(nil),
+	}
+	file_scr01_v1_companion_proto_msgTypes[59].OneofWrappers = []any{
+		(*UploadAttachmentRequest_Info)(nil),
+		(*UploadAttachmentRequest_Data)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -4489,7 +5366,7 @@ func file_scr01_v1_companion_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scr01_v1_companion_proto_rawDesc), len(file_scr01_v1_companion_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   64,
+			NumMessages:   75,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -48,6 +48,21 @@ type SMSProbe struct {
 	HolderSaved bool
 	// PermissionController is its package, e.g. com.google.android.permissioncontroller.
 	PermissionController string
+	// Install is the companion's firstInstallTime; RoleInstall is the install the
+	// SMS steps gave the role to (role.install), "" when they gave it to none.
+	Install, RoleInstall string
+}
+
+// OwnRole says whether the SMS steps gave the role to this install, so turning the
+// setting off may take it back. A role the user granted, or one an earlier install
+// got, stays. A saved holder with no role.install is ours too: older companions
+// never wrote role.install, and an in-place update keeps their holder.orig, which
+// must not be dropped (the user's SMS app could never be given the role back).
+func (p SMSProbe) OwnRole() bool {
+	if p.RoleInstall == "" {
+		return p.HolderSaved
+	}
+	return p.RoleInstall == p.Install
 }
 
 // Missing are the SMSPermissions not granted.
@@ -91,7 +106,15 @@ func SMSProbeCommand(pkg string) string {
 		`echo "byus=$(cat ` + sd + `/granted 2>/dev/null | tr '\n' ' ')"; ` +
 		`[ -f ` + sd + `/applied ] && echo "applied=1"; ` +
 		`[ -f ` + sd + `/holder.orig ] && echo "holder_saved=1"; ` +
-		`echo "pc=$(pm list packages 2>/dev/null | grep -m 1 permissioncontroller | cut -d: -f2)"`
+		`echo "pc=$(pm list packages 2>/dev/null | grep -m 1 permissioncontroller | cut -d: -f2)"; ` +
+		`echo "install=$(` + installTime(pkg) + `)"; ` +
+		`echo "role_install=$(cat ` + sd + `/role.install 2>/dev/null)"`
+}
+
+// installTime prints pkg's firstInstallTime: it changes when the app is installed
+// again, not when it is updated.
+func installTime(pkg string) string {
+	return "dumpsys package " + Quote(pkg) + " 2>/dev/null | grep -m 1 firstInstallTime | cut -d= -f2"
 }
 
 var (
@@ -187,6 +210,10 @@ func ParseSMSProbe(output string) SMSProbe {
 			if packageName.MatchString(value) {
 				p.PermissionController = value
 			}
+		case "install":
+			p.Install = value
+		case "role_install":
+			p.RoleInstall = value
 		}
 	}
 	return p
@@ -288,10 +315,13 @@ func SMSSaveHolderCommand(holder, smsDefault string) string {
 		"touch " + SMSStateDir + "/applied"
 }
 
-// SMSRoleAddCommand makes pkg the SMS app (flag 1: don't kill it).
+// SMSRoleAddCommand makes pkg the SMS app (flag 1: don't kill it), and notes which
+// install got it in role.install. When the install time can't be read it writes no
+// role.install and fails.
 func SMSRoleAddCommand(pkg string) string {
 	return "cmd role add-role-holder --user 0 " + SMSRole + " " + Quote(pkg) + " 1 && " +
-		"settings put secure sms_default_application " + Quote(pkg)
+		"settings put secure sms_default_application " + Quote(pkg) + " && " +
+		"{ T=$(" + installTime(pkg) + "); [ -n \"$T\" ] && mkdir -p " + SMSStateDir + " && printf '%s\\n' \"$T\" > " + SMSStateDir + "/role.install; }"
 }
 
 // SMSRoleRestoreCommand gives the SMS role back: pkg removed, the saved holder put
@@ -306,9 +336,13 @@ func SMSRoleRestoreCommand(pkg string) string {
 		"D=$(cat " + sd + "/smsdef.orig 2>/dev/null); " +
 		`if [ -n "$D" ] && [ "$D" != null ] && [ "$D" != ` + Quote(pkg) + ` ]; then settings put secure sms_default_application "$D"; ` +
 		"else settings delete secure sms_default_application; fi; " +
-		"rm -f " + sd + "/holder.orig " + sd + "/smsdef.orig; " +
+		"rm -f " + sd + "/holder.orig " + sd + "/smsdef.orig " + sd + "/role.install; " +
 		"else false; fi"
 }
+
+// SMSRoleForgetCommand drops the saved holder when the role is not ours to take
+// back (the user granted it, or an earlier install got it): pkg keeps the role.
+const SMSRoleForgetCommand = "rm -f " + SMSStateDir + "/holder.orig " + SMSStateDir + "/smsdef.orig " + SMSStateDir + "/role.install"
 
 // PermissionControllerRestartCommand stops the permission controller, which caches
 // whether the SMS role is available; Android starts it again when needed.
@@ -319,3 +353,82 @@ func PermissionControllerRestartCommand(pkg string) string {
 // SMSClearStateCommand is the last step of turning the setting off. The IMS
 // switch's .orig is kept.
 const SMSClearStateCommand = "rm -f " + SMSStateDir + "/applied"
+
+// SMSSettingFile keeps the Enable SMS setting next to its state, as root's: a
+// reinstall wipes the app's own copy, and must carry on rather than undo the steps.
+const SMSSettingFile = SMSStateDir + "/setting"
+
+// SMSSetting is what SMSSettingReadCommand found.
+type SMSSetting struct {
+	// Root: the read ran as root; without it nothing below is known.
+	Root bool
+	// Found: the setting file exists; Enabled and MMSAPN are its values.
+	Found           bool
+	Enabled, MMSAPN bool
+	// Leftover: SMS state with no setting file, from a companion before it.
+	Leftover bool
+	// APNApplied: the MMS APN step's record is there.
+	APNApplied bool
+}
+
+// Adopt says what a fresh install takes on: the setting file's values, else on for
+// leftover state (MMS APN on when its record is there). ok is false with nothing.
+func (s SMSSetting) Adopt() (enabled, mmsAPN, ok bool) {
+	switch {
+	case !s.Root:
+		return false, false, false
+	case s.Found:
+		return s.Enabled, s.MMSAPN, true
+	case s.Leftover:
+		return true, s.APNApplied, true
+	}
+	return false, false, false
+}
+
+// SMSSettingReadCommand prints the setting file and whether SMS state is left.
+func SMSSettingReadCommand() string {
+	sd := SMSStateDir
+	return `echo "uid=$(id -u)"; ` +
+		"[ -f " + SMSSettingFile + " ] && { echo setting=1; cat " + SMSSettingFile + "; }; " +
+		"{ [ -f " + sd + "/applied ] || [ -f " + sd + "/smsip.changed ] || [ -f " + sd + "/holder.orig ] || [ -s " + sd + "/granted ]; } && echo leftover=1; " +
+		"[ -f " + sd + "/apn.applied ] && echo apn_applied=1; true"
+}
+
+// ParseSMSSetting reads SMSSettingReadCommand's output.
+func ParseSMSSetting(output string) SMSSetting {
+	var s SMSSetting
+	for _, line := range strings.Split(output, "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		on := strings.TrimSpace(value) == "1"
+		switch key {
+		case "uid":
+			s.Root = strings.TrimSpace(value) == "0"
+		case "setting":
+			s.Found = on
+		case "enabled":
+			s.Enabled = on
+		case "mms_apn":
+			s.MMSAPN = on
+		case "leftover":
+			s.Leftover = on
+		case "apn_applied":
+			s.APNApplied = on
+		}
+	}
+	return s
+}
+
+// SMSSettingWriteCommand writes the setting file.
+func SMSSettingWriteCommand(enabled, mmsAPN bool) string {
+	bit := func(on bool) string {
+		if on {
+			return "1"
+		}
+		return "0"
+	}
+	return "mkdir -p " + SMSStateDir + " && printf 'enabled=" + bit(enabled) + "\\nmms_apn=" + bit(mmsAPN) + "\\n' > " +
+		SMSSettingFile + ".tmp && mv -f " + SMSSettingFile + ".tmp " + SMSSettingFile
+}

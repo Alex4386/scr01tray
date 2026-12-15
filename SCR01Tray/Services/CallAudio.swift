@@ -42,9 +42,24 @@ final class CallAudio {
         didSet {
             guard callKit != oldValue else { return }
             Self.log.info("callkit session \(String(describing: self.callKit), privacy: .public)")
-            if callKit == .active { resumeActivationWaiter(true) }
+            if callKit == .active {
+                resumeActivationWaiter(true)
+            } else if callKit == .none {
+                // CallKit let go of the call before activating: no point waiting on.
+                resumeActivationWaiter(false)
+            }
         }
     }
+
+    /// The CallKit call's view of the session, from PhoneCalls: nil with no CallKit
+    /// call. Read again at join and leave, so a stale callKit value (a leave() that
+    /// reset it mid-answer) never makes the engine activate the session itself.
+    @ObservationIgnored var callKitCallSession: (() -> CallKitSession?)?
+    /// A join failed (fail()): PhoneCalls tells the user when CallKit shows the call.
+    @ObservationIgnored var onFailure: ((String) -> Void)?
+
+    /// Whether CallKit shows a call now.
+    var hasCallKitCall: Bool { callKitCallSession?() != nil }
     #endif
 
     private(set) var state: State = .idle
@@ -76,6 +91,8 @@ final class CallAudio {
     @ObservationIgnored private var reason: JoinReason = .manual
     #if os(iOS)
     @ObservationIgnored private var activationWaiter: CheckedContinuation<Bool, Never>?
+    /// Counts joins: a microphone grant that lands after its join ended changes nothing.
+    @ObservationIgnored private var generation = 0
     #endif
 
     var isJoined: Bool { session != nil }
@@ -85,7 +102,18 @@ final class CallAudio {
             Self.log.info("join(\(reason.rawValue, privacy: .public)): already joined")
             return
         }
+        #if os(iOS)
+        generation += 1
+        // CallKit's own view wins over a value left by an earlier leave().
+        // PhoneCalls' sessionActive follows didActivate/didDeactivate, so a stale
+        // .active left here never skips the wait for activation.
+        if let derived = callKitCallSession?() {
+            callKit = derived
+        }
+        Self.log.info("join(\(reason.rawValue, privacy: .public)): callkit \(String(describing: self.callKit), privacy: .public), callkit call \(self.hasCallKitCall, privacy: .public), record permission \(Self.describe(AVAudioApplication.shared.recordPermission), privacy: .public), app \(Self.describe(UIApplication.shared.applicationState), privacy: .public)")
+        #else
         Self.log.info("join(\(reason.rawValue, privacy: .public))")
+        #endif
         self.reason = reason
         state = .connecting
         detail = nil
@@ -111,7 +139,8 @@ final class CallAudio {
         #if os(iOS)
         usesSpeaker = false
         resumeActivationWaiter(false)
-        callKit = .none
+        // Still a CallKit call (a leave() while it is answered here): keep its view.
+        callKit = callKitCallSession?() ?? .none
         #endif
         Self.isActive = false
     }
@@ -119,18 +148,26 @@ final class CallAudio {
     #if os(iOS)
     /// CallKit activated the audio session (provider(_:didActivate:)).
     func callKitActivated() {
-        Self.log.info("callkit activated")
+        Self.log.info("callkit activate: state \(String(describing: self.state), privacy: .public), joined \(self.isJoined, privacy: .public)")
         callKit = .active
-        // Started before CallKit held the call: build again on CallKit's session.
+        // Started before CallKit held the call, suspended by a deactivation, or
+        // deferred: build (again) on CallKit's session.
         engine.sessionActivated()
     }
 
-    /// CallKit deactivated the session: the call is over for CallKit.
+    /// CallKit deactivated the session. A joined call keeps its stream and waits for
+    /// the next activation (an interruption, a held call): only the engine stops.
     func callKitDeactivated() {
-        Self.log.info("callkit deactivated")
-        engine.stop()
+        let joined = session != nil
+        Self.log.info("callkit deactivated: state \(String(describing: self.state), privacy: .public), joined \(joined, privacy: .public), callkit call \(self.hasCallKitCall, privacy: .public)")
+        if joined {
+            engine.suspend()
+        } else {
+            engine.stop()
+            engine.sessionDeactivated()
+        }
         resumeActivationWaiter(false)
-        callKit = .none
+        callKit = joined && hasCallKitCall ? .waiting : .none
     }
 
     private func resumeActivationWaiter(_ activated: Bool) {
@@ -167,19 +204,49 @@ final class CallAudio {
         Task { _ = await AVAudioApplication.requestRecordPermission() }
     }
 
-    /// Whether to ask for the microphone now: never on the Lock Screen or in the
-    /// background with a CallKit call, where iOS cannot show the prompt.
+    /// Whether to use the microphone. With a CallKit call, never waits for the prompt:
+    /// CallKit's answer must not wait on it, and off screen iOS cannot show it. Then
+    /// the call plays only, and captures once the prompt (on screen) is granted.
     private func microphonePermission() async -> Bool {
         let permission = AVAudioApplication.shared.recordPermission
-        if callKit != .none, permission == .undetermined,
-           UIApplication.shared.applicationState != .active {
-            Self.log.info("microphone undetermined off-screen: playing only")
-            return false
+        guard callKit != .none || hasCallKitCall else {
+            return await AVAudioApplication.requestRecordPermission()
         }
-        if callKit != .none, permission != .undetermined {
-            return permission == .granted
+        guard permission == .undetermined else { return permission == .granted }
+        Self.log.info("microphone undetermined with a callkit call: playing only")
+        if UIApplication.shared.applicationState == .active {
+            let joined = generation
+            Task { [weak self] in
+                let granted = await AVAudioApplication.requestRecordPermission()
+                Self.log.info("microphone prompt answered mid-call: granted \(granted, privacy: .public)")
+                guard granted, let self, self.generation == joined, self.session != nil else { return }
+                self.microphone = true
+                self.hasMicrophoneAccess = true
+                if case .noMicrophone(let codec) = self.state {
+                    self.state = codec.map { .live(codec: $0) } ?? .connecting
+                }
+                self.engine.enableCapture()
+            }
         }
-        return await AVAudioApplication.requestRecordPermission()
+        return false
+    }
+
+    private static func describe(_ permission: AVAudioApplication.recordPermission) -> String {
+        switch permission {
+        case .granted: "granted"
+        case .denied: "denied"
+        case .undetermined: "undetermined"
+        @unknown default: "unknown"
+        }
+    }
+
+    private static func describe(_ state: UIApplication.State) -> String {
+        switch state {
+        case .active: "active"
+        case .inactive: "inactive"
+        case .background: "background"
+        @unknown default: "unknown"
+        }
     }
     #endif
 
@@ -203,15 +270,28 @@ final class CallAudio {
             // companion answers, after its delay.
             let timeout: Duration = reason == .autoAnswer ? .seconds(60) : .seconds(10)
             Self.log.info("waiting for callkit activation")
+            let waitStart = ContinuousClock.now
             let activated = await waitForActivation(timeout: timeout)
+            let waited = ContinuousClock.now - waitStart
             guard !Task.isCancelled else { return }
-            guard activated else {
-                Self.log.error("callkit did not activate the session")
-                fail(String(localized: "The call's audio didn't start."))
-                return
+            if activated {
+                Self.log.info("callkit activated after \(waited.components.seconds, privacy: .public).\(waited.components.attoseconds / 10_000_000_000_000_000, privacy: .public) s")
+            } else if callKit == .waiting {
+                // Not a failure: the stream opens, and the engine builds on CallKit's
+                // session when didActivate comes (never before it).
+                Self.log.error("callkit did not activate the session in \(waited.components.seconds, privacy: .public) s: opening the stream, building on activation")
+            } else {
+                Self.log.info("callkit let go of the call before activating: the app's own session")
             }
         }
-        engine.setSessionManagedExternally(callKit != .none)
+        // A CallKit call owns the session, whatever callKit says now.
+        let external = callKit != .none || hasCallKitCall
+        engine.setSessionManagedExternally(external)
+        // The engine builds only once CallKit's didActivate reached it (its own flag,
+        // so an activation racing this start is not missed).
+        let deferUntilActivation = external
+        #else
+        let deferUntilActivation = false
         #endif
         let current = self.current
         let engine = self.engine
@@ -220,7 +300,7 @@ final class CallAudio {
         do {
             // Building the engine takes a moment: not on the main thread.
             capturing = try await Task.detached(priority: .userInitiated) {
-                try engine.start(capturing: wanted) { pcm in
+                try engine.start(capturing: wanted, deferUntilActivation: deferUntilActivation) { pcm in
                     var request = Scr01_V1_CallAudioRequest()
                     request.pcm = pcm
                     // False when Go's input queue was full and dropped it; not a closed stream.
@@ -279,6 +359,7 @@ final class CallAudio {
             var sawPCM = false
             var chunks = 0
             var bytes = 0
+            var loggedPlayed = false
             var windowStart = ContinuousClock.now
             for await event in stream.events {
                 switch event {
@@ -288,18 +369,22 @@ final class CallAudio {
                         if !sawPCM {
                             sawPCM = true
                             windowStart = ContinuousClock.now
-                            CallAudio.log.info("first pcm: \(pcm.count, privacy: .public) bytes")
+                            CallAudio.log.info("first downlink pcm: \(pcm.count, privacy: .public) bytes")
                         }
                         chunks += 1
                         bytes += pcm.count
                         let now = ContinuousClock.now
                         if now - windowStart >= .seconds(5) {
-                            CallAudio.log.info("pcm: \(chunks, privacy: .public) chunks, \(bytes, privacy: .public) bytes in 5 s")
+                            engine.logStats(chunks: chunks, bytes: bytes)
                             chunks = 0
                             bytes = 0
                             windowStart = now
                         }
                         engine.receive(pcm)
+                        if !loggedPlayed, engine.hasPlayed {
+                            loggedPlayed = true
+                            CallAudio.log.info("first downlink frame played")
+                        }
                     case .status(let status):
                         heard = true
                         if firstStatus {
@@ -335,6 +420,7 @@ final class CallAudio {
     }
 
     private func fail(_ text: String) {
+        Self.log.error("failed: \(CallLogText.scrub(text), privacy: .public)")
         session = nil
         closeStream()
         engine.stop()
@@ -342,6 +428,7 @@ final class CallAudio {
         Self.isActive = false
         #if os(iOS)
         resumeActivationWaiter(false)
+        onFailure?(text)
         #endif
     }
 

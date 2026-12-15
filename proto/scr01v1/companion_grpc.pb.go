@@ -23,34 +23,42 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CompanionService_SignIn_FullMethodName               = "/scr01.v1.CompanionService/SignIn"
-	CompanionService_GetCapabilities_FullMethodName      = "/scr01.v1.CompanionService/GetCapabilities"
-	CompanionService_GetStatus_FullMethodName            = "/scr01.v1.CompanionService/GetStatus"
-	CompanionService_WatchStatus_FullMethodName          = "/scr01.v1.CompanionService/WatchStatus"
-	CompanionService_WatchDevice_FullMethodName          = "/scr01.v1.CompanionService/WatchDevice"
-	CompanionService_ListMessages_FullMethodName         = "/scr01.v1.CompanionService/ListMessages"
-	CompanionService_WatchMessages_FullMethodName        = "/scr01.v1.CompanionService/WatchMessages"
-	CompanionService_OpenTerminal_FullMethodName         = "/scr01.v1.CompanionService/OpenTerminal"
-	CompanionService_InstallUpdate_FullMethodName        = "/scr01.v1.CompanionService/InstallUpdate"
-	CompanionService_WatchCalls_FullMethodName           = "/scr01.v1.CompanionService/WatchCalls"
-	CompanionService_EndCall_FullMethodName              = "/scr01.v1.CompanionService/EndCall"
-	CompanionService_PlaceCall_FullMethodName            = "/scr01.v1.CompanionService/PlaceCall"
-	CompanionService_ListCalls_FullMethodName            = "/scr01.v1.CompanionService/ListCalls"
-	CompanionService_AnswerCall_FullMethodName           = "/scr01.v1.CompanionService/AnswerCall"
-	CompanionService_CallAudio_FullMethodName            = "/scr01.v1.CompanionService/CallAudio"
-	CompanionService_GetNetworkMode_FullMethodName       = "/scr01.v1.CompanionService/GetNetworkMode"
-	CompanionService_SetNetworkMode_FullMethodName       = "/scr01.v1.CompanionService/SetNetworkMode"
-	CompanionService_GetCallPolicy_FullMethodName        = "/scr01.v1.CompanionService/GetCallPolicy"
-	CompanionService_SetCallPolicy_FullMethodName        = "/scr01.v1.CompanionService/SetCallPolicy"
-	CompanionService_GetMessaging_FullMethodName         = "/scr01.v1.CompanionService/GetMessaging"
-	CompanionService_SetMessaging_FullMethodName         = "/scr01.v1.CompanionService/SetMessaging"
-	CompanionService_ListConversations_FullMethodName    = "/scr01.v1.CompanionService/ListConversations"
-	CompanionService_SendMessage_FullMethodName          = "/scr01.v1.CompanionService/SendMessage"
-	CompanionService_MarkRead_FullMethodName             = "/scr01.v1.CompanionService/MarkRead"
-	CompanionService_GetPushKey_FullMethodName           = "/scr01.v1.CompanionService/GetPushKey"
-	CompanionService_RegisterPushTarget_FullMethodName   = "/scr01.v1.CompanionService/RegisterPushTarget"
-	CompanionService_UnregisterPushTarget_FullMethodName = "/scr01.v1.CompanionService/UnregisterPushTarget"
-	CompanionService_ReportClientState_FullMethodName    = "/scr01.v1.CompanionService/ReportClientState"
+	CompanionService_SignIn_FullMethodName                = "/scr01.v1.CompanionService/SignIn"
+	CompanionService_GetCapabilities_FullMethodName       = "/scr01.v1.CompanionService/GetCapabilities"
+	CompanionService_GetStatus_FullMethodName             = "/scr01.v1.CompanionService/GetStatus"
+	CompanionService_WatchStatus_FullMethodName           = "/scr01.v1.CompanionService/WatchStatus"
+	CompanionService_WatchDevice_FullMethodName           = "/scr01.v1.CompanionService/WatchDevice"
+	CompanionService_ListMessages_FullMethodName          = "/scr01.v1.CompanionService/ListMessages"
+	CompanionService_WatchMessages_FullMethodName         = "/scr01.v1.CompanionService/WatchMessages"
+	CompanionService_OpenTerminal_FullMethodName          = "/scr01.v1.CompanionService/OpenTerminal"
+	CompanionService_InstallUpdate_FullMethodName         = "/scr01.v1.CompanionService/InstallUpdate"
+	CompanionService_WatchCalls_FullMethodName            = "/scr01.v1.CompanionService/WatchCalls"
+	CompanionService_EndCall_FullMethodName               = "/scr01.v1.CompanionService/EndCall"
+	CompanionService_PlaceCall_FullMethodName             = "/scr01.v1.CompanionService/PlaceCall"
+	CompanionService_ListCalls_FullMethodName             = "/scr01.v1.CompanionService/ListCalls"
+	CompanionService_AnswerCall_FullMethodName            = "/scr01.v1.CompanionService/AnswerCall"
+	CompanionService_CallAudio_FullMethodName             = "/scr01.v1.CompanionService/CallAudio"
+	CompanionService_GetNetworkMode_FullMethodName        = "/scr01.v1.CompanionService/GetNetworkMode"
+	CompanionService_SetNetworkMode_FullMethodName        = "/scr01.v1.CompanionService/SetNetworkMode"
+	CompanionService_GetCallPolicy_FullMethodName         = "/scr01.v1.CompanionService/GetCallPolicy"
+	CompanionService_SetCallPolicy_FullMethodName         = "/scr01.v1.CompanionService/SetCallPolicy"
+	CompanionService_ReregisterIms_FullMethodName         = "/scr01.v1.CompanionService/ReregisterIms"
+	CompanionService_GetMessaging_FullMethodName          = "/scr01.v1.CompanionService/GetMessaging"
+	CompanionService_SetMessaging_FullMethodName          = "/scr01.v1.CompanionService/SetMessaging"
+	CompanionService_ListConversations_FullMethodName     = "/scr01.v1.CompanionService/ListConversations"
+	CompanionService_SendMessage_FullMethodName           = "/scr01.v1.CompanionService/SendMessage"
+	CompanionService_MarkRead_FullMethodName              = "/scr01.v1.CompanionService/MarkRead"
+	CompanionService_GetMessagePart_FullMethodName        = "/scr01.v1.CompanionService/GetMessagePart"
+	CompanionService_UploadAttachment_FullMethodName      = "/scr01.v1.CompanionService/UploadAttachment"
+	CompanionService_DownloadMessage_FullMethodName       = "/scr01.v1.CompanionService/DownloadMessage"
+	CompanionService_DeleteMessages_FullMethodName        = "/scr01.v1.CompanionService/DeleteMessages"
+	CompanionService_GetPushKey_FullMethodName            = "/scr01.v1.CompanionService/GetPushKey"
+	CompanionService_RegisterPushTarget_FullMethodName    = "/scr01.v1.CompanionService/RegisterPushTarget"
+	CompanionService_UnregisterPushTarget_FullMethodName  = "/scr01.v1.CompanionService/UnregisterPushTarget"
+	CompanionService_ReportClientState_FullMethodName     = "/scr01.v1.CompanionService/ReportClientState"
+	CompanionService_GetSip_FullMethodName                = "/scr01.v1.CompanionService/GetSip"
+	CompanionService_SetSip_FullMethodName                = "/scr01.v1.CompanionService/SetSip"
+	CompanionService_RemoveSipRegistration_FullMethodName = "/scr01.v1.CompanionService/RemoveSipRegistration"
 )
 
 // CompanionServiceClient is the client API for CompanionService service.
@@ -109,6 +117,13 @@ type CompanionServiceClient interface {
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	SetCallPolicy(ctx context.Context, in *SetCallPolicyRequest, opts ...grpc.CallOption) (*CallPolicyResponse, error)
+	// Makes Samsung IMS register again (root, Capabilities.ims_reregister): first the same
+	// kick the voice setup uses, then, if IMS is still not registered after about 20 s, a
+	// restart of com.sec.imsservice (about 40 s), then, only with restart_phone, of
+	// com.android.phone. Never anything that restarts Android. FAILED_PRECONDITION during
+	// a call, without root, or with CallPolicy.volte_setup off; ABORTED while another one
+	// runs. It waits for the voice setup pass, and the pass for it.
+	ReregisterIms(ctx context.Context, in *ReregisterImsRequest, opts ...grpc.CallOption) (*ReregisterImsResponse, error)
 	// The companion as the SCR01's SMS app, and the Enable SMS setting.
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
@@ -120,11 +135,23 @@ type CompanionServiceClient interface {
 	SetMessaging(ctx context.Context, in *SetMessagingRequest, opts ...grpc.CallOption) (*MessagingResponse, error)
 	// Conversations, newest first.
 	ListConversations(ctx context.Context, in *ListConversationsRequest, opts ...grpc.CallOption) (*ListConversationsResponse, error)
-	// One SMS to one number. INVALID_ARGUMENT for more than one recipient (MMS, later).
-	// RESOURCE_EXHAUSTED past 20 a minute. A repeat of client_ref answers the first send.
+	// One SMS to one number, or an MMS (attachments, a subject, or up to 20 numbers) when
+	// Capabilities.mms is true. INVALID_ARGUMENT for more than one recipient when it is
+	// false. RESOURCE_EXHAUSTED past 20 a minute (MMS: 5). A repeat of client_ref answers
+	// the first send.
 	SendMessage(ctx context.Context, in *SendMessageRequest, opts ...grpc.CallOption) (*SendMessageResponse, error)
 	// Only while the companion is the SMS app (FAILED_PRECONDITION otherwise).
 	MarkRead(ctx context.Context, in *MarkReadRequest, opts ...grpc.CallOption) (*MarkReadResponse, error)
+	// One MMS part's bytes, in chunks of up to 256 KiB. NOT_FOUND for a part that is gone.
+	GetMessagePart(ctx context.Context, in *GetMessagePartRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetMessagePartResponse], error)
+	// An attachment ahead of SendMessage, in chunks: info first. At most 2 MiB each, 10 per
+	// session and 16 MiB in all; kept 30 min.
+	UploadAttachment(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[UploadAttachmentRequest, UploadAttachmentResponse], error)
+	// Downloads a pending MMS now (also after a failed download).
+	DownloadMessage(ctx context.Context, in *DownloadMessageRequest, opts ...grpc.CallOption) (*DownloadMessageResponse, error)
+	// Deletes messages or a whole conversation. Only while the companion is the SMS app
+	// (FAILED_PRECONDITION otherwise).
+	DeleteMessages(ctx context.Context, in *DeleteMessagesRequest, opts ...grpc.CallOption) (*DeleteMessagesResponse, error)
 	// The companion's Ed25519 public key, which signs its pushes to the relay: what a
 	// client registers its push token with at the relay (server_key).
 	GetPushKey(ctx context.Context, in *GetPushKeyRequest, opts ...grpc.CallOption) (*GetPushKeyResponse, error)
@@ -136,6 +163,17 @@ type CompanionServiceClient interface {
 	// foreground, ringing calls are not pushed to its push target: the stream shows them.
 	// A foreground report holds for valid_for_ms; the client renews it before then.
 	ReportClientState(ctx context.Context, in *ReportClientStateRequest, opts ...grpc.CallOption) (*ReportClientStateResponse, error)
+	// The SIP service (Capabilities.sip). Passwords are never sent out.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	GetSip(ctx context.Context, in *GetSipRequest, opts ...grpc.CallOption) (*SipResponse, error)
+	// Saves the SIP settings. FAILED_PRECONDITION turning it on without the root build or
+	// call audio support; INVALID_ARGUMENT for a password under 12 characters.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	SetSip(ctx context.Context, in *SetSipRequest, opts ...grpc.CallOption) (*SipResponse, error)
+	// Forgets a registered device (it may register again with the password).
+	RemoveSipRegistration(ctx context.Context, in *RemoveSipRegistrationRequest, opts ...grpc.CallOption) (*RemoveSipRegistrationResponse, error)
 }
 
 type companionServiceClient struct {
@@ -381,6 +419,16 @@ func (c *companionServiceClient) SetCallPolicy(ctx context.Context, in *SetCallP
 	return out, nil
 }
 
+func (c *companionServiceClient) ReregisterIms(ctx context.Context, in *ReregisterImsRequest, opts ...grpc.CallOption) (*ReregisterImsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReregisterImsResponse)
+	err := c.cc.Invoke(ctx, CompanionService_ReregisterIms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *companionServiceClient) GetMessaging(ctx context.Context, in *GetMessagingRequest, opts ...grpc.CallOption) (*MessagingResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MessagingResponse)
@@ -431,6 +479,58 @@ func (c *companionServiceClient) MarkRead(ctx context.Context, in *MarkReadReque
 	return out, nil
 }
 
+func (c *companionServiceClient) GetMessagePart(ctx context.Context, in *GetMessagePartRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetMessagePartResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CompanionService_ServiceDesc.Streams[7], CompanionService_GetMessagePart_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[GetMessagePartRequest, GetMessagePartResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CompanionService_GetMessagePartClient = grpc.ServerStreamingClient[GetMessagePartResponse]
+
+func (c *companionServiceClient) UploadAttachment(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[UploadAttachmentRequest, UploadAttachmentResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CompanionService_ServiceDesc.Streams[8], CompanionService_UploadAttachment_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[UploadAttachmentRequest, UploadAttachmentResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CompanionService_UploadAttachmentClient = grpc.ClientStreamingClient[UploadAttachmentRequest, UploadAttachmentResponse]
+
+func (c *companionServiceClient) DownloadMessage(ctx context.Context, in *DownloadMessageRequest, opts ...grpc.CallOption) (*DownloadMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DownloadMessageResponse)
+	err := c.cc.Invoke(ctx, CompanionService_DownloadMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) DeleteMessages(ctx context.Context, in *DeleteMessagesRequest, opts ...grpc.CallOption) (*DeleteMessagesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteMessagesResponse)
+	err := c.cc.Invoke(ctx, CompanionService_DeleteMessages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *companionServiceClient) GetPushKey(ctx context.Context, in *GetPushKeyRequest, opts ...grpc.CallOption) (*GetPushKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetPushKeyResponse)
@@ -465,6 +565,36 @@ func (c *companionServiceClient) ReportClientState(ctx context.Context, in *Repo
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ReportClientStateResponse)
 	err := c.cc.Invoke(ctx, CompanionService_ReportClientState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) GetSip(ctx context.Context, in *GetSipRequest, opts ...grpc.CallOption) (*SipResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SipResponse)
+	err := c.cc.Invoke(ctx, CompanionService_GetSip_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) SetSip(ctx context.Context, in *SetSipRequest, opts ...grpc.CallOption) (*SipResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SipResponse)
+	err := c.cc.Invoke(ctx, CompanionService_SetSip_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *companionServiceClient) RemoveSipRegistration(ctx context.Context, in *RemoveSipRegistrationRequest, opts ...grpc.CallOption) (*RemoveSipRegistrationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveSipRegistrationResponse)
+	err := c.cc.Invoke(ctx, CompanionService_RemoveSipRegistration_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -527,6 +657,13 @@ type CompanionServiceServer interface {
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	SetCallPolicy(context.Context, *SetCallPolicyRequest) (*CallPolicyResponse, error)
+	// Makes Samsung IMS register again (root, Capabilities.ims_reregister): first the same
+	// kick the voice setup uses, then, if IMS is still not registered after about 20 s, a
+	// restart of com.sec.imsservice (about 40 s), then, only with restart_phone, of
+	// com.android.phone. Never anything that restarts Android. FAILED_PRECONDITION during
+	// a call, without root, or with CallPolicy.volte_setup off; ABORTED while another one
+	// runs. It waits for the voice setup pass, and the pass for it.
+	ReregisterIms(context.Context, *ReregisterImsRequest) (*ReregisterImsResponse, error)
 	// The companion as the SCR01's SMS app, and the Enable SMS setting.
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
@@ -538,11 +675,23 @@ type CompanionServiceServer interface {
 	SetMessaging(context.Context, *SetMessagingRequest) (*MessagingResponse, error)
 	// Conversations, newest first.
 	ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsResponse, error)
-	// One SMS to one number. INVALID_ARGUMENT for more than one recipient (MMS, later).
-	// RESOURCE_EXHAUSTED past 20 a minute. A repeat of client_ref answers the first send.
+	// One SMS to one number, or an MMS (attachments, a subject, or up to 20 numbers) when
+	// Capabilities.mms is true. INVALID_ARGUMENT for more than one recipient when it is
+	// false. RESOURCE_EXHAUSTED past 20 a minute (MMS: 5). A repeat of client_ref answers
+	// the first send.
 	SendMessage(context.Context, *SendMessageRequest) (*SendMessageResponse, error)
 	// Only while the companion is the SMS app (FAILED_PRECONDITION otherwise).
 	MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error)
+	// One MMS part's bytes, in chunks of up to 256 KiB. NOT_FOUND for a part that is gone.
+	GetMessagePart(*GetMessagePartRequest, grpc.ServerStreamingServer[GetMessagePartResponse]) error
+	// An attachment ahead of SendMessage, in chunks: info first. At most 2 MiB each, 10 per
+	// session and 16 MiB in all; kept 30 min.
+	UploadAttachment(grpc.ClientStreamingServer[UploadAttachmentRequest, UploadAttachmentResponse]) error
+	// Downloads a pending MMS now (also after a failed download).
+	DownloadMessage(context.Context, *DownloadMessageRequest) (*DownloadMessageResponse, error)
+	// Deletes messages or a whole conversation. Only while the companion is the SMS app
+	// (FAILED_PRECONDITION otherwise).
+	DeleteMessages(context.Context, *DeleteMessagesRequest) (*DeleteMessagesResponse, error)
 	// The companion's Ed25519 public key, which signs its pushes to the relay: what a
 	// client registers its push token with at the relay (server_key).
 	GetPushKey(context.Context, *GetPushKeyRequest) (*GetPushKeyResponse, error)
@@ -554,6 +703,17 @@ type CompanionServiceServer interface {
 	// foreground, ringing calls are not pushed to its push target: the stream shows them.
 	// A foreground report holds for valid_for_ms; the client renews it before then.
 	ReportClientState(context.Context, *ReportClientStateRequest) (*ReportClientStateResponse, error)
+	// The SIP service (Capabilities.sip). Passwords are never sent out.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	GetSip(context.Context, *GetSipRequest) (*SipResponse, error)
+	// Saves the SIP settings. FAILED_PRECONDITION turning it on without the root build or
+	// call audio support; INVALID_ARGUMENT for a password under 12 characters.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	SetSip(context.Context, *SetSipRequest) (*SipResponse, error)
+	// Forgets a registered device (it may register again with the password).
+	RemoveSipRegistration(context.Context, *RemoveSipRegistrationRequest) (*RemoveSipRegistrationResponse, error)
 	mustEmbedUnimplementedCompanionServiceServer()
 }
 
@@ -621,6 +781,9 @@ func (UnimplementedCompanionServiceServer) GetCallPolicy(context.Context, *GetCa
 func (UnimplementedCompanionServiceServer) SetCallPolicy(context.Context, *SetCallPolicyRequest) (*CallPolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetCallPolicy not implemented")
 }
+func (UnimplementedCompanionServiceServer) ReregisterIms(context.Context, *ReregisterImsRequest) (*ReregisterImsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReregisterIms not implemented")
+}
 func (UnimplementedCompanionServiceServer) GetMessaging(context.Context, *GetMessagingRequest) (*MessagingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetMessaging not implemented")
 }
@@ -636,6 +799,18 @@ func (UnimplementedCompanionServiceServer) SendMessage(context.Context, *SendMes
 func (UnimplementedCompanionServiceServer) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method MarkRead not implemented")
 }
+func (UnimplementedCompanionServiceServer) GetMessagePart(*GetMessagePartRequest, grpc.ServerStreamingServer[GetMessagePartResponse]) error {
+	return status.Error(codes.Unimplemented, "method GetMessagePart not implemented")
+}
+func (UnimplementedCompanionServiceServer) UploadAttachment(grpc.ClientStreamingServer[UploadAttachmentRequest, UploadAttachmentResponse]) error {
+	return status.Error(codes.Unimplemented, "method UploadAttachment not implemented")
+}
+func (UnimplementedCompanionServiceServer) DownloadMessage(context.Context, *DownloadMessageRequest) (*DownloadMessageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DownloadMessage not implemented")
+}
+func (UnimplementedCompanionServiceServer) DeleteMessages(context.Context, *DeleteMessagesRequest) (*DeleteMessagesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteMessages not implemented")
+}
 func (UnimplementedCompanionServiceServer) GetPushKey(context.Context, *GetPushKeyRequest) (*GetPushKeyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPushKey not implemented")
 }
@@ -647,6 +822,15 @@ func (UnimplementedCompanionServiceServer) UnregisterPushTarget(context.Context,
 }
 func (UnimplementedCompanionServiceServer) ReportClientState(context.Context, *ReportClientStateRequest) (*ReportClientStateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportClientState not implemented")
+}
+func (UnimplementedCompanionServiceServer) GetSip(context.Context, *GetSipRequest) (*SipResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSip not implemented")
+}
+func (UnimplementedCompanionServiceServer) SetSip(context.Context, *SetSipRequest) (*SipResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetSip not implemented")
+}
+func (UnimplementedCompanionServiceServer) RemoveSipRegistration(context.Context, *RemoveSipRegistrationRequest) (*RemoveSipRegistrationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RemoveSipRegistration not implemented")
 }
 func (UnimplementedCompanionServiceServer) mustEmbedUnimplementedCompanionServiceServer() {}
 func (UnimplementedCompanionServiceServer) testEmbeddedByValue()                          {}
@@ -950,6 +1134,24 @@ func _CompanionService_SetCallPolicy_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CompanionService_ReregisterIms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReregisterImsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).ReregisterIms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_ReregisterIms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).ReregisterIms(ctx, req.(*ReregisterImsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CompanionService_GetMessaging_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetMessagingRequest)
 	if err := dec(in); err != nil {
@@ -1040,6 +1242,60 @@ func _CompanionService_MarkRead_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CompanionService_GetMessagePart_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(GetMessagePartRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CompanionServiceServer).GetMessagePart(m, &grpc.GenericServerStream[GetMessagePartRequest, GetMessagePartResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CompanionService_GetMessagePartServer = grpc.ServerStreamingServer[GetMessagePartResponse]
+
+func _CompanionService_UploadAttachment_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(CompanionServiceServer).UploadAttachment(&grpc.GenericServerStream[UploadAttachmentRequest, UploadAttachmentResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CompanionService_UploadAttachmentServer = grpc.ClientStreamingServer[UploadAttachmentRequest, UploadAttachmentResponse]
+
+func _CompanionService_DownloadMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DownloadMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).DownloadMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_DownloadMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).DownloadMessage(ctx, req.(*DownloadMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_DeleteMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteMessagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).DeleteMessages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_DeleteMessages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).DeleteMessages(ctx, req.(*DeleteMessagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CompanionService_GetPushKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetPushKeyRequest)
 	if err := dec(in); err != nil {
@@ -1112,6 +1368,60 @@ func _CompanionService_ReportClientState_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CompanionService_GetSip_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSipRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).GetSip(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_GetSip_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).GetSip(ctx, req.(*GetSipRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_SetSip_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetSipRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).SetSip(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_SetSip_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).SetSip(ctx, req.(*SetSipRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CompanionService_RemoveSipRegistration_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveSipRegistrationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CompanionServiceServer).RemoveSipRegistration(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CompanionService_RemoveSipRegistration_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CompanionServiceServer).RemoveSipRegistration(ctx, req.(*RemoveSipRegistrationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CompanionService_ServiceDesc is the grpc.ServiceDesc for CompanionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1168,6 +1478,10 @@ var CompanionService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _CompanionService_SetCallPolicy_Handler,
 		},
 		{
+			MethodName: "ReregisterIms",
+			Handler:    _CompanionService_ReregisterIms_Handler,
+		},
+		{
 			MethodName: "GetMessaging",
 			Handler:    _CompanionService_GetMessaging_Handler,
 		},
@@ -1188,6 +1502,14 @@ var CompanionService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _CompanionService_MarkRead_Handler,
 		},
 		{
+			MethodName: "DownloadMessage",
+			Handler:    _CompanionService_DownloadMessage_Handler,
+		},
+		{
+			MethodName: "DeleteMessages",
+			Handler:    _CompanionService_DeleteMessages_Handler,
+		},
+		{
 			MethodName: "GetPushKey",
 			Handler:    _CompanionService_GetPushKey_Handler,
 		},
@@ -1202,6 +1524,18 @@ var CompanionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportClientState",
 			Handler:    _CompanionService_ReportClientState_Handler,
+		},
+		{
+			MethodName: "GetSip",
+			Handler:    _CompanionService_GetSip_Handler,
+		},
+		{
+			MethodName: "SetSip",
+			Handler:    _CompanionService_SetSip_Handler,
+		},
+		{
+			MethodName: "RemoveSipRegistration",
+			Handler:    _CompanionService_RemoveSipRegistration_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
@@ -1240,6 +1574,16 @@ var CompanionService_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "CallAudio",
 			Handler:       _CompanionService_CallAudio_Handler,
 			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "GetMessagePart",
+			Handler:       _CompanionService_GetMessagePart_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "UploadAttachment",
+			Handler:       _CompanionService_UploadAttachment_Handler,
 			ClientStreams: true,
 		},
 	},

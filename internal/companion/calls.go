@@ -323,22 +323,50 @@ func (s *Server) PlaceCall(ctx context.Context, request *pb.PlaceCallRequest) (*
 	if !ok {
 		return nil, status.Error(codes.InvalidArgument, "not a phone number")
 	}
-	held, err := s.prepareOutgoing(ctx, number)
+	held, err := s.Place(ctx, number)
 	if err != nil {
 		return nil, err
+	}
+	return &pb.PlaceCallResponse{LteHold: held}, nil
+}
+
+// Place dials a number that is already checked: the LTE hold first when on 5G SA,
+// then the dial with its root retry. PlaceCall and SIP use it. held says the SCR01 is
+// held on LTE for the call.
+func (s *Server) Place(ctx context.Context, number string) (bool, error) {
+	if !s.callsAvailable(ctx) {
+		return false, status.Error(codes.FailedPrecondition, "the companion has no phone permissions")
+	}
+	held, err := s.prepareOutgoing(ctx, number)
+	if err != nil {
+		return false, err
 	}
 	if err := s.dial(ctx, number); err != nil {
 		if s.config.Network != nil {
 			s.config.Network.Abort()
 		}
 		s.calls.idleIfPreparing()
-		return nil, err
+		return false, err
 	}
-	return &pb.PlaceCallResponse{LteHold: held}, nil
+	return held, nil
+}
+
+// End ends the call (or cancels one preparing) the way EndCall does.
+func (s *Server) End(ctx context.Context) error {
+	_, err := s.EndCall(ctx, &pb.EndCallRequest{})
+	return err
+}
+
+// Answer answers the ringing call the way AnswerCall does.
+func (s *Server) Answer(ctx context.Context) error {
+	_, err := s.AnswerCall(ctx, &pb.AnswerCallRequest{})
+	return err
 }
 
 // prepareOutgoing moves the SCR01 to LTE first when it is on 5G SA, showing the
-// call as PREPARING meanwhile. held says the SCR01 is held on LTE for the call.
+// call as PREPARING meanwhile. held says the SCR01 is held on LTE for the call. On
+// 5G SA it refuses while the voice setup is not ready, and when VoLTE does not
+// register on LTE in time; PlaceCall and SIP both come through here.
 func (s *Server) prepareOutgoing(ctx context.Context, number string) (bool, error) {
 	network := s.config.Network
 	if network == nil {
@@ -350,6 +378,12 @@ func (s *Server) prepareOutgoing(ctx context.Context, number string) (bool, erro
 	}
 	if !need {
 		return false, nil
+	}
+	// LTE without the voice setup has no VoLTE, and LG U+ has no fallback: the call
+	// would only fail there.
+	if ready, detail := s.voiceReady(); !ready {
+		network.Abort()
+		return false, status.Error(codes.FailedPrecondition, detail)
 	}
 	pctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -380,6 +414,16 @@ func (s *Server) prepareOutgoing(ctx context.Context, number string) (bool, erro
 	return false, status.Error(codes.FailedPrecondition, status.Convert(err).Message())
 }
 
+// voiceReady says whether the voice setup is done, or why not. Call audio's own
+// troubles (helper, codec) don't stop a call: they only cost the Mac its audio.
+// With no call audio engine there is nothing to wait for.
+func (s *Server) voiceReady() (bool, string) {
+	if s.config.Audio == nil {
+		return true, ""
+	}
+	return s.config.Audio.VoiceSetup()
+}
+
 // dial places the call. Android can take a call from an app in the background and
 // drop it without a word: wait for the call to start, then try again as root, then
 // say so.
@@ -408,8 +452,8 @@ func (s *Server) dial(ctx context.Context, number string) error {
 var callStartTimeout = 5 * time.Second
 
 // rootDialTimeout bounds the root retry: with the waits, dialing takes about 20
-// seconds, and with up to 15 s on LTE first PlaceCall still answers inside the
-// client's limit for it (60 s).
+// seconds, and with up to 45 s on LTE first PlaceCall still answers inside the
+// client's limit for it (90 s).
 var rootDialTimeout = 8 * time.Second
 
 // waitForCall waits up to timeout for a call to be active.

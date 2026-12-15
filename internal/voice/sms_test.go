@@ -127,3 +127,77 @@ func TestSMSIPSedTouchesOnlySMS(t *testing.T) {
 		t.Error("the test's sed is not the command's")
 	}
 }
+
+func TestSMSSetting(t *testing.T) {
+	for _, tc := range []struct {
+		name, output        string
+		enabled, mmsAPN, ok bool
+	}{
+		{"no root", "uid=10200\n", false, false, false},
+		{"nothing", "uid=0\n", false, false, false},
+		{"file on", "uid=0\nsetting=1\nenabled=1\nmms_apn=0\nleftover=1\napn_applied=1\n", true, false, true},
+		{"file off", "uid=0\nsetting=1\nenabled=0\nmms_apn=0\nleftover=1\n", false, false, true},
+		{"leftover", "uid=0\nleftover=1\n", true, false, true},
+		{"leftover apn", "uid=0\nleftover=1\napn_applied=1\n", true, true, true},
+		{"no root, leftover", "uid=10200\nleftover=1\n", false, false, false},
+	} {
+		enabled, mmsAPN, ok := ParseSMSSetting(tc.output).Adopt()
+		if enabled != tc.enabled || mmsAPN != tc.mmsAPN || ok != tc.ok {
+			t.Errorf("%s: %t %t %t", tc.name, enabled, mmsAPN, ok)
+		}
+	}
+	for _, command := range []string{SMSSettingReadCommand(), SMSSettingWriteCommand(true, false), SMSRoleForgetCommand} {
+		if out, err := exec.Command("/bin/sh", "-n", "-c", command).CombinedOutput(); err != nil {
+			t.Errorf("%v: %s\n%s", err, out, command)
+		}
+	}
+	// The write and the read agree.
+	dir := t.TempDir()
+	file := dir + "/setting"
+	write := strings.ReplaceAll(SMSSettingWriteCommand(true, true), SMSStateDir, dir)
+	write = strings.ReplaceAll(write, dir+"/setting", file)
+	if out, err := exec.Command("/bin/sh", "-c", write).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	read := strings.ReplaceAll(SMSSettingReadCommand(), SMSStateDir, dir)
+	out, err := exec.Command("/bin/sh", "-c", read).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := ParseSMSSetting(strings.Replace(string(out), "uid=", "uid=0\nx=", 1))
+	if !s.Found || !s.Enabled || !s.MMSAPN || s.Leftover {
+		t.Errorf("read back: %+v from %q", s, out)
+	}
+}
+
+func TestSMSRoleInstall(t *testing.T) {
+	p := ParseSMSProbe("install=2026-12-01 10:00:00\nrole_install=2026-12-01 10:00:00\n")
+	if !p.OwnRole() {
+		t.Errorf("own role: %+v", p)
+	}
+	for _, other := range []string{"install=2026-12-01 10:00:00\nrole_install=\n", "install=2026-12-01 10:00:00\nrole_install=2026-11-01 09:00:00\n", "install=\nrole_install=\n"} {
+		if ParseSMSProbe(other).OwnRole() {
+			t.Errorf("own role from %q", other)
+		}
+	}
+	add := SMSRoleAddCommand(companionPkg)
+	if !strings.Contains(add, "firstInstallTime") || !strings.Contains(add, "/role.install") {
+		t.Errorf("add: %s", add)
+	}
+	if !strings.Contains(SMSRoleRestoreCommand(companionPkg), "/role.install") {
+		t.Error("restore keeps role.install")
+	}
+	// An older companion saved the holder but wrote no role.install: still ours, so
+	// turning SMS off gives the user's SMS app the role back.
+	if !ParseSMSProbe("install=2026-12-01 10:00:00\nrole_install=\nholder_saved=1\n").OwnRole() {
+		t.Error("saved holder without role.install not ours")
+	}
+	if ParseSMSProbe("install=2026-12-01 10:00:00\nrole_install=2026-11-01 09:00:00\nholder_saved=1\n").OwnRole() {
+		t.Error("an earlier install's role taken for ours")
+	}
+	// No install time: the add fails and writes no role.install.
+	stub := "cmd() { :; }; settings() { :; }; dumpsys() { :; }; "
+	if err := exec.Command("sh", "-c", stub+add).Run(); err == nil {
+		t.Error("add succeeded without an install time")
+	}
+}

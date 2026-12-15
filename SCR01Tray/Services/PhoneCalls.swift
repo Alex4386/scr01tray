@@ -4,6 +4,7 @@ import CallKit
 import Contacts
 import PushKit
 import UIKit
+import UserNotifications
 import os
 
 /// The SCR01's calls as iPhone calls: CallKit rings and answers them, in the app and,
@@ -119,6 +120,11 @@ final class PhoneCalls: NSObject {
             CallPushRegistration.shared.companionReady(login, capabilities)
         }
         adb.onConnectionChanged = { [weak self] in self?.connectionChanged() }
+        adb.callAudio.callKitCallSession = { [weak self] in
+            guard let self, self.current != nil else { return nil }
+            return self.sessionActive ? .active : .waiting
+        }
+        adb.callAudio.onFailure = { [weak self] text in self?.callAudioFailed(text) }
 
         #if DEBUG
         // Debug builds: `-SimulateCallPush` hands a sealed push to the same path as
@@ -450,6 +456,27 @@ final class PhoneCalls: NSObject {
         }
     }
 
+    /// Whether CallKit shows a call: the keypad's tones leave the session alone then.
+    var hasCall: Bool { current != nil }
+
+    /// The call's audio failed while CallKit shows it connected here: CallKit has no
+    /// place for the reason, so a notification says it (the app may be off screen).
+    private func callAudioFailed(_ text: String) {
+        guard let current, current.answeredHere || current.answering || current.startedHere,
+              adb?.call?.state == .active else { return }
+        Self.log.error("call audio failed during \(current.tag, privacy: .public)")
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "No call audio")
+        content.body = text
+        content.threadIdentifier = "calls"
+        let request = UNNotificationRequest(identifier: "call-audio-failed", content: content, trigger: nil)
+        let log = Self.log
+        UNUserNotificationCenter.current().add(request) { error in
+            guard let error else { return }
+            log.error("call audio notification failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// CallAudio's view of the session, kept right when CallAudio left a call meanwhile.
     private func keepCallKitState() {
         guard let adb, current != nil else { return }
@@ -679,9 +706,13 @@ extension PhoneCalls: CXProviderDelegate {
 
     nonisolated func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
         MainActor.assumeIsolated {
-            Self.log.info("activate")
+            Self.log.info("activate (call \(self.current?.tag ?? "-", privacy: .public), answered here \(self.current?.answeredHere == true, privacy: .public))")
             sessionActive = true
             adb?.callAudio.callKitActivated()
+            // Answered here, and its audio failed or never joined: join on this session.
+            if let current, current.answeredHere, current.incoming {
+                adb?.rejoinCallAudioAfterActivation()
+            }
         }
     }
 
@@ -713,15 +744,16 @@ extension PhoneCalls: CXProviderDelegate {
             }
             // Answered by the companion already (auto-answer picked this device).
             if let call = self.lastCall, call.state == .active, call.incoming, self.matches(record, call) {
-                Self.log.info("answer: already active, joining audio")
-                if !adb.callAudio.isJoined, adb.canAnswerWithAudio(call), let login = adb.companionLogin {
-                    adb.callAudio.join(login: login, reason: .answer)
-                }
+                Self.log.info("answer: already active, joining audio (joined \(adb.callAudio.isJoined, privacy: .public))")
+                self.keepCallKitState()
+                adb.joinAnsweredCallAudio(call)
                 record.answeredHere = true
                 record.answering = false
                 action.fulfill()
                 return
             }
+            // A leave() meanwhile (auto-answer giving up) reset CallAudio's view.
+            self.keepCallKitState()
             if let error = await adb.answerCall() {
                 Self.log.error("answer failed: \(CallLogText.scrub(error), privacy: .public)")
                 record.answering = false

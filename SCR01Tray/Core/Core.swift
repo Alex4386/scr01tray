@@ -175,6 +175,16 @@ enum Core {
         return try await background("companion.setCallPolicy", request, as: Scr01_V1_CallPolicyResponse.self).policy
     }
 
+    /// Makes Samsung IMS register again (root): a kick, then a restart of Samsung IMS,
+    /// then, with restartPhone, of the phone service. Takes up to a few minutes.
+    static func companionReregisterIMS(
+        _ login: Scr01_V1_CompanionLogin, restartPhone: Bool
+    ) async throws -> Scr01_V1_ReregisterImsResponse {
+        var request = companionRequest(login)
+        request.restartPhone = restartPhone
+        return try await background("companion.reregisterIms", request, as: Scr01_V1_ReregisterImsResponse.self)
+    }
+
     static func companionStatus(_ login: Scr01_V1_CompanionLogin) async throws -> Scr01_V1_AndroidStatus {
         try await background("companion.status", companionRequest(login), as: Scr01_V1_AndroidStatus.self)
     }
@@ -363,6 +373,7 @@ enum Core {
         "alerts.check", "address.normalize", "address.companion",
         "android.commands", "android.parseDevices", "android.parseStatus", "android.parseMessages",
         "version.newer", "messages.measure", "messages.normalizeRecipient",
+        "messages.mmsBudget", "messages.chooseKind",
         "push.open", "push.sealKey", "push.seal",
         "connection.choose", "connection.normalize", "connection.migrate",
     ]

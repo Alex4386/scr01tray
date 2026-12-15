@@ -6,6 +6,8 @@ struct ConversationsView: View {
     @Environment(\.openSettingsPane) private var openSettingsPane
     @State private var query = ""
     @State private var showsNewMessage = false
+    @State private var deleting: Conversation?
+    @State private var deleteError: String?
 
     private var filtered: [Conversation] {
         guard !query.isEmpty else { return store.conversations }
@@ -28,7 +30,7 @@ struct ConversationsView: View {
                         Button("Text Message Settings…") { openSettingsPane(.companion) }
                     }
                 }
-                if let error = store.loadError {
+                if let error = deleteError ?? store.loadError {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.callout)
@@ -48,10 +50,23 @@ struct ConversationsView: View {
                                     .tint(.blue)
                                 }
                             }
+                            .swipeActions(edge: .trailing) {
+                                if store.canDelete {
+                                    Button("Delete", systemImage: "trash", role: .destructive) {
+                                        deleting = conversation
+                                    }
+                                }
+                            }
                             .contextMenu {
                                 if store.canMarkRead, conversation.unread > 0 {
                                     Button("Mark as Read", systemImage: "envelope.open") {
                                         Task { await store.markRead(conversation.threadID) }
+                                    }
+                                }
+                                if store.canDelete {
+                                    Divider()
+                                    Button("Delete Conversation…", systemImage: "trash", role: .destructive) {
+                                        deleting = conversation
                                     }
                                 }
                             }
@@ -91,6 +106,26 @@ struct ConversationsView: View {
             NewMessageView()
                 .environment(store)
         }
+        .confirmationDialog(
+            "Delete this conversation?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { conversation in
+            Button("Delete", role: .destructive) {
+                Task {
+                    do {
+                        try await store.deleteConversation(conversation.threadID)
+                        deleteError = nil
+                    } catch {
+                        deleteError = ADBMonitor.message(error)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its messages are deleted from the SCR01 too.")
+        }
     }
 }
 
@@ -101,7 +136,7 @@ private struct ConversationRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "person.crop.circle.fill")
+            Image(systemName: isGroup ? "person.2.circle.fill" : "person.crop.circle.fill")
                 .font(.system(size: 32))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -117,7 +152,13 @@ private struct ConversationRow: View {
                         .monospacedDigit()
                 }
                 HStack(alignment: .top, spacing: 6) {
-                    Text(conversation.snippet)
+                    if conversation.hasAttachment_p {
+                        Image(systemName: "paperclip")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Attachment")
+                    }
+                    Text(snippet)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -138,6 +179,13 @@ private struct ConversationRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    private var isGroup: Bool { conversation.group || conversation.addresses.count > 1 }
+
+    private var snippet: String {
+        if !conversation.snippet.isEmpty { return conversation.snippet }
+        return conversation.hasAttachment_p ? String(localized: "Attachment") : ""
     }
 
     private var name: String {

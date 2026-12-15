@@ -8,6 +8,11 @@
 // For information on using the generated types, please see the documentation:
 //   https://github.com/apple/swift-protobuf/
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
 import SwiftProtobuf
 
 // If the compiler emits an error on this type, it is because this file
@@ -77,6 +82,57 @@ nonisolated enum Scr01_V1_RadioAccess: SwiftProtobuf.Enum, Swift.CaseIterable {
     .nrNsa,
     .nrSa,
     .other,
+  ]
+
+}
+
+/// Where an MMS notification's download is (the row's st and retr_st columns).
+nonisolated enum Scr01_V1_MmsDownload: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+
+  /// Downloaded, or not an MMS notification.
+  case unspecified // = 0
+
+  /// Not tried yet: queued, or waiting for DownloadMessage when automatic download is off.
+  case pending // = 1
+  case downloading // = 2
+  case failed // = 3
+  case expired // = 4
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .unspecified
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .pending
+    case 2: self = .downloading
+    case 3: self = .failed
+    case 4: self = .expired
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .pending: return 1
+    case .downloading: return 2
+    case .failed: return 3
+    case .expired: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Scr01_V1_MmsDownload] = [
+    .unspecified,
+    .pending,
+    .downloading,
+    .failed,
+    .expired,
   ]
 
 }
@@ -577,49 +633,173 @@ nonisolated struct Scr01_V1_UsageWindowRequest: Sendable {
   init() {}
 }
 
-nonisolated struct Scr01_V1_SmsMessage: Sendable {
+nonisolated struct Scr01_V1_SmsMessage: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  var id: Int64 = 0
+  var id: Int64 {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
-  var address: String = String()
+  var address: String {
+    get {_storage._address}
+    set {_uniqueStorage()._address = newValue}
+  }
 
   /// Milliseconds since 1970, as Android stores it.
-  var dateMs: Int64 = 0
+  var dateMs: Int64 {
+    get {_storage._dateMs}
+    set {_uniqueStorage()._dateMs = newValue}
+  }
 
-  var body: String = String()
+  var body: String {
+    get {_storage._body}
+    set {_uniqueStorage()._body = newValue}
+  }
 
-  var read: Bool = false
+  var read: Bool {
+    get {_storage._read}
+    set {_uniqueStorage()._read = newValue}
+  }
 
   /// The conversation: Android's thread_id. 0 from older companions.
-  var threadID: Int64 = 0
+  var threadID: Int64 {
+    get {_storage._threadID}
+    set {_uniqueStorage()._threadID = newValue}
+  }
 
   /// Telephony's type column; the enum's numbers are its values.
-  var box: Scr01_V1_MessageBox = .unspecified
+  var box: Scr01_V1_MessageBox {
+    get {_storage._box}
+    set {_uniqueStorage()._box = newValue}
+  }
 
   /// Filled by the companion from box and raw_status.
-  var delivery: Scr01_V1_Delivery = .unspecified
+  var delivery: Scr01_V1_Delivery {
+    get {_storage._delivery}
+    set {_uniqueStorage()._delivery = newValue}
+  }
 
-  var dateSentMs: Int64 = 0
+  var dateSentMs: Int64 {
+    get {_storage._dateSentMs}
+    set {_uniqueStorage()._dateSentMs = newValue}
+  }
 
   /// SMS when unset (older companions).
-  var kind: Scr01_V1_MessageKind = .unspecified
+  var kind: Scr01_V1_MessageKind {
+    get {_storage._kind}
+    set {_uniqueStorage()._kind = newValue}
+  }
 
   /// Telephony's status column: -1 none, below 32 done, below 64 pending, else failed.
-  var rawStatus: Int32 = 0
+  var rawStatus: Int32 {
+    get {_storage._rawStatus}
+    set {_uniqueStorage()._rawStatus = newValue}
+  }
 
-  var errorCode: Int32 = 0
+  var errorCode: Int32 {
+    get {_storage._errorCode}
+    set {_uniqueStorage()._errorCode = newValue}
+  }
 
   /// As people write the number (010-1234-5678).
-  var displayAddress: String = String()
+  var displayAddress: String {
+    get {_storage._displayAddress}
+    set {_uniqueStorage()._displayAddress = newValue}
+  }
 
-  /// An MMS notification not downloaded yet (this build: every MMS row).
-  var mmsPending: Bool = false
+  /// An MMS notification not downloaded yet (m-notification-ind row): mms_download says
+  /// where its download is.
+  var mmsPending: Bool {
+    get {_storage._mmsPending}
+    set {_uniqueStorage()._mmsPending = newValue}
+  }
 
-  /// 16-24 are kept for MMS: subject, parts, addresses.
-  var mmsExpiryMs: Int64 = 0
+  var mmsExpiryMs: Int64 {
+    get {_storage._mmsExpiryMs}
+    set {_uniqueStorage()._mmsExpiryMs = newValue}
+  }
+
+  /// MMS only, from here to 23.
+  var subject: String {
+    get {_storage._subject}
+    set {_uniqueStorage()._subject = newValue}
+  }
+
+  /// The parts in order, without SMIL. Text parts carry their text; image parts may carry
+  /// a thumbnail (GetMessagePart has the bytes).
+  var parts: [Scr01_V1_MmsPart] {
+    get {_storage._parts}
+    set {_uniqueStorage()._parts = newValue}
+  }
+
+  /// Everyone in the message but this SCR01: the sender and the other recipients.
+  var addresses: [String] {
+    get {_storage._addresses}
+    set {_uniqueStorage()._addresses = newValue}
+  }
+
+  var displayAddresses: [String] {
+    get {_storage._displayAddresses}
+    set {_uniqueStorage()._displayAddresses = newValue}
+  }
+
+  var mmsDownload: Scr01_V1_MmsDownload {
+    get {_storage._mmsDownload}
+    set {_uniqueStorage()._mmsDownload = newValue}
+  }
+
+  /// The message's size in bytes, as the notification or the PDU says.
+  var mmsSize: Int64 {
+    get {_storage._mmsSize}
+    set {_uniqueStorage()._mmsSize = newValue}
+  }
+
+  /// More than one other person.
+  var group: Bool {
+    get {_storage._group}
+    set {_uniqueStorage()._group = newValue}
+  }
+
+  /// Response-Status (sent) or Retrieve-Status (received), raw; 0 when none.
+  var mmsStatus: Int32 {
+    get {_storage._mmsStatus}
+    set {_uniqueStorage()._mmsStatus = newValue}
+  }
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// One part of an MMS (Android's content://mms/part row).
+nonisolated struct Scr01_V1_MmsPart: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Android's part _id.
+  var id: Int64 = 0
+
+  var contentType: String = String()
+
+  var name: String = String()
+
+  var size: Int64 = 0
+
+  /// text/plain parts.
+  var text: String = String()
+
+  /// JPEG, longest side 320 px; images only, may be empty (GetMessagePart with thumbnail).
+  var thumbnail: Data = Data()
+
+  var width: Int32 = 0
+
+  var height: Int32 = 0
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -791,6 +971,10 @@ fileprivate nonisolated let _protobuf_package = "scr01.v1"
 
 nonisolated extension Scr01_V1_RadioAccess: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0RADIO_ACCESS_UNSPECIFIED\0\u{1}RADIO_ACCESS_NONE\0\u{1}RADIO_ACCESS_LTE\0\u{1}RADIO_ACCESS_LTE_CA\0\u{1}RADIO_ACCESS_NR_NSA\0\u{1}RADIO_ACCESS_NR_SA\0\u{1}RADIO_ACCESS_OTHER\0")
+}
+
+nonisolated extension Scr01_V1_MmsDownload: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MMS_DOWNLOAD_UNSPECIFIED\0\u{1}MMS_DOWNLOAD_PENDING\0\u{1}MMS_DOWNLOAD_DOWNLOADING\0\u{1}MMS_DOWNLOAD_FAILED\0\u{1}MMS_DOWNLOAD_EXPIRED\0")
 }
 
 nonisolated extension Scr01_V1_MessageBox: SwiftProtobuf._ProtoNameProviding {
@@ -1226,7 +1410,227 @@ nonisolated extension Scr01_V1_UsageWindowRequest: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Scr01_V1_SmsMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".SmsMessage"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}address\0\u{3}date_ms\0\u{1}body\0\u{1}read\0\u{3}thread_id\0\u{1}box\0\u{1}delivery\0\u{3}date_sent_ms\0\u{1}kind\0\u{3}raw_status\0\u{3}error_code\0\u{3}display_address\0\u{3}mms_pending\0\u{3}mms_expiry_ms\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}address\0\u{3}date_ms\0\u{1}body\0\u{1}read\0\u{3}thread_id\0\u{1}box\0\u{1}delivery\0\u{3}date_sent_ms\0\u{1}kind\0\u{3}raw_status\0\u{3}error_code\0\u{3}display_address\0\u{3}mms_pending\0\u{3}mms_expiry_ms\0\u{1}subject\0\u{1}parts\0\u{1}addresses\0\u{3}display_addresses\0\u{3}mms_download\0\u{3}mms_size\0\u{1}group\0\u{3}mms_status\0")
+
+  fileprivate class _StorageClass {
+    var _id: Int64 = 0
+    var _address: String = String()
+    var _dateMs: Int64 = 0
+    var _body: String = String()
+    var _read: Bool = false
+    var _threadID: Int64 = 0
+    var _box: Scr01_V1_MessageBox = .unspecified
+    var _delivery: Scr01_V1_Delivery = .unspecified
+    var _dateSentMs: Int64 = 0
+    var _kind: Scr01_V1_MessageKind = .unspecified
+    var _rawStatus: Int32 = 0
+    var _errorCode: Int32 = 0
+    var _displayAddress: String = String()
+    var _mmsPending: Bool = false
+    var _mmsExpiryMs: Int64 = 0
+    var _subject: String = String()
+    var _parts: [Scr01_V1_MmsPart] = []
+    var _addresses: [String] = []
+    var _displayAddresses: [String] = []
+    var _mmsDownload: Scr01_V1_MmsDownload = .unspecified
+    var _mmsSize: Int64 = 0
+    var _group: Bool = false
+    var _mmsStatus: Int32 = 0
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _address = source._address
+      _dateMs = source._dateMs
+      _body = source._body
+      _read = source._read
+      _threadID = source._threadID
+      _box = source._box
+      _delivery = source._delivery
+      _dateSentMs = source._dateSentMs
+      _kind = source._kind
+      _rawStatus = source._rawStatus
+      _errorCode = source._errorCode
+      _displayAddress = source._displayAddress
+      _mmsPending = source._mmsPending
+      _mmsExpiryMs = source._mmsExpiryMs
+      _subject = source._subject
+      _parts = source._parts
+      _addresses = source._addresses
+      _displayAddresses = source._displayAddresses
+      _mmsDownload = source._mmsDownload
+      _mmsSize = source._mmsSize
+      _group = source._group
+      _mmsStatus = source._mmsStatus
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularInt64Field(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._address) }()
+        case 3: try { try decoder.decodeSingularInt64Field(value: &_storage._dateMs) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._body) }()
+        case 5: try { try decoder.decodeSingularBoolField(value: &_storage._read) }()
+        case 6: try { try decoder.decodeSingularInt64Field(value: &_storage._threadID) }()
+        case 7: try { try decoder.decodeSingularEnumField(value: &_storage._box) }()
+        case 8: try { try decoder.decodeSingularEnumField(value: &_storage._delivery) }()
+        case 9: try { try decoder.decodeSingularInt64Field(value: &_storage._dateSentMs) }()
+        case 10: try { try decoder.decodeSingularEnumField(value: &_storage._kind) }()
+        case 11: try { try decoder.decodeSingularInt32Field(value: &_storage._rawStatus) }()
+        case 12: try { try decoder.decodeSingularInt32Field(value: &_storage._errorCode) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._displayAddress) }()
+        case 14: try { try decoder.decodeSingularBoolField(value: &_storage._mmsPending) }()
+        case 15: try { try decoder.decodeSingularInt64Field(value: &_storage._mmsExpiryMs) }()
+        case 16: try { try decoder.decodeSingularStringField(value: &_storage._subject) }()
+        case 17: try { try decoder.decodeRepeatedMessageField(value: &_storage._parts) }()
+        case 18: try { try decoder.decodeRepeatedStringField(value: &_storage._addresses) }()
+        case 19: try { try decoder.decodeRepeatedStringField(value: &_storage._displayAddresses) }()
+        case 20: try { try decoder.decodeSingularEnumField(value: &_storage._mmsDownload) }()
+        case 21: try { try decoder.decodeSingularInt64Field(value: &_storage._mmsSize) }()
+        case 22: try { try decoder.decodeSingularBoolField(value: &_storage._group) }()
+        case 23: try { try decoder.decodeSingularInt32Field(value: &_storage._mmsStatus) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      if _storage._id != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._id, fieldNumber: 1)
+      }
+      if !_storage._address.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._address, fieldNumber: 2)
+      }
+      if _storage._dateMs != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._dateMs, fieldNumber: 3)
+      }
+      if !_storage._body.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._body, fieldNumber: 4)
+      }
+      if _storage._read != false {
+        try visitor.visitSingularBoolField(value: _storage._read, fieldNumber: 5)
+      }
+      if _storage._threadID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._threadID, fieldNumber: 6)
+      }
+      if _storage._box != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._box, fieldNumber: 7)
+      }
+      if _storage._delivery != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._delivery, fieldNumber: 8)
+      }
+      if _storage._dateSentMs != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._dateSentMs, fieldNumber: 9)
+      }
+      if _storage._kind != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._kind, fieldNumber: 10)
+      }
+      if _storage._rawStatus != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._rawStatus, fieldNumber: 11)
+      }
+      if _storage._errorCode != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._errorCode, fieldNumber: 12)
+      }
+      if !_storage._displayAddress.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._displayAddress, fieldNumber: 13)
+      }
+      if _storage._mmsPending != false {
+        try visitor.visitSingularBoolField(value: _storage._mmsPending, fieldNumber: 14)
+      }
+      if _storage._mmsExpiryMs != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._mmsExpiryMs, fieldNumber: 15)
+      }
+      if !_storage._subject.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._subject, fieldNumber: 16)
+      }
+      if !_storage._parts.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._parts, fieldNumber: 17)
+      }
+      if !_storage._addresses.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._addresses, fieldNumber: 18)
+      }
+      if !_storage._displayAddresses.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._displayAddresses, fieldNumber: 19)
+      }
+      if _storage._mmsDownload != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._mmsDownload, fieldNumber: 20)
+      }
+      if _storage._mmsSize != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._mmsSize, fieldNumber: 21)
+      }
+      if _storage._group != false {
+        try visitor.visitSingularBoolField(value: _storage._group, fieldNumber: 22)
+      }
+      if _storage._mmsStatus != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._mmsStatus, fieldNumber: 23)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Scr01_V1_SmsMessage, rhs: Scr01_V1_SmsMessage) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._address != rhs_storage._address {return false}
+        if _storage._dateMs != rhs_storage._dateMs {return false}
+        if _storage._body != rhs_storage._body {return false}
+        if _storage._read != rhs_storage._read {return false}
+        if _storage._threadID != rhs_storage._threadID {return false}
+        if _storage._box != rhs_storage._box {return false}
+        if _storage._delivery != rhs_storage._delivery {return false}
+        if _storage._dateSentMs != rhs_storage._dateSentMs {return false}
+        if _storage._kind != rhs_storage._kind {return false}
+        if _storage._rawStatus != rhs_storage._rawStatus {return false}
+        if _storage._errorCode != rhs_storage._errorCode {return false}
+        if _storage._displayAddress != rhs_storage._displayAddress {return false}
+        if _storage._mmsPending != rhs_storage._mmsPending {return false}
+        if _storage._mmsExpiryMs != rhs_storage._mmsExpiryMs {return false}
+        if _storage._subject != rhs_storage._subject {return false}
+        if _storage._parts != rhs_storage._parts {return false}
+        if _storage._addresses != rhs_storage._addresses {return false}
+        if _storage._displayAddresses != rhs_storage._displayAddresses {return false}
+        if _storage._mmsDownload != rhs_storage._mmsDownload {return false}
+        if _storage._mmsSize != rhs_storage._mmsSize {return false}
+        if _storage._group != rhs_storage._group {return false}
+        if _storage._mmsStatus != rhs_storage._mmsStatus {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Scr01_V1_MmsPart: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".MmsPart"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}content_type\0\u{1}name\0\u{1}size\0\u{1}text\0\u{1}thumbnail\0\u{1}width\0\u{1}height\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1235,20 +1639,13 @@ nonisolated extension Scr01_V1_SmsMessage: SwiftProtobuf.Message, SwiftProtobuf.
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.address) }()
-      case 3: try { try decoder.decodeSingularInt64Field(value: &self.dateMs) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.body) }()
-      case 5: try { try decoder.decodeSingularBoolField(value: &self.read) }()
-      case 6: try { try decoder.decodeSingularInt64Field(value: &self.threadID) }()
-      case 7: try { try decoder.decodeSingularEnumField(value: &self.box) }()
-      case 8: try { try decoder.decodeSingularEnumField(value: &self.delivery) }()
-      case 9: try { try decoder.decodeSingularInt64Field(value: &self.dateSentMs) }()
-      case 10: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
-      case 11: try { try decoder.decodeSingularInt32Field(value: &self.rawStatus) }()
-      case 12: try { try decoder.decodeSingularInt32Field(value: &self.errorCode) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self.displayAddress) }()
-      case 14: try { try decoder.decodeSingularBoolField(value: &self.mmsPending) }()
-      case 15: try { try decoder.decodeSingularInt64Field(value: &self.mmsExpiryMs) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.contentType) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.size) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 6: try { try decoder.decodeSingularBytesField(value: &self.thumbnail) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.width) }()
+      case 8: try { try decoder.decodeSingularInt32Field(value: &self.height) }()
       default: break
       }
     }
@@ -1258,67 +1655,39 @@ nonisolated extension Scr01_V1_SmsMessage: SwiftProtobuf.Message, SwiftProtobuf.
     if self.id != 0 {
       try visitor.visitSingularInt64Field(value: self.id, fieldNumber: 1)
     }
-    if !self.address.isEmpty {
-      try visitor.visitSingularStringField(value: self.address, fieldNumber: 2)
+    if !self.contentType.isEmpty {
+      try visitor.visitSingularStringField(value: self.contentType, fieldNumber: 2)
     }
-    if self.dateMs != 0 {
-      try visitor.visitSingularInt64Field(value: self.dateMs, fieldNumber: 3)
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 3)
     }
-    if !self.body.isEmpty {
-      try visitor.visitSingularStringField(value: self.body, fieldNumber: 4)
+    if self.size != 0 {
+      try visitor.visitSingularInt64Field(value: self.size, fieldNumber: 4)
     }
-    if self.read != false {
-      try visitor.visitSingularBoolField(value: self.read, fieldNumber: 5)
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 5)
     }
-    if self.threadID != 0 {
-      try visitor.visitSingularInt64Field(value: self.threadID, fieldNumber: 6)
+    if !self.thumbnail.isEmpty {
+      try visitor.visitSingularBytesField(value: self.thumbnail, fieldNumber: 6)
     }
-    if self.box != .unspecified {
-      try visitor.visitSingularEnumField(value: self.box, fieldNumber: 7)
+    if self.width != 0 {
+      try visitor.visitSingularInt32Field(value: self.width, fieldNumber: 7)
     }
-    if self.delivery != .unspecified {
-      try visitor.visitSingularEnumField(value: self.delivery, fieldNumber: 8)
-    }
-    if self.dateSentMs != 0 {
-      try visitor.visitSingularInt64Field(value: self.dateSentMs, fieldNumber: 9)
-    }
-    if self.kind != .unspecified {
-      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 10)
-    }
-    if self.rawStatus != 0 {
-      try visitor.visitSingularInt32Field(value: self.rawStatus, fieldNumber: 11)
-    }
-    if self.errorCode != 0 {
-      try visitor.visitSingularInt32Field(value: self.errorCode, fieldNumber: 12)
-    }
-    if !self.displayAddress.isEmpty {
-      try visitor.visitSingularStringField(value: self.displayAddress, fieldNumber: 13)
-    }
-    if self.mmsPending != false {
-      try visitor.visitSingularBoolField(value: self.mmsPending, fieldNumber: 14)
-    }
-    if self.mmsExpiryMs != 0 {
-      try visitor.visitSingularInt64Field(value: self.mmsExpiryMs, fieldNumber: 15)
+    if self.height != 0 {
+      try visitor.visitSingularInt32Field(value: self.height, fieldNumber: 8)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  static func ==(lhs: Scr01_V1_SmsMessage, rhs: Scr01_V1_SmsMessage) -> Bool {
+  static func ==(lhs: Scr01_V1_MmsPart, rhs: Scr01_V1_MmsPart) -> Bool {
     if lhs.id != rhs.id {return false}
-    if lhs.address != rhs.address {return false}
-    if lhs.dateMs != rhs.dateMs {return false}
-    if lhs.body != rhs.body {return false}
-    if lhs.read != rhs.read {return false}
-    if lhs.threadID != rhs.threadID {return false}
-    if lhs.box != rhs.box {return false}
-    if lhs.delivery != rhs.delivery {return false}
-    if lhs.dateSentMs != rhs.dateSentMs {return false}
-    if lhs.kind != rhs.kind {return false}
-    if lhs.rawStatus != rhs.rawStatus {return false}
-    if lhs.errorCode != rhs.errorCode {return false}
-    if lhs.displayAddress != rhs.displayAddress {return false}
-    if lhs.mmsPending != rhs.mmsPending {return false}
-    if lhs.mmsExpiryMs != rhs.mmsExpiryMs {return false}
+    if lhs.contentType != rhs.contentType {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.size != rhs.size {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.thumbnail != rhs.thumbnail {return false}
+    if lhs.width != rhs.width {return false}
+    if lhs.height != rhs.height {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

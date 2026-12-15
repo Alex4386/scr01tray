@@ -14,6 +14,8 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.util.Log
 import me.alex4386.utils.scr01tray.companion.sms.MessageStore
+import me.alex4386.utils.scr01tray.companion.sms.MmsConfig
+import me.alex4386.utils.scr01tray.companion.sms.MmsTransport
 import me.alex4386.utils.scr01tray.companion.sms.Sender
 import me.alex4386.utils.scr01tray.companion.sms.SmsRole
 import me.alex4386.utils.scr01tray.core.Host
@@ -31,6 +33,14 @@ import me.alex4386.utils.scr01tray.proto.HostPlaceCallRequest
 import me.alex4386.utils.scr01tray.proto.HostInstallRequest
 import me.alex4386.utils.scr01tray.proto.HostMessagesRequest
 import me.alex4386.utils.scr01tray.proto.HostConversationsRequest
+import me.alex4386.utils.scr01tray.proto.HostDeleteMessagesRequest
+import me.alex4386.utils.scr01tray.proto.HostMmsDownloadRequest
+import me.alex4386.utils.scr01tray.proto.HostMmsFindRequest
+import me.alex4386.utils.scr01tray.proto.HostMmsPartDataRequest
+import me.alex4386.utils.scr01tray.proto.HostMmsSendRequest
+import me.alex4386.utils.scr01tray.proto.HostMmsStoreRequest
+import me.alex4386.utils.scr01tray.proto.HostMmsUpdateRequest
+import me.alex4386.utils.scr01tray.proto.HostThreadIdRequest
 import me.alex4386.utils.scr01tray.proto.HostOp
 import me.alex4386.utils.scr01tray.proto.HostRoleRefreshResponse
 import me.alex4386.utils.scr01tray.proto.HostSendSmsRequest
@@ -40,8 +50,9 @@ import me.alex4386.utils.scr01tray.proto.MarkReadRequest
 import me.alex4386.utils.scr01tray.proto.MarkReadResponse
 
 /**
- * What only the app can answer the library: the SMS provider, SmsManager and the SMS role,
- * its own settings, Android's installer, Telecom and MediaCodec.
+ * What only the app can answer the library: the SMS and MMS provider, SmsManager (SMS and
+ * Android's MMS service) and the SMS role,
+ * its own settings, Android's installer, Telecom and MediaCodec (AMR-WB, Opus).
  */
 class AppHost(private val context: Context) : Host {
     override fun handle(op: Int, request: ByteArray): ByteArray = when (HostOp.forNumber(op)) {
@@ -52,8 +63,26 @@ class AppHost(private val context: Context) : Host {
             Sender.sendSms(context, it.address, it.body).toByteArray()
         }
         HostOp.HOST_OP_MARK_READ -> MarkReadRequest.parseFrom(request).let {
-            MarkReadResponse.newBuilder().setUpdated(MessageStore.markRead(context, it.threadId, it.idsList)).build().toByteArray()
+            MarkReadResponse.newBuilder().setUpdated(MessageStore.markRead(context, it.threadId, it.idsList, it.mmsIdsList)).build().toByteArray()
         }
+        HostOp.HOST_OP_MMS_CONFIG -> MmsConfig.read(context).toByteArray()
+        HostOp.HOST_OP_MMS_STORE -> MessageStore.storeMms(context, HostMmsStoreRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_MMS_SEND -> {
+            MmsTransport.send(context, HostMmsSendRequest.parseFrom(request))
+            ByteArray(0)
+        }
+        HostOp.HOST_OP_MMS_DOWNLOAD -> {
+            MmsTransport.download(context, HostMmsDownloadRequest.parseFrom(request))
+            ByteArray(0)
+        }
+        HostOp.HOST_OP_MMS_UPDATE -> {
+            MessageStore.updateMms(context, HostMmsUpdateRequest.parseFrom(request))
+            ByteArray(0)
+        }
+        HostOp.HOST_OP_MMS_PART_DATA -> MessageStore.partData(context, HostMmsPartDataRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_DELETE_MESSAGES -> MessageStore.delete(context, HostDeleteMessagesRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_THREAD_ID -> MessageStore.threadId(context, HostThreadIdRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_MMS_FIND -> MessageStore.findMms(context, HostMmsFindRequest.parseFrom(request)).toByteArray()
         HostOp.HOST_OP_SMS_ROLE_REFRESH -> HostRoleRefreshResponse.newBuilder().setToggled(SmsRole.refresh(context)).build().toByteArray()
         HostOp.HOST_OP_BOOT -> HostBootResponse.newBuilder()
             .setAutoStart(Prefs.autoStart(context))
@@ -68,12 +97,13 @@ class AppHost(private val context: Context) : Host {
         HostOp.HOST_OP_CALL_LOG -> callLog(HostCallLogRequest.parseFrom(request).limit).toByteArray()
         HostOp.HOST_OP_END_CALL -> HostEndCallResponse.newBuilder().setEnded(endCall()).build().toByteArray()
         HostOp.HOST_OP_ANSWER_CALL -> HostAnswerCallResponse.newBuilder().setAnswered(answerCall()).build().toByteArray()
-        HostOp.HOST_OP_CODEC_OPEN -> AmrWbCodecs.open(HostCodecOpenRequest.parseFrom(request)).toByteArray()
-        HostOp.HOST_OP_CODEC_PROCESS -> AmrWbCodecs.process(HostCodecProcessRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_CODEC_OPEN -> AudioCodecs.open(HostCodecOpenRequest.parseFrom(request)).toByteArray()
+        HostOp.HOST_OP_CODEC_PROCESS -> AudioCodecs.process(HostCodecProcessRequest.parseFrom(request)).toByteArray()
         HostOp.HOST_OP_CODEC_CLOSE -> {
-            AmrWbCodecs.close(HostCodecCloseRequest.parseFrom(request).id)
+            AudioCodecs.close(HostCodecCloseRequest.parseFrom(request).id)
             ByteArray(0)
         }
+        HostOp.HOST_OP_CODEC_LIST -> AudioCodecs.list().toByteArray()
         HostOp.HOST_OP_PLACE_CALL -> {
             placeCall(HostPlaceCallRequest.parseFrom(request).number)
             ByteArray(0)

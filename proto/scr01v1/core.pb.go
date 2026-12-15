@@ -897,8 +897,9 @@ func (x *CompanionLogin) GetRequirePin() bool {
 // companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy,
 // companion.messaging, companion.setMessaging, companion.conversations,
 // companion.thread, companion.sendMessage, companion.markRead, companion.pushKey,
-// companion.registerPushTarget, companion.unregisterPushTarget,
-// companion.reportClientState, and the streams
+// companion.registerPushTarget, companion.unregisterPushTarget, companion.reregisterIms,
+// companion.reportClientState, companion.messagePart (GetMessagePartResponse with the
+// whole part), companion.downloadMessage, companion.deleteMessages, and the streams
 // companion.watchStatus, companion.watchMessages, companion.watchMessageEvents,
 // companion.watchCalls, companion.terminal and companion.callAudio. For
 // companion.callAudio the client sends an encoded CallAudioRequest with
@@ -936,7 +937,27 @@ type CompanionCallRequest struct {
 	// For companion.setMessaging.
 	MessagingSettings *MessagingSettings `protobuf:"bytes,19,opt,name=messaging_settings,json=messagingSettings,proto3" json:"messaging_settings,omitempty"`
 	// For companion.watchCalls and companion.reportClientState (client_id = 10).
-	Foreground    bool `protobuf:"varint,20,opt,name=foreground,proto3" json:"foreground,omitempty"`
+	Foreground bool `protobuf:"varint,20,opt,name=foreground,proto3" json:"foreground,omitempty"`
+	// For companion.sendMessage (MMS): uploaded first when their data is over 512 KiB.
+	Attachments []*Attachment `protobuf:"bytes,21,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	Subject     string        `protobuf:"bytes,22,opt,name=subject,proto3" json:"subject,omitempty"`
+	// For companion.markRead.
+	MmsIds []int64 `protobuf:"varint,23,rep,packed,name=mms_ids,json=mmsIds,proto3" json:"mms_ids,omitempty"`
+	// For companion.messagePart (with part_id and thumbnail) and companion.downloadMessage.
+	MessageId int64 `protobuf:"varint,24,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	PartId    int64 `protobuf:"varint,25,opt,name=part_id,json=partId,proto3" json:"part_id,omitempty"`
+	// For companion.deleteMessages ("sms:<id>", "mms:<id>"; or thread_id).
+	MessageKeys []string `protobuf:"bytes,26,rep,name=message_keys,json=messageKeys,proto3" json:"message_keys,omitempty"`
+	// For companion.sendMessage: a failed MMS to send again.
+	RetryId int64 `protobuf:"varint,27,opt,name=retry_id,json=retryId,proto3" json:"retry_id,omitempty"`
+	// For companion.messagePart: the part's thumbnail instead.
+	Thumbnail bool `protobuf:"varint,28,opt,name=thumbnail,proto3" json:"thumbnail,omitempty"`
+	// For companion.setSip.
+	SipSettings *SipSettings `protobuf:"bytes,29,opt,name=sip_settings,json=sipSettings,proto3" json:"sip_settings,omitempty"`
+	// For companion.removeSipRegistration.
+	SipRegistrationId string `protobuf:"bytes,30,opt,name=sip_registration_id,json=sipRegistrationId,proto3" json:"sip_registration_id,omitempty"`
+	// For companion.reregisterIms.
+	RestartPhone  bool `protobuf:"varint,31,opt,name=restart_phone,json=restartPhone,proto3" json:"restart_phone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1107,6 +1128,83 @@ func (x *CompanionCallRequest) GetMessagingSettings() *MessagingSettings {
 func (x *CompanionCallRequest) GetForeground() bool {
 	if x != nil {
 		return x.Foreground
+	}
+	return false
+}
+
+func (x *CompanionCallRequest) GetAttachments() []*Attachment {
+	if x != nil {
+		return x.Attachments
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *CompanionCallRequest) GetMmsIds() []int64 {
+	if x != nil {
+		return x.MmsIds
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetMessageId() int64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+func (x *CompanionCallRequest) GetPartId() int64 {
+	if x != nil {
+		return x.PartId
+	}
+	return 0
+}
+
+func (x *CompanionCallRequest) GetMessageKeys() []string {
+	if x != nil {
+		return x.MessageKeys
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetRetryId() int64 {
+	if x != nil {
+		return x.RetryId
+	}
+	return 0
+}
+
+func (x *CompanionCallRequest) GetThumbnail() bool {
+	if x != nil {
+		return x.Thumbnail
+	}
+	return false
+}
+
+func (x *CompanionCallRequest) GetSipSettings() *SipSettings {
+	if x != nil {
+		return x.SipSettings
+	}
+	return nil
+}
+
+func (x *CompanionCallRequest) GetSipRegistrationId() string {
+	if x != nil {
+		return x.SipRegistrationId
+	}
+	return ""
+}
+
+func (x *CompanionCallRequest) GetRestartPhone() bool {
+	if x != nil {
+		return x.RestartPhone
 	}
 	return false
 }
@@ -3009,7 +3107,7 @@ var File_scr01_v1_core_proto protoreflect.FileDescriptor
 
 const file_scr01_v1_core_proto_rawDesc = "" +
 	"\n" +
-	"\x13scr01/v1/core.proto\x12\bscr01.v1\x1a\x18scr01/v1/companion.proto\x1a\x17scr01/v1/messages.proto\x1a\x15scr01/v1/status.proto\"\x9a\x01\n" +
+	"\x13scr01/v1/core.proto\x12\bscr01.v1\x1a\x18scr01/v1/companion.proto\x1a\x17scr01/v1/messages.proto\x1a\x12scr01/v1/sip.proto\x1a\x15scr01/v1/status.proto\"\x9a\x01\n" +
 	"\n" +
 	"CallResult\x12\x10\n" +
 	"\x02ok\x18\x01 \x01(\fH\x00R\x02ok\x12\x16\n" +
@@ -3051,7 +3149,7 @@ const file_scr01_v1_core_proto_rawDesc = "" +
 	"\vclient_name\x18\x04 \x01(\tR\n" +
 	"clientName\x12\x1f\n" +
 	"\vrequire_pin\x18\x05 \x01(\bR\n" +
-	"requirePin\"\xde\x05\n" +
+	"requirePin\"\xec\b\n" +
 	"\x14CompanionCallRequest\x12.\n" +
 	"\x05login\x18\x01 \x01(\v2\x18.scr01.v1.CompanionLoginR\x05login\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x12\n" +
@@ -3080,7 +3178,19 @@ const file_scr01_v1_core_proto_rawDesc = "" +
 	"\x12messaging_settings\x18\x13 \x01(\v2\x1b.scr01.v1.MessagingSettingsR\x11messagingSettings\x12\x1e\n" +
 	"\n" +
 	"foreground\x18\x14 \x01(\bR\n" +
-	"foreground\"}\n" +
+	"foreground\x126\n" +
+	"\vattachments\x18\x15 \x03(\v2\x14.scr01.v1.AttachmentR\vattachments\x12\x18\n" +
+	"\asubject\x18\x16 \x01(\tR\asubject\x12\x17\n" +
+	"\amms_ids\x18\x17 \x03(\x03R\x06mmsIds\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x18 \x01(\x03R\tmessageId\x12\x17\n" +
+	"\apart_id\x18\x19 \x01(\x03R\x06partId\x12!\n" +
+	"\fmessage_keys\x18\x1a \x03(\tR\vmessageKeys\x12\x19\n" +
+	"\bretry_id\x18\x1b \x01(\x03R\aretryId\x12\x1c\n" +
+	"\tthumbnail\x18\x1c \x01(\bR\tthumbnail\x128\n" +
+	"\fsip_settings\x18\x1d \x01(\v2\x15.scr01.v1.SipSettingsR\vsipSettings\x12.\n" +
+	"\x13sip_registration_id\x18\x1e \x01(\tR\x11sipRegistrationId\x12#\n" +
+	"\rrestart_phone\x18\x1f \x01(\bR\frestartPhone\"}\n" +
 	"\x16CompanionUpdateRequest\x12.\n" +
 	"\x05login\x18\x01 \x01(\v2\x18.scr01.v1.CompanionLoginR\x05login\x12\x19\n" +
 	"\bapk_path\x18\x02 \x01(\tR\aapkPath\x12\x18\n" +
@@ -3313,8 +3423,10 @@ var file_scr01_v1_core_proto_goTypes = []any{
 	(*CallPolicy)(nil),                        // 49: scr01.v1.CallPolicy
 	(*PushTarget)(nil),                        // 50: scr01.v1.PushTarget
 	(*MessagingSettings)(nil),                 // 51: scr01.v1.MessagingSettings
-	(*Capabilities)(nil),                      // 52: scr01.v1.Capabilities
-	(*CallPush)(nil),                          // 53: scr01.v1.CallPush
+	(*Attachment)(nil),                        // 52: scr01.v1.Attachment
+	(*SipSettings)(nil),                       // 53: scr01.v1.SipSettings
+	(*Capabilities)(nil),                      // 54: scr01.v1.Capabilities
+	(*CallPush)(nil),                          // 55: scr01.v1.CallPush
 }
 var file_scr01_v1_core_proto_depIdxs = []int32{
 	0,  // 0: scr01.v1.CallResult.error_kind:type_name -> scr01.v1.ErrorKind
@@ -3326,28 +3438,30 @@ var file_scr01_v1_core_proto_depIdxs = []int32{
 	49, // 6: scr01.v1.CompanionCallRequest.call_policy:type_name -> scr01.v1.CallPolicy
 	50, // 7: scr01.v1.CompanionCallRequest.push_target:type_name -> scr01.v1.PushTarget
 	51, // 8: scr01.v1.CompanionCallRequest.messaging_settings:type_name -> scr01.v1.MessagingSettings
-	13, // 9: scr01.v1.CompanionUpdateRequest.login:type_name -> scr01.v1.CompanionLogin
-	16, // 10: scr01.v1.ListReleasesResponse.releases:type_name -> scr01.v1.CompanionRelease
-	52, // 11: scr01.v1.CompanionCapabilitiesResponse.capabilities:type_name -> scr01.v1.Capabilities
-	53, // 12: scr01.v1.PushSealRequest.call:type_name -> scr01.v1.CallPush
-	1,  // 13: scr01.v1.SavedConnection.kind:type_name -> scr01.v1.ConnectionKind
-	33, // 14: scr01.v1.ConnectionSettings.connections:type_name -> scr01.v1.SavedConnection
-	2,  // 15: scr01.v1.ConnectionProbe.outcome:type_name -> scr01.v1.ProbeOutcome
-	34, // 16: scr01.v1.ChooseConnectionRequest.settings:type_name -> scr01.v1.ConnectionSettings
-	35, // 17: scr01.v1.ChooseConnectionRequest.wifi:type_name -> scr01.v1.WiFiState
-	36, // 18: scr01.v1.ChooseConnectionRequest.probes:type_name -> scr01.v1.ConnectionProbe
-	1,  // 19: scr01.v1.ChooseConnectionResponse.kind:type_name -> scr01.v1.ConnectionKind
-	3,  // 20: scr01.v1.ChooseConnectionResponse.reason:type_name -> scr01.v1.ChoiceReason
-	2,  // 21: scr01.v1.ProbeRouterResponse.outcome:type_name -> scr01.v1.ProbeOutcome
-	34, // 22: scr01.v1.NormalizeConnectionsRequest.settings:type_name -> scr01.v1.ConnectionSettings
-	34, // 23: scr01.v1.NormalizeConnectionsResponse.settings:type_name -> scr01.v1.ConnectionSettings
-	45, // 24: scr01.v1.LegacyConnectionSettings.pins:type_name -> scr01.v1.LegacyConnectionSettings.PinsEntry
-	34, // 25: scr01.v1.MigrateConnectionsResponse.settings:type_name -> scr01.v1.ConnectionSettings
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	52, // 9: scr01.v1.CompanionCallRequest.attachments:type_name -> scr01.v1.Attachment
+	53, // 10: scr01.v1.CompanionCallRequest.sip_settings:type_name -> scr01.v1.SipSettings
+	13, // 11: scr01.v1.CompanionUpdateRequest.login:type_name -> scr01.v1.CompanionLogin
+	16, // 12: scr01.v1.ListReleasesResponse.releases:type_name -> scr01.v1.CompanionRelease
+	54, // 13: scr01.v1.CompanionCapabilitiesResponse.capabilities:type_name -> scr01.v1.Capabilities
+	55, // 14: scr01.v1.PushSealRequest.call:type_name -> scr01.v1.CallPush
+	1,  // 15: scr01.v1.SavedConnection.kind:type_name -> scr01.v1.ConnectionKind
+	33, // 16: scr01.v1.ConnectionSettings.connections:type_name -> scr01.v1.SavedConnection
+	2,  // 17: scr01.v1.ConnectionProbe.outcome:type_name -> scr01.v1.ProbeOutcome
+	34, // 18: scr01.v1.ChooseConnectionRequest.settings:type_name -> scr01.v1.ConnectionSettings
+	35, // 19: scr01.v1.ChooseConnectionRequest.wifi:type_name -> scr01.v1.WiFiState
+	36, // 20: scr01.v1.ChooseConnectionRequest.probes:type_name -> scr01.v1.ConnectionProbe
+	1,  // 21: scr01.v1.ChooseConnectionResponse.kind:type_name -> scr01.v1.ConnectionKind
+	3,  // 22: scr01.v1.ChooseConnectionResponse.reason:type_name -> scr01.v1.ChoiceReason
+	2,  // 23: scr01.v1.ProbeRouterResponse.outcome:type_name -> scr01.v1.ProbeOutcome
+	34, // 24: scr01.v1.NormalizeConnectionsRequest.settings:type_name -> scr01.v1.ConnectionSettings
+	34, // 25: scr01.v1.NormalizeConnectionsResponse.settings:type_name -> scr01.v1.ConnectionSettings
+	45, // 26: scr01.v1.LegacyConnectionSettings.pins:type_name -> scr01.v1.LegacyConnectionSettings.PinsEntry
+	34, // 27: scr01.v1.MigrateConnectionsResponse.settings:type_name -> scr01.v1.ConnectionSettings
+	28, // [28:28] is the sub-list for method output_type
+	28, // [28:28] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_scr01_v1_core_proto_init() }
@@ -3357,6 +3471,7 @@ func file_scr01_v1_core_proto_init() {
 	}
 	file_scr01_v1_companion_proto_init()
 	file_scr01_v1_messages_proto_init()
+	file_scr01_v1_sip_proto_init()
 	file_scr01_v1_status_proto_init()
 	file_scr01_v1_core_proto_msgTypes[0].OneofWrappers = []any{
 		(*CallResult_Ok)(nil),

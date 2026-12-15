@@ -133,3 +133,26 @@ func TestDevices(t *testing.T) {
 		t.Errorf("%v", devices)
 	}
 }
+
+func TestParsePreciseCallState(t *testing.T) {
+	text := `  mRingingCallState=0
+  mForegroundCallState=4
+  mPreciseCallState=Ringing call state: 0, Foreground call state: 4, Background call state: 0, Disconnect cause: -1, Precise disconnect cause: -1
+  mCallDisconnectCause=-1
+  mCallPreciseDisconnectCause=-1
+  mRingingCallState=0
+  mForegroundCallState=0
+  mCallDisconnectCause=4
+`
+	p := ParsePreciseCallState(text)
+	if !p.Known || p.Foreground != 4 || p.Cause != -1 || p.Ringing != 0 {
+		t.Fatalf("%+v", p)
+	}
+	ended := ParsePreciseCallState("mPreciseCallState=Ringing call state: 0, Foreground call state: 7, Background call state: 0, Disconnect cause: 4, Precise disconnect cause: 17\n")
+	if !ended.Known || ended.Foreground != 7 || ended.Cause != 4 || ended.PreciseCause != 17 {
+		t.Fatalf("%+v", ended)
+	}
+	if none := ParsePreciseCallState("mCallState=0\n"); none.Known {
+		t.Fatalf("%+v", none)
+	}
+}

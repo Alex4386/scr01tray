@@ -46,6 +46,13 @@ final class DTMFTones {
             guard !Task.isCancelled, let self else { return }
             self.player.stop()
             self.engine.pause()
+            #if os(iOS)
+            // An app-owned session left active can keep CallKit from activating its
+            // own for the next call (no didActivate): let it go when nothing else uses it.
+            if !CallAudio.isActive, !PhoneCalls.shared.hasCall {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
+            #endif
         }
     }
 

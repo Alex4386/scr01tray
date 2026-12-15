@@ -496,3 +496,104 @@ func nullable(text string) string {
 }
 
 func ptr[T any](value T) *T { return &value }
+
+// PreciseCallCommand reads the precise call state lines of `dumpsys telephony.registry`
+// (the app holds DUMP; no root). The incoming number line is never printed.
+const PreciseCallCommand = "dumpsys telephony.registry | grep -E 'mForegroundCallState=|mRingingCallState=|mPreciseCallState=|mCallDisconnectCause=|mCallPreciseDisconnectCause='"
+
+// PreciseCall is Android's precise call state (PreciseCallState values) and the last
+// disconnect causes; -1 when not given.
+type PreciseCall struct {
+	Foreground   int
+	Ringing      int
+	Cause        int
+	PreciseCause int
+	// Known: a foreground state was printed at all.
+	Known bool
+}
+
+// ParsePreciseCallState reads PreciseCallCommand's output. With several phones the
+// first one whose foreground call is not idle wins.
+func ParsePreciseCallState(text string) PreciseCall {
+	var phones []PreciseCall
+	current := func() *PreciseCall {
+		if len(phones) == 0 {
+			phones = append(phones, PreciseCall{Foreground: -1, Ringing: -1, Cause: -1, PreciseCause: -1})
+		}
+		return &phones[len(phones)-1]
+	}
+	number := func(s string) (int, bool) {
+		s = strings.TrimSpace(s)
+		end := 0
+		for end < len(s) && (s[end] == '-' || (s[end] >= '0' && s[end] <= '9')) {
+			end++
+		}
+		n, err := strconv.Atoi(s[:end])
+		return n, err == nil
+	}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "mForegroundCallState="):
+			if len(phones) > 0 && phones[len(phones)-1].Known {
+				phones = append(phones, PreciseCall{Foreground: -1, Ringing: -1, Cause: -1, PreciseCause: -1})
+			}
+			if n, ok := number(strings.TrimPrefix(line, "mForegroundCallState=")); ok {
+				p := current()
+				p.Foreground, p.Known = n, true
+			}
+		case strings.HasPrefix(line, "mRingingCallState="):
+			if n, ok := number(strings.TrimPrefix(line, "mRingingCallState=")); ok {
+				current().Ringing = n
+			}
+		case strings.HasPrefix(line, "mPreciseCallState="):
+			p := current()
+			rest := strings.TrimPrefix(line, "mPreciseCallState=")
+			for _, part := range strings.Split(rest, ",") {
+				name, value, ok := strings.Cut(part, ":")
+				if !ok {
+					continue
+				}
+				n, ok := number(value)
+				if !ok {
+					continue
+				}
+				switch strings.ToLower(strings.TrimSpace(name)) {
+				case "foreground call state":
+					if !p.Known {
+						p.Foreground, p.Known = n, true
+					}
+				case "ringing call state":
+					if p.Ringing < 0 {
+						p.Ringing = n
+					}
+				case "disconnect cause":
+					if p.Cause < 0 {
+						p.Cause = n
+					}
+				case "precise disconnect cause":
+					if p.PreciseCause < 0 {
+						p.PreciseCause = n
+					}
+				}
+			}
+		case strings.HasPrefix(line, "mCallDisconnectCause="):
+			if n, ok := number(strings.TrimPrefix(line, "mCallDisconnectCause=")); ok {
+				current().Cause = n
+			}
+		case strings.HasPrefix(line, "mCallPreciseDisconnectCause="):
+			if n, ok := number(strings.TrimPrefix(line, "mCallPreciseDisconnectCause=")); ok {
+				current().PreciseCause = n
+			}
+		}
+	}
+	for _, p := range phones {
+		if p.Known && p.Foreground > 0 {
+			return p
+		}
+	}
+	if len(phones) > 0 {
+		return phones[0]
+	}
+	return PreciseCall{Foreground: -1, Ringing: -1, Cause: -1, PreciseCause: -1}
+}

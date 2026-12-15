@@ -36,6 +36,38 @@ func NormalizeRecipient(text string) (string, error) {
 	return number, nil
 }
 
+// MaxRecipients is the most numbers one message goes to (an MMS group).
+const MaxRecipients = 20
+
+// ErrTooManyRecipients is NormalizeRecipients' error past MaxRecipients.
+var ErrTooManyRecipients = errors.New("Up to 20 recipients")
+
+// NormalizeRecipients reads each number as NormalizeRecipient does and keeps each
+// once (by AddressKey), in order. At least one, at most MaxRecipients.
+func NormalizeRecipients(texts []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, text := range texts {
+		number, err := NormalizeRecipient(text)
+		if err != nil {
+			return nil, err
+		}
+		key := AddressKey(number)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, number)
+	}
+	if len(out) == 0 {
+		return nil, ErrNoRecipient
+	}
+	if len(out) > MaxRecipients {
+		return nil, ErrTooManyRecipients
+	}
+	return out, nil
+}
+
 // AddressKey matches a number however it is written: its digits, with +82 as a
 // leading 0. An address without digits (a sender name) is its lowercased text.
 func AddressKey(address string) string {

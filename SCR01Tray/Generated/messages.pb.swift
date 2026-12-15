@@ -8,6 +8,11 @@
 // For information on using the generated types, please see the documentation:
 //   https://github.com/apple/swift-protobuf/
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
 import SwiftProtobuf
 
 // If the compiler emits an error on this type, it is because this file
@@ -80,7 +85,7 @@ nonisolated enum Scr01_V1_MessageEvent: SwiftProtobuf.Enum, Swift.CaseIterable {
   case added // = 1
   case updated // = 2
 
-  /// Kept; not sent in this build.
+  /// The row is gone (deleted, or a downloaded MMS replaced its notification).
   case deleted // = 3
   case UNRECOGNIZED(Int)
 
@@ -127,60 +132,169 @@ nonisolated struct Scr01_V1_MessagingSettings: Sendable {
   /// Enable SMS (root): the device steps run while this is on, and are undone when off.
   var enabled: Bool = false
 
+  /// Set Up MMS APN (root, with enabled): LG U+'s APN gets the mms type and its MMSC;
+  /// undone when off.
+  var mmsApn: Bool = false
+
+  /// Download MMS only when asked (DownloadMessage). Off: downloaded as they arrive.
+  var mmsManualDownload: Bool = false
+
+  /// Sent to the MMSC instead of Android's, when set (configOverrides).
+  var mmsUserAgent: String = String()
+
+  var mmsUaprofURL: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 }
 
-nonisolated struct Scr01_V1_MessagingState: Sendable {
+nonisolated struct Scr01_V1_MessagingState: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  var mode: Scr01_V1_MessagingMode = .unspecified
+  var mode: Scr01_V1_MessagingMode {
+    get {_storage._mode}
+    set {_uniqueStorage()._mode = newValue}
+  }
 
-  var defaultPackage: String = String()
+  var defaultPackage: String {
+    get {_storage._defaultPackage}
+    set {_uniqueStorage()._defaultPackage = newValue}
+  }
 
-  var smsCapable: Bool = false
+  var smsCapable: Bool {
+    get {_storage._smsCapable}
+    set {_uniqueStorage()._smsCapable = newValue}
+  }
 
-  var roleAvailable: Bool = false
+  var roleAvailable: Bool {
+    get {_storage._roleAvailable}
+    set {_uniqueStorage()._roleAvailable = newValue}
+  }
 
   /// sms_capable and SEND_SMS granted.
-  var canSend: Bool = false
+  var canSend: Bool {
+    get {_storage._canSend}
+    set {_uniqueStorage()._canSend = newValue}
+  }
 
   /// mode is COMPANION.
-  var canMarkRead: Bool = false
+  var canMarkRead: Bool {
+    get {_storage._canMarkRead}
+    set {_uniqueStorage()._canMarkRead = newValue}
+  }
 
-  var missingPermissions: [String] = []
+  var missingPermissions: [String] {
+    get {_storage._missingPermissions}
+    set {_uniqueStorage()._missingPermissions = newValue}
+  }
 
   var settings: Scr01_V1_MessagingSettings {
-    get {_settings ?? Scr01_V1_MessagingSettings()}
-    set {_settings = newValue}
+    get {_storage._settings ?? Scr01_V1_MessagingSettings()}
+    set {_uniqueStorage()._settings = newValue}
   }
   /// Returns true if `settings` has been explicitly set.
-  var hasSettings: Bool {self._settings != nil}
+  var hasSettings: Bool {_storage._settings != nil}
   /// Clears the value of `settings`. Subsequent reads from it will return its default value.
-  mutating func clearSettings() {self._settings = nil}
+  mutating func clearSettings() {_uniqueStorage()._settings = nil}
 
   /// Root works: the setting can do its steps.
-  var root: Bool = false
+  var root: Bool {
+    get {_storage._root}
+    set {_uniqueStorage()._root = newValue}
+  }
 
-  var setupRunning: Bool = false
+  var setupRunning: Bool {
+    get {_storage._setupRunning}
+    set {_uniqueStorage()._setupRunning = newValue}
+  }
 
   /// smsip on and registered, from the last probe.
-  var smsOverIms: Bool = false
+  var smsOverIms: Bool {
+    get {_storage._smsOverIms}
+    set {_uniqueStorage()._smsOverIms = newValue}
+  }
 
   /// Why not, or what setup is doing; empty when ready.
-  var detail: String = String()
+  var detail: String {
+    get {_storage._detail}
+    set {_uniqueStorage()._detail = newValue}
+  }
 
   /// "3gpp" or "3gpp2", for counting parts.
-  var smsFormat: String = String()
+  var smsFormat: String {
+    get {_storage._smsFormat}
+    set {_uniqueStorage()._smsFormat = newValue}
+  }
+
+  var mms: Scr01_V1_MmsState {
+    get {_storage._mms ?? Scr01_V1_MmsState()}
+    set {_uniqueStorage()._mms = newValue}
+  }
+  /// Returns true if `mms` has been explicitly set.
+  var hasMms: Bool {_storage._mms != nil}
+  /// Clears the value of `mms`. Subsequent reads from it will return its default value.
+  mutating func clearMms() {_uniqueStorage()._mms = nil}
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
-  fileprivate var _settings: Scr01_V1_MessagingSettings? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// MMS on the SCR01: whether it can send, and the carrier's limits for composing.
+nonisolated struct Scr01_V1_MmsState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The companion holds the SMS role and can send MMS.
+  var available: Bool = false
+
+  /// Why not, or a warning; empty when ready.
+  var detail: String = String()
+
+  var maxMessageBytes: Int64 = 0
+
+  var maxImageWidth: Int32 = 0
+
+  var maxImageHeight: Int32 = 0
+
+  var maxAttachments: Int32 = 0
+
+  var maxTextBytes: Int32 = 0
+
+  /// From the last APN check: the APN carries mms and the MMSC. False when unknown.
+  var apnReady: Bool = false
+
+  var apnSetupRunning: Bool = false
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+/// An attachment to send: inline data, or an UploadAttachment's id.
+nonisolated struct Scr01_V1_Attachment: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// image/jpeg, image/png, image/gif, text/vcard or text/x-vcard.
+  var contentType: String = String()
+
+  var name: String = String()
+
+  var data: Data = Data()
+
+  var uploadID: String = String()
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
 }
 
 nonisolated struct Scr01_V1_Conversation: Sendable {
@@ -206,12 +320,18 @@ nonisolated struct Scr01_V1_Conversation: Sendable {
   /// The newest message failed to send.
   var lastFailed: Bool = false
 
+  /// More than one other person (an MMS group).
+  var group: Bool = false
+
+  /// The newest message has an attachment.
+  var hasAttachment_p: Bool = false
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 }
 
-/// An MMS notification (m-notification-ind), stored until the next build downloads it.
+/// An MMS notification (m-notification-ind), as the WAP push carried it.
 nonisolated struct Scr01_V1_MmsNotification: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -307,6 +427,100 @@ nonisolated struct Scr01_V1_NormalizeRecipientResponse: Sendable {
   init() {}
 }
 
+/// "messages.mmsBudget": no network. What a composed MMS leaves for new images.
+nonisolated struct Scr01_V1_MmsBudgetRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var limits: Scr01_V1_MmsState {
+    get {_limits ?? Scr01_V1_MmsState()}
+    set {_limits = newValue}
+  }
+  /// Returns true if `limits` has been explicitly set.
+  var hasLimits: Bool {self._limits != nil}
+  /// Clears the value of `limits`. Subsequent reads from it will return its default value.
+  mutating func clearLimits() {self._limits = nil}
+
+  var body: String = String()
+
+  var subject: String = String()
+
+  /// The attachments already added, in bytes.
+  var attachmentSizes: [Int64] = []
+
+  var recipients: Int32 = 0
+
+  /// Images about to be added.
+  var newImages: Int32 = 0
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _limits: Scr01_V1_MmsState? = nil
+}
+
+nonisolated struct Scr01_V1_MmsBudgetResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What each new image may take; 0 when none fits.
+  var bytesPerNewImage: Int64 = 0
+
+  /// The message as it is fits the limits.
+  var fits: Bool = false
+
+  var attachmentsLeft: Int32 = 0
+
+  /// Why not, for the form.
+  var error: String = String()
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+/// "messages.chooseKind": no network. Whether a message goes as SMS or MMS.
+nonisolated struct Scr01_V1_ChooseKindRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var recipients: Int32 = 0
+
+  var attachments: Int32 = 0
+
+  var subject: String = String()
+
+  var body: String = String()
+
+  /// MessagingState.sms_format.
+  var format: String = String()
+
+  var mmsAvailable: Bool = false
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+nonisolated struct Scr01_V1_ChooseKindResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var kind: Scr01_V1_MessageKind = .unspecified
+
+  /// Why it can't be sent, for the form.
+  var error: String = String()
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "scr01.v1"
@@ -321,7 +535,7 @@ nonisolated extension Scr01_V1_MessageEvent: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Scr01_V1_MessagingSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".MessagingSettings"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}enabled\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}enabled\0\u{3}mms_apn\0\u{3}mms_manual_download\0\u{3}mms_user_agent\0\u{3}mms_uaprof_url\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -330,6 +544,10 @@ nonisolated extension Scr01_V1_MessagingSettings: SwiftProtobuf.Message, SwiftPr
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBoolField(value: &self.enabled) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.mmsApn) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.mmsManualDownload) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.mmsUserAgent) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.mmsUaprofURL) }()
       default: break
       }
     }
@@ -339,11 +557,27 @@ nonisolated extension Scr01_V1_MessagingSettings: SwiftProtobuf.Message, SwiftPr
     if self.enabled != false {
       try visitor.visitSingularBoolField(value: self.enabled, fieldNumber: 1)
     }
+    if self.mmsApn != false {
+      try visitor.visitSingularBoolField(value: self.mmsApn, fieldNumber: 2)
+    }
+    if self.mmsManualDownload != false {
+      try visitor.visitSingularBoolField(value: self.mmsManualDownload, fieldNumber: 3)
+    }
+    if !self.mmsUserAgent.isEmpty {
+      try visitor.visitSingularStringField(value: self.mmsUserAgent, fieldNumber: 4)
+    }
+    if !self.mmsUaprofURL.isEmpty {
+      try visitor.visitSingularStringField(value: self.mmsUaprofURL, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: Scr01_V1_MessagingSettings, rhs: Scr01_V1_MessagingSettings) -> Bool {
     if lhs.enabled != rhs.enabled {return false}
+    if lhs.mmsApn != rhs.mmsApn {return false}
+    if lhs.mmsManualDownload != rhs.mmsManualDownload {return false}
+    if lhs.mmsUserAgent != rhs.mmsUserAgent {return false}
+    if lhs.mmsUaprofURL != rhs.mmsUaprofURL {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -351,7 +585,168 @@ nonisolated extension Scr01_V1_MessagingSettings: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Scr01_V1_MessagingState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".MessagingState"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}mode\0\u{3}default_package\0\u{3}sms_capable\0\u{3}role_available\0\u{3}can_send\0\u{3}can_mark_read\0\u{3}missing_permissions\0\u{1}settings\0\u{1}root\0\u{3}setup_running\0\u{3}sms_over_ims\0\u{1}detail\0\u{3}sms_format\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}mode\0\u{3}default_package\0\u{3}sms_capable\0\u{3}role_available\0\u{3}can_send\0\u{3}can_mark_read\0\u{3}missing_permissions\0\u{1}settings\0\u{1}root\0\u{3}setup_running\0\u{3}sms_over_ims\0\u{1}detail\0\u{3}sms_format\0\u{1}mms\0")
+
+  fileprivate class _StorageClass {
+    var _mode: Scr01_V1_MessagingMode = .unspecified
+    var _defaultPackage: String = String()
+    var _smsCapable: Bool = false
+    var _roleAvailable: Bool = false
+    var _canSend: Bool = false
+    var _canMarkRead: Bool = false
+    var _missingPermissions: [String] = []
+    var _settings: Scr01_V1_MessagingSettings? = nil
+    var _root: Bool = false
+    var _setupRunning: Bool = false
+    var _smsOverIms: Bool = false
+    var _detail: String = String()
+    var _smsFormat: String = String()
+    var _mms: Scr01_V1_MmsState? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _mode = source._mode
+      _defaultPackage = source._defaultPackage
+      _smsCapable = source._smsCapable
+      _roleAvailable = source._roleAvailable
+      _canSend = source._canSend
+      _canMarkRead = source._canMarkRead
+      _missingPermissions = source._missingPermissions
+      _settings = source._settings
+      _root = source._root
+      _setupRunning = source._setupRunning
+      _smsOverIms = source._smsOverIms
+      _detail = source._detail
+      _smsFormat = source._smsFormat
+      _mms = source._mms
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularEnumField(value: &_storage._mode) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._defaultPackage) }()
+        case 3: try { try decoder.decodeSingularBoolField(value: &_storage._smsCapable) }()
+        case 4: try { try decoder.decodeSingularBoolField(value: &_storage._roleAvailable) }()
+        case 5: try { try decoder.decodeSingularBoolField(value: &_storage._canSend) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._canMarkRead) }()
+        case 7: try { try decoder.decodeRepeatedStringField(value: &_storage._missingPermissions) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._settings) }()
+        case 9: try { try decoder.decodeSingularBoolField(value: &_storage._root) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._setupRunning) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._smsOverIms) }()
+        case 12: try { try decoder.decodeSingularStringField(value: &_storage._detail) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._smsFormat) }()
+        case 14: try { try decoder.decodeSingularMessageField(value: &_storage._mms) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._mode != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._mode, fieldNumber: 1)
+      }
+      if !_storage._defaultPackage.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._defaultPackage, fieldNumber: 2)
+      }
+      if _storage._smsCapable != false {
+        try visitor.visitSingularBoolField(value: _storage._smsCapable, fieldNumber: 3)
+      }
+      if _storage._roleAvailable != false {
+        try visitor.visitSingularBoolField(value: _storage._roleAvailable, fieldNumber: 4)
+      }
+      if _storage._canSend != false {
+        try visitor.visitSingularBoolField(value: _storage._canSend, fieldNumber: 5)
+      }
+      if _storage._canMarkRead != false {
+        try visitor.visitSingularBoolField(value: _storage._canMarkRead, fieldNumber: 6)
+      }
+      if !_storage._missingPermissions.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._missingPermissions, fieldNumber: 7)
+      }
+      try { if let v = _storage._settings {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+      if _storage._root != false {
+        try visitor.visitSingularBoolField(value: _storage._root, fieldNumber: 9)
+      }
+      if _storage._setupRunning != false {
+        try visitor.visitSingularBoolField(value: _storage._setupRunning, fieldNumber: 10)
+      }
+      if _storage._smsOverIms != false {
+        try visitor.visitSingularBoolField(value: _storage._smsOverIms, fieldNumber: 11)
+      }
+      if !_storage._detail.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._detail, fieldNumber: 12)
+      }
+      if !_storage._smsFormat.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._smsFormat, fieldNumber: 13)
+      }
+      try { if let v = _storage._mms {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Scr01_V1_MessagingState, rhs: Scr01_V1_MessagingState) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._mode != rhs_storage._mode {return false}
+        if _storage._defaultPackage != rhs_storage._defaultPackage {return false}
+        if _storage._smsCapable != rhs_storage._smsCapable {return false}
+        if _storage._roleAvailable != rhs_storage._roleAvailable {return false}
+        if _storage._canSend != rhs_storage._canSend {return false}
+        if _storage._canMarkRead != rhs_storage._canMarkRead {return false}
+        if _storage._missingPermissions != rhs_storage._missingPermissions {return false}
+        if _storage._settings != rhs_storage._settings {return false}
+        if _storage._root != rhs_storage._root {return false}
+        if _storage._setupRunning != rhs_storage._setupRunning {return false}
+        if _storage._smsOverIms != rhs_storage._smsOverIms {return false}
+        if _storage._detail != rhs_storage._detail {return false}
+        if _storage._smsFormat != rhs_storage._smsFormat {return false}
+        if _storage._mms != rhs_storage._mms {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Scr01_V1_MmsState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".MmsState"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}available\0\u{1}detail\0\u{3}max_message_bytes\0\u{3}max_image_width\0\u{3}max_image_height\0\u{3}max_attachments\0\u{3}max_text_bytes\0\u{3}apn_ready\0\u{3}apn_setup_running\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -359,85 +754,106 @@ nonisolated extension Scr01_V1_MessagingState: SwiftProtobuf.Message, SwiftProto
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularEnumField(value: &self.mode) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.defaultPackage) }()
-      case 3: try { try decoder.decodeSingularBoolField(value: &self.smsCapable) }()
-      case 4: try { try decoder.decodeSingularBoolField(value: &self.roleAvailable) }()
-      case 5: try { try decoder.decodeSingularBoolField(value: &self.canSend) }()
-      case 6: try { try decoder.decodeSingularBoolField(value: &self.canMarkRead) }()
-      case 7: try { try decoder.decodeRepeatedStringField(value: &self.missingPermissions) }()
-      case 8: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
-      case 9: try { try decoder.decodeSingularBoolField(value: &self.root) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self.setupRunning) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self.smsOverIms) }()
-      case 12: try { try decoder.decodeSingularStringField(value: &self.detail) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self.smsFormat) }()
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.available) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.maxMessageBytes) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.maxImageWidth) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.maxImageHeight) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self.maxAttachments) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.maxTextBytes) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.apnReady) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.apnSetupRunning) }()
       default: break
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if self.mode != .unspecified {
-      try visitor.visitSingularEnumField(value: self.mode, fieldNumber: 1)
-    }
-    if !self.defaultPackage.isEmpty {
-      try visitor.visitSingularStringField(value: self.defaultPackage, fieldNumber: 2)
-    }
-    if self.smsCapable != false {
-      try visitor.visitSingularBoolField(value: self.smsCapable, fieldNumber: 3)
-    }
-    if self.roleAvailable != false {
-      try visitor.visitSingularBoolField(value: self.roleAvailable, fieldNumber: 4)
-    }
-    if self.canSend != false {
-      try visitor.visitSingularBoolField(value: self.canSend, fieldNumber: 5)
-    }
-    if self.canMarkRead != false {
-      try visitor.visitSingularBoolField(value: self.canMarkRead, fieldNumber: 6)
-    }
-    if !self.missingPermissions.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.missingPermissions, fieldNumber: 7)
-    }
-    try { if let v = self._settings {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
-    } }()
-    if self.root != false {
-      try visitor.visitSingularBoolField(value: self.root, fieldNumber: 9)
-    }
-    if self.setupRunning != false {
-      try visitor.visitSingularBoolField(value: self.setupRunning, fieldNumber: 10)
-    }
-    if self.smsOverIms != false {
-      try visitor.visitSingularBoolField(value: self.smsOverIms, fieldNumber: 11)
+    if self.available != false {
+      try visitor.visitSingularBoolField(value: self.available, fieldNumber: 1)
     }
     if !self.detail.isEmpty {
-      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 12)
+      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 2)
     }
-    if !self.smsFormat.isEmpty {
-      try visitor.visitSingularStringField(value: self.smsFormat, fieldNumber: 13)
+    if self.maxMessageBytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.maxMessageBytes, fieldNumber: 3)
+    }
+    if self.maxImageWidth != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxImageWidth, fieldNumber: 4)
+    }
+    if self.maxImageHeight != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxImageHeight, fieldNumber: 5)
+    }
+    if self.maxAttachments != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxAttachments, fieldNumber: 6)
+    }
+    if self.maxTextBytes != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxTextBytes, fieldNumber: 7)
+    }
+    if self.apnReady != false {
+      try visitor.visitSingularBoolField(value: self.apnReady, fieldNumber: 8)
+    }
+    if self.apnSetupRunning != false {
+      try visitor.visitSingularBoolField(value: self.apnSetupRunning, fieldNumber: 9)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  static func ==(lhs: Scr01_V1_MessagingState, rhs: Scr01_V1_MessagingState) -> Bool {
-    if lhs.mode != rhs.mode {return false}
-    if lhs.defaultPackage != rhs.defaultPackage {return false}
-    if lhs.smsCapable != rhs.smsCapable {return false}
-    if lhs.roleAvailable != rhs.roleAvailable {return false}
-    if lhs.canSend != rhs.canSend {return false}
-    if lhs.canMarkRead != rhs.canMarkRead {return false}
-    if lhs.missingPermissions != rhs.missingPermissions {return false}
-    if lhs._settings != rhs._settings {return false}
-    if lhs.root != rhs.root {return false}
-    if lhs.setupRunning != rhs.setupRunning {return false}
-    if lhs.smsOverIms != rhs.smsOverIms {return false}
+  static func ==(lhs: Scr01_V1_MmsState, rhs: Scr01_V1_MmsState) -> Bool {
+    if lhs.available != rhs.available {return false}
     if lhs.detail != rhs.detail {return false}
-    if lhs.smsFormat != rhs.smsFormat {return false}
+    if lhs.maxMessageBytes != rhs.maxMessageBytes {return false}
+    if lhs.maxImageWidth != rhs.maxImageWidth {return false}
+    if lhs.maxImageHeight != rhs.maxImageHeight {return false}
+    if lhs.maxAttachments != rhs.maxAttachments {return false}
+    if lhs.maxTextBytes != rhs.maxTextBytes {return false}
+    if lhs.apnReady != rhs.apnReady {return false}
+    if lhs.apnSetupRunning != rhs.apnSetupRunning {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Scr01_V1_Attachment: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".Attachment"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}content_type\0\u{1}name\0\u{1}data\0\u{3}upload_id\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.contentType) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.uploadID) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.contentType.isEmpty {
+      try visitor.visitSingularStringField(value: self.contentType, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 3)
+    }
+    if !self.uploadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.uploadID, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Scr01_V1_Attachment, rhs: Scr01_V1_Attachment) -> Bool {
+    if lhs.contentType != rhs.contentType {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.data != rhs.data {return false}
+    if lhs.uploadID != rhs.uploadID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -445,7 +861,7 @@ nonisolated extension Scr01_V1_MessagingState: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Scr01_V1_Conversation: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".Conversation"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}addresses\0\u{3}display_addresses\0\u{1}snippet\0\u{3}date_ms\0\u{1}unread\0\u{3}message_count\0\u{3}last_failed\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}addresses\0\u{3}display_addresses\0\u{1}snippet\0\u{3}date_ms\0\u{1}unread\0\u{3}message_count\0\u{3}last_failed\0\u{1}group\0\u{3}has_attachment\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -461,6 +877,8 @@ nonisolated extension Scr01_V1_Conversation: SwiftProtobuf.Message, SwiftProtobu
       case 6: try { try decoder.decodeSingularInt32Field(value: &self.unread) }()
       case 7: try { try decoder.decodeSingularInt32Field(value: &self.messageCount) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.lastFailed) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.group) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.hasAttachment_p) }()
       default: break
       }
     }
@@ -491,6 +909,12 @@ nonisolated extension Scr01_V1_Conversation: SwiftProtobuf.Message, SwiftProtobu
     if self.lastFailed != false {
       try visitor.visitSingularBoolField(value: self.lastFailed, fieldNumber: 8)
     }
+    if self.group != false {
+      try visitor.visitSingularBoolField(value: self.group, fieldNumber: 9)
+    }
+    if self.hasAttachment_p != false {
+      try visitor.visitSingularBoolField(value: self.hasAttachment_p, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -503,6 +927,8 @@ nonisolated extension Scr01_V1_Conversation: SwiftProtobuf.Message, SwiftProtobu
     if lhs.unread != rhs.unread {return false}
     if lhs.messageCount != rhs.messageCount {return false}
     if lhs.lastFailed != rhs.lastFailed {return false}
+    if lhs.group != rhs.group {return false}
+    if lhs.hasAttachment_p != rhs.hasAttachment_p {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -717,6 +1143,200 @@ nonisolated extension Scr01_V1_NormalizeRecipientResponse: SwiftProtobuf.Message
     if lhs.number != rhs.number {return false}
     if lhs.display != rhs.display {return false}
     if lhs.key != rhs.key {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Scr01_V1_MmsBudgetRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".MmsBudgetRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}limits\0\u{1}body\0\u{1}subject\0\u{3}attachment_sizes\0\u{1}recipients\0\u{3}new_images\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._limits) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.body) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.subject) }()
+      case 4: try { try decoder.decodeRepeatedInt64Field(value: &self.attachmentSizes) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.recipients) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self.newImages) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._limits {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.body.isEmpty {
+      try visitor.visitSingularStringField(value: self.body, fieldNumber: 2)
+    }
+    if !self.subject.isEmpty {
+      try visitor.visitSingularStringField(value: self.subject, fieldNumber: 3)
+    }
+    if !self.attachmentSizes.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.attachmentSizes, fieldNumber: 4)
+    }
+    if self.recipients != 0 {
+      try visitor.visitSingularInt32Field(value: self.recipients, fieldNumber: 5)
+    }
+    if self.newImages != 0 {
+      try visitor.visitSingularInt32Field(value: self.newImages, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Scr01_V1_MmsBudgetRequest, rhs: Scr01_V1_MmsBudgetRequest) -> Bool {
+    if lhs._limits != rhs._limits {return false}
+    if lhs.body != rhs.body {return false}
+    if lhs.subject != rhs.subject {return false}
+    if lhs.attachmentSizes != rhs.attachmentSizes {return false}
+    if lhs.recipients != rhs.recipients {return false}
+    if lhs.newImages != rhs.newImages {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Scr01_V1_MmsBudgetResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".MmsBudgetResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}bytes_per_new_image\0\u{1}fits\0\u{3}attachments_left\0\u{1}error\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.bytesPerNewImage) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.fits) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.attachmentsLeft) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.bytesPerNewImage != 0 {
+      try visitor.visitSingularInt64Field(value: self.bytesPerNewImage, fieldNumber: 1)
+    }
+    if self.fits != false {
+      try visitor.visitSingularBoolField(value: self.fits, fieldNumber: 2)
+    }
+    if self.attachmentsLeft != 0 {
+      try visitor.visitSingularInt32Field(value: self.attachmentsLeft, fieldNumber: 3)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Scr01_V1_MmsBudgetResponse, rhs: Scr01_V1_MmsBudgetResponse) -> Bool {
+    if lhs.bytesPerNewImage != rhs.bytesPerNewImage {return false}
+    if lhs.fits != rhs.fits {return false}
+    if lhs.attachmentsLeft != rhs.attachmentsLeft {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Scr01_V1_ChooseKindRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".ChooseKindRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}recipients\0\u{1}attachments\0\u{1}subject\0\u{1}body\0\u{1}format\0\u{3}mms_available\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.recipients) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.attachments) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.subject) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.body) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.format) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.mmsAvailable) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.recipients != 0 {
+      try visitor.visitSingularInt32Field(value: self.recipients, fieldNumber: 1)
+    }
+    if self.attachments != 0 {
+      try visitor.visitSingularInt32Field(value: self.attachments, fieldNumber: 2)
+    }
+    if !self.subject.isEmpty {
+      try visitor.visitSingularStringField(value: self.subject, fieldNumber: 3)
+    }
+    if !self.body.isEmpty {
+      try visitor.visitSingularStringField(value: self.body, fieldNumber: 4)
+    }
+    if !self.format.isEmpty {
+      try visitor.visitSingularStringField(value: self.format, fieldNumber: 5)
+    }
+    if self.mmsAvailable != false {
+      try visitor.visitSingularBoolField(value: self.mmsAvailable, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Scr01_V1_ChooseKindRequest, rhs: Scr01_V1_ChooseKindRequest) -> Bool {
+    if lhs.recipients != rhs.recipients {return false}
+    if lhs.attachments != rhs.attachments {return false}
+    if lhs.subject != rhs.subject {return false}
+    if lhs.body != rhs.body {return false}
+    if lhs.format != rhs.format {return false}
+    if lhs.mmsAvailable != rhs.mmsAvailable {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Scr01_V1_ChooseKindResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".ChooseKindResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}error\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Scr01_V1_ChooseKindResponse, rhs: Scr01_V1_ChooseKindResponse) -> Bool {
+    if lhs.kind != rhs.kind {return false}
     if lhs.error != rhs.error {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true

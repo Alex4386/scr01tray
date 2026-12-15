@@ -33,12 +33,15 @@ type fakeSMSDevice struct {
 	pcRestarts  int
 	// failSMSIPOff: the next "smsip off" fails (Samsung IMS restarted under it).
 	failSMSIPOff bool
+	// install is the companion's firstInstallTime; roleInstall is role.install.
+	install, roleInstall string
 }
 
 func newFakeSMSDevice() *fakeSMSDevice {
 	return &fakeSMSDevice{granted: map[string]bool{"READ_SMS": true}, pid: 1000,
 		bound: voice.OurSMSCinnamonSHA, capPhone: true,
-		holders: []string{"com.samsung.android.messaging"}, origHolder: "com.samsung.android.messaging"}
+		holders: []string{"com.samsung.android.messaging"}, origHolder: "com.samsung.android.messaging",
+		install: "2026-12-01 10:00:00"}
 }
 
 func (d *fakeSMSDevice) probe() string {
@@ -66,6 +69,7 @@ func (d *fakeSMSDevice) probe() string {
 		b.WriteString("holder_saved=1\n")
 	}
 	b.WriteString("pc=com.google.android.permissioncontroller\n")
+	fmt.Fprintf(&b, "install=%s\nrole_install=%s\n", d.install, d.roleInstall)
 	return b.String()
 }
 
@@ -105,9 +109,12 @@ func (d *fakeSMSDevice) shell(_ context.Context, command string) (string, error)
 		d.holderSaved, d.applied = true, true
 	case command == voice.SMSRoleAddCommand(smsPkg):
 		d.holders = []string{smsPkg}
+		d.roleInstall = d.install
 	case command == voice.SMSRoleRestoreCommand(smsPkg):
 		d.holders = []string{d.origHolder}
-		d.holderSaved = false
+		d.holderSaved, d.roleInstall = false, ""
+	case command == voice.SMSRoleForgetCommand:
+		d.holderSaved, d.roleInstall = false, ""
 	case strings.Contains(command, "pm revoke"):
 		for _, p := range d.byUs {
 			if p != "READ_SMS" {
@@ -159,6 +166,8 @@ func (d *fakeSMSDevice) steps() []string {
 			names = append(names, "role")
 		case strings.HasPrefix(c, "if cmd role remove-role-holder"):
 			names = append(names, "role restore")
+		case c == voice.SMSRoleForgetCommand:
+			names = append(names, "role forget")
 		case strings.Contains(c, "pm revoke"):
 			names = append(names, "revoke")
 		case strings.HasPrefix(c, "am force-stop"):
@@ -354,5 +363,67 @@ func TestSMSSetupNeverTouchesTheSystem(t *testing.T) {
 				t.Errorf("%q in %q", forbidden, command)
 			}
 		}
+	}
+}
+
+// An older companion gave itself the role and saved the holder, but wrote no
+// role.install; it was then updated in place. Turning SMS off gives the role back
+// to the saved holder instead of forgetting it.
+func TestSMSSetupOffRestoresAnOlderCompanionsRole(t *testing.T) {
+	quickSMSWaits(t)
+	d := newFakeSMSDevice()
+	s := newTestSMSSetup(d)
+	ctx := t.Context()
+	if ready, _, _ := s.on(ctx, idleAlways, true); !ready {
+		t.Fatal("not ready")
+	}
+	d.steps()
+	d.roleInstall = ""
+	d.bound = voice.OurCinnamonSHA
+	_ = s.off(ctx, idleAlways, false)
+	got := strings.Join(d.steps(), " ")
+	if strings.Contains(got, "forget") || !strings.Contains(got, "role restore") {
+		t.Fatalf("off steps %q", got)
+	}
+	if len(d.holders) != 1 || d.holders[0] != "com.samsung.android.messaging" {
+		t.Fatalf("holders %v", d.holders)
+	}
+}
+
+// Turning SMS off leaves a role the steps did not give this install: one the user
+// granted, or one an earlier install got (the companion was installed again).
+func TestSMSSetupOffKeepsARoleItDidNotGive(t *testing.T) {
+	for _, tc := range []struct {
+		name, roleInstall, want string
+	}{
+		// The user granted it: the steps saved no holder.
+		{"user granted", "", "smsip off kick revoke pc clear"},
+		{"earlier install", "2026-11-01 09:00:00", "smsip off kick role forget revoke pc clear"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			quickSMSWaits(t)
+			d := newFakeSMSDevice()
+			s := newTestSMSSetup(d)
+			ctx := t.Context()
+			if ready, _, _ := s.on(ctx, idleAlways, true); !ready {
+				t.Fatal("not ready")
+			}
+			d.steps()
+			d.roleInstall = tc.roleInstall
+			if tc.roleInstall == "" {
+				d.holderSaved = false
+			}
+			d.bound = voice.OurCinnamonSHA
+			if result := s.off(ctx, idleAlways, false); result != (offResult{}) {
+				t.Fatalf("off: %+v", result)
+			}
+			got := strings.Join(d.steps(), " ")
+			if got != tc.want {
+				t.Fatalf("off steps %q", got)
+			}
+			if len(d.holders) != 1 || d.holders[0] != smsPkg {
+				t.Fatalf("role taken from this install: %v", d.holders)
+			}
+		})
 	}
 }

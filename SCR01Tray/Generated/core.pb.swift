@@ -501,8 +501,9 @@ nonisolated struct Scr01_V1_CompanionLogin: Sendable {
 /// companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy,
 /// companion.messaging, companion.setMessaging, companion.conversations,
 /// companion.thread, companion.sendMessage, companion.markRead, companion.pushKey,
-/// companion.registerPushTarget, companion.unregisterPushTarget,
-/// companion.reportClientState, and the streams
+/// companion.registerPushTarget, companion.unregisterPushTarget, companion.reregisterIms,
+/// companion.reportClientState, companion.messagePart (GetMessagePartResponse with the
+/// whole part), companion.downloadMessage, companion.deleteMessages, and the streams
 /// companion.watchStatus, companion.watchMessages, companion.watchMessageEvents,
 /// companion.watchCalls, companion.terminal and companion.callAudio. For
 /// companion.callAudio the client sends an encoded CallAudioRequest with
@@ -638,6 +639,74 @@ nonisolated struct Scr01_V1_CompanionCallRequest: @unchecked Sendable {
   var foreground: Bool {
     get {_storage._foreground}
     set {_uniqueStorage()._foreground = newValue}
+  }
+
+  /// For companion.sendMessage (MMS): uploaded first when their data is over 512 KiB.
+  var attachments: [Scr01_V1_Attachment] {
+    get {_storage._attachments}
+    set {_uniqueStorage()._attachments = newValue}
+  }
+
+  var subject: String {
+    get {_storage._subject}
+    set {_uniqueStorage()._subject = newValue}
+  }
+
+  /// For companion.markRead.
+  var mmsIds: [Int64] {
+    get {_storage._mmsIds}
+    set {_uniqueStorage()._mmsIds = newValue}
+  }
+
+  /// For companion.messagePart (with part_id and thumbnail) and companion.downloadMessage.
+  var messageID: Int64 {
+    get {_storage._messageID}
+    set {_uniqueStorage()._messageID = newValue}
+  }
+
+  var partID: Int64 {
+    get {_storage._partID}
+    set {_uniqueStorage()._partID = newValue}
+  }
+
+  /// For companion.deleteMessages ("sms:<id>", "mms:<id>"; or thread_id).
+  var messageKeys: [String] {
+    get {_storage._messageKeys}
+    set {_uniqueStorage()._messageKeys = newValue}
+  }
+
+  /// For companion.sendMessage: a failed MMS to send again.
+  var retryID: Int64 {
+    get {_storage._retryID}
+    set {_uniqueStorage()._retryID = newValue}
+  }
+
+  /// For companion.messagePart: the part's thumbnail instead.
+  var thumbnail: Bool {
+    get {_storage._thumbnail}
+    set {_uniqueStorage()._thumbnail = newValue}
+  }
+
+  /// For companion.setSip.
+  var sipSettings: Scr01_V1_SipSettings {
+    get {_storage._sipSettings ?? Scr01_V1_SipSettings()}
+    set {_uniqueStorage()._sipSettings = newValue}
+  }
+  /// Returns true if `sipSettings` has been explicitly set.
+  var hasSipSettings: Bool {_storage._sipSettings != nil}
+  /// Clears the value of `sipSettings`. Subsequent reads from it will return its default value.
+  mutating func clearSipSettings() {_uniqueStorage()._sipSettings = nil}
+
+  /// For companion.removeSipRegistration.
+  var sipRegistrationID: String {
+    get {_storage._sipRegistrationID}
+    set {_uniqueStorage()._sipRegistrationID = newValue}
+  }
+
+  /// For companion.reregisterIms.
+  var restartPhone: Bool {
+    get {_storage._restartPhone}
+    set {_uniqueStorage()._restartPhone = newValue}
   }
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1704,7 +1773,7 @@ nonisolated extension Scr01_V1_CompanionLogin: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Scr01_V1_CompanionCallRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".CompanionCallRequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}login\0\u{1}limit\0\u{1}rows\0\u{1}columns\0\u{1}number\0\u{3}network_mode\0\u{3}confirm_nr_only\0\u{3}call_policy\0\u{3}call_audio\0\u{3}client_id\0\u{3}push_target\0\u{3}thread_id\0\u{3}before_date_ms\0\u{3}all_boxes\0\u{1}to\0\u{1}body\0\u{3}client_ref\0\u{3}message_ids\0\u{3}messaging_settings\0\u{1}foreground\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}login\0\u{1}limit\0\u{1}rows\0\u{1}columns\0\u{1}number\0\u{3}network_mode\0\u{3}confirm_nr_only\0\u{3}call_policy\0\u{3}call_audio\0\u{3}client_id\0\u{3}push_target\0\u{3}thread_id\0\u{3}before_date_ms\0\u{3}all_boxes\0\u{1}to\0\u{1}body\0\u{3}client_ref\0\u{3}message_ids\0\u{3}messaging_settings\0\u{1}foreground\0\u{1}attachments\0\u{1}subject\0\u{3}mms_ids\0\u{3}message_id\0\u{3}part_id\0\u{3}message_keys\0\u{3}retry_id\0\u{1}thumbnail\0\u{3}sip_settings\0\u{3}sip_registration_id\0\u{3}restart_phone\0")
 
   fileprivate class _StorageClass {
     var _login: Scr01_V1_CompanionLogin? = nil
@@ -1727,6 +1796,17 @@ nonisolated extension Scr01_V1_CompanionCallRequest: SwiftProtobuf.Message, Swif
     var _messageIds: [Int64] = []
     var _messagingSettings: Scr01_V1_MessagingSettings? = nil
     var _foreground: Bool = false
+    var _attachments: [Scr01_V1_Attachment] = []
+    var _subject: String = String()
+    var _mmsIds: [Int64] = []
+    var _messageID: Int64 = 0
+    var _partID: Int64 = 0
+    var _messageKeys: [String] = []
+    var _retryID: Int64 = 0
+    var _thumbnail: Bool = false
+    var _sipSettings: Scr01_V1_SipSettings? = nil
+    var _sipRegistrationID: String = String()
+    var _restartPhone: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1757,6 +1837,17 @@ nonisolated extension Scr01_V1_CompanionCallRequest: SwiftProtobuf.Message, Swif
       _messageIds = source._messageIds
       _messagingSettings = source._messagingSettings
       _foreground = source._foreground
+      _attachments = source._attachments
+      _subject = source._subject
+      _mmsIds = source._mmsIds
+      _messageID = source._messageID
+      _partID = source._partID
+      _messageKeys = source._messageKeys
+      _retryID = source._retryID
+      _thumbnail = source._thumbnail
+      _sipSettings = source._sipSettings
+      _sipRegistrationID = source._sipRegistrationID
+      _restartPhone = source._restartPhone
     }
   }
 
@@ -1795,6 +1886,17 @@ nonisolated extension Scr01_V1_CompanionCallRequest: SwiftProtobuf.Message, Swif
         case 18: try { try decoder.decodeRepeatedInt64Field(value: &_storage._messageIds) }()
         case 19: try { try decoder.decodeSingularMessageField(value: &_storage._messagingSettings) }()
         case 20: try { try decoder.decodeSingularBoolField(value: &_storage._foreground) }()
+        case 21: try { try decoder.decodeRepeatedMessageField(value: &_storage._attachments) }()
+        case 22: try { try decoder.decodeSingularStringField(value: &_storage._subject) }()
+        case 23: try { try decoder.decodeRepeatedInt64Field(value: &_storage._mmsIds) }()
+        case 24: try { try decoder.decodeSingularInt64Field(value: &_storage._messageID) }()
+        case 25: try { try decoder.decodeSingularInt64Field(value: &_storage._partID) }()
+        case 26: try { try decoder.decodeRepeatedStringField(value: &_storage._messageKeys) }()
+        case 27: try { try decoder.decodeSingularInt64Field(value: &_storage._retryID) }()
+        case 28: try { try decoder.decodeSingularBoolField(value: &_storage._thumbnail) }()
+        case 29: try { try decoder.decodeSingularMessageField(value: &_storage._sipSettings) }()
+        case 30: try { try decoder.decodeSingularStringField(value: &_storage._sipRegistrationID) }()
+        case 31: try { try decoder.decodeSingularBoolField(value: &_storage._restartPhone) }()
         default: break
         }
       }
@@ -1867,6 +1969,39 @@ nonisolated extension Scr01_V1_CompanionCallRequest: SwiftProtobuf.Message, Swif
       if _storage._foreground != false {
         try visitor.visitSingularBoolField(value: _storage._foreground, fieldNumber: 20)
       }
+      if !_storage._attachments.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._attachments, fieldNumber: 21)
+      }
+      if !_storage._subject.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._subject, fieldNumber: 22)
+      }
+      if !_storage._mmsIds.isEmpty {
+        try visitor.visitPackedInt64Field(value: _storage._mmsIds, fieldNumber: 23)
+      }
+      if _storage._messageID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._messageID, fieldNumber: 24)
+      }
+      if _storage._partID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._partID, fieldNumber: 25)
+      }
+      if !_storage._messageKeys.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._messageKeys, fieldNumber: 26)
+      }
+      if _storage._retryID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._retryID, fieldNumber: 27)
+      }
+      if _storage._thumbnail != false {
+        try visitor.visitSingularBoolField(value: _storage._thumbnail, fieldNumber: 28)
+      }
+      try { if let v = _storage._sipSettings {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
+      } }()
+      if !_storage._sipRegistrationID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sipRegistrationID, fieldNumber: 30)
+      }
+      if _storage._restartPhone != false {
+        try visitor.visitSingularBoolField(value: _storage._restartPhone, fieldNumber: 31)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1896,6 +2031,17 @@ nonisolated extension Scr01_V1_CompanionCallRequest: SwiftProtobuf.Message, Swif
         if _storage._messageIds != rhs_storage._messageIds {return false}
         if _storage._messagingSettings != rhs_storage._messagingSettings {return false}
         if _storage._foreground != rhs_storage._foreground {return false}
+        if _storage._attachments != rhs_storage._attachments {return false}
+        if _storage._subject != rhs_storage._subject {return false}
+        if _storage._mmsIds != rhs_storage._mmsIds {return false}
+        if _storage._messageID != rhs_storage._messageID {return false}
+        if _storage._partID != rhs_storage._partID {return false}
+        if _storage._messageKeys != rhs_storage._messageKeys {return false}
+        if _storage._retryID != rhs_storage._retryID {return false}
+        if _storage._thumbnail != rhs_storage._thumbnail {return false}
+        if _storage._sipSettings != rhs_storage._sipSettings {return false}
+        if _storage._sipRegistrationID != rhs_storage._sipRegistrationID {return false}
+        if _storage._restartPhone != rhs_storage._restartPhone {return false}
         return true
       }
       if !storagesAreEqual {return false}

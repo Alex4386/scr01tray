@@ -252,7 +252,13 @@ func (s *smsSetup) off(ctx context.Context, idle func() bool, undoing bool) offR
 	for _, h := range p.RoleHolders {
 		holds = holds || h == s.pkg
 	}
-	if holds || p.HolderSaved {
+	switch {
+	case holds && !p.OwnRole():
+		// The user granted it, or an earlier install got it: it stays.
+		if p.HolderSaved || p.RoleInstall != "" {
+			_, _ = s.step(ctx, "role forget", voice.SMSRoleForgetCommand)
+		}
+	case holds || p.HolderSaved:
 		if !idle() {
 			return waiting
 		}
@@ -286,10 +292,13 @@ func (s *smsSetup) off(ctx context.Context, idle func() bool, undoing bool) offR
 }
 
 // leftToUndo says whether turning SMS off still has a step to undo: SMS over IMS,
-// the SMS role or the permissions.
+// the SMS role (when the steps gave it to this install) or the permissions.
 func (s *smsSetup) leftToUndo(p voice.SMSProbe) bool {
 	if p.SMSIPChanged || p.HolderSaved || len(p.GrantedByUs) > 0 {
 		return true
+	}
+	if !p.OwnRole() {
+		return false
 	}
 	for _, h := range p.RoleHolders {
 		if h == s.pkg {

@@ -153,6 +153,9 @@ struct CompanionSettingsPane: View {
             if adb.companionLogin != nil, adb.companionCapabilities?.messaging == true {
                 TextMessagesSection()
             }
+            if adb.companionLogin != nil, adb.companionCapabilities?.sip == true {
+                SIPSection()
+            }
         }
         .formStyle(.grouped)
         #if os(macOS) && ADB_SUPPORT

@@ -57,6 +57,17 @@ func (s *Server) InstallUpdate(stream grpc.ClientStreamingServer[pb.InstallUpdat
 		return status.Error(codes.DataLoss, "the update arrived damaged")
 	}
 
+	// Android refuses an update signed with another key, and with su the install runs
+	// after this answers: say so now, not by never coming back updated.
+	if same, err := sameSigner(path); err != nil || !same {
+		_ = os.Remove(path)
+		if err != nil {
+			return status.Errorf(codes.InvalidArgument, "the update isn't a signed APK: %v", err)
+		}
+		return status.Error(codes.FailedPrecondition, "this update is signed with a different key than the installed companion "+
+			"(a development build): uninstall the companion on the SCR01 first, then install this one")
+	}
+
 	method, err := s.config.Install(path)
 	if err != nil {
 		return status.Errorf(codes.FailedPrecondition, "install: %v", err)

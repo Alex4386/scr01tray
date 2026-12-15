@@ -5,6 +5,7 @@ package core
 import (
 	"context"
 
+	"github.com/Alex4386/scr01tray/internal/mms"
 	"github.com/Alex4386/scr01tray/internal/model"
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
 	"google.golang.org/protobuf/proto"
@@ -24,6 +25,22 @@ func init() {
 			Parts: int32(length.Parts), UnitsLeft: int32(length.UnitsLeft),
 			Unicode: length.Unicode, TooLong: length.TooLong,
 		}, nil
+	}
+	// What a composed MMS leaves for the images about to be added.
+	handlers["messages.mmsBudget"] = func(_ context.Context, data []byte) (proto.Message, error) {
+		request := &pb.MmsBudgetRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		return mms.Budget(request), nil
+	}
+	// SMS or MMS, for the composer.
+	handlers["messages.chooseKind"] = func(_ context.Context, data []byte) (proto.Message, error) {
+		request := &pb.ChooseKindRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		return mms.ChooseKind(request), nil
 	}
 	handlers["messages.normalizeRecipient"] = func(_ context.Context, data []byte) (proto.Message, error) {
 		request := &pb.NormalizeRecipientRequest{}

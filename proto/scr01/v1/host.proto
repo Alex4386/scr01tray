@@ -133,6 +133,30 @@ enum HostOp {
   HOST_OP_MARK_READ = 16;
   // Nothing in, HostRoleRefreshResponse out: flip the RoleRefresh alias.
   HOST_OP_SMS_ROLE_REFRESH = 17;
+  // Empty in, HostMmsConfigResponse out: the carrier's MMS settings and our numbers.
+  HOST_OP_MMS_CONFIG = 18;
+  // HostMmsStoreRequest in, HostMmsStoreResponse out: write an MMS row (pdu, addr, part).
+  HOST_OP_MMS_STORE = 19;
+  // HostMmsSendRequest in, Empty out: SmsManager.sendMultimediaMessage with the file.
+  // The result comes back through host.mmsResult.
+  HOST_OP_MMS_SEND = 20;
+  // HostMmsDownloadRequest in, Empty out: SmsManager.downloadMultimediaMessage into the
+  // file. The result comes back through host.mmsResult.
+  HOST_OP_MMS_DOWNLOAD = 21;
+  // HostMmsUpdateRequest in, Empty out.
+  HOST_OP_MMS_UPDATE = 22;
+  // HostMmsPartDataRequest in, HostMmsPartDataResponse out. NOT_FOUND: an error that
+  // says "not found".
+  HOST_OP_MMS_PART_DATA = 23;
+  // HostDeleteMessagesRequest in, DeleteMessagesResponse out.
+  HOST_OP_DELETE_MESSAGES = 24;
+  // HostThreadIdRequest in, HostThreadIdResponse out: getOrCreateThreadId for a set.
+  HOST_OP_THREAD_ID = 25;
+  // HostMmsFindRequest in, HostMmsFindResponse out: an MMS row by content location,
+  // transaction id or message id (id 0 when none).
+  HOST_OP_MMS_FIND = 26;
+  // Empty in, HostCodecListResponse out: the codec kinds MediaCodec has.
+  HOST_OP_CODEC_LIST = 27;
 }
 
 message HostCallLogRequest {
@@ -156,17 +180,41 @@ message HostCodecOpenRequest {
     KIND_UNSPECIFIED = 0;
     KIND_AMR_WB_DECODER = 1;
     KIND_AMR_WB_ENCODER = 2;
+    // Opus (MIMETYPE_AUDIO_OPUS), for SIP. Decoder input: one Opus packet; output PCM16
+    // at output_sample_rate. Encoder input: 20 ms of PCM16 at sample_rate; output: Opus
+    // packets (the first codec-config output dropped).
+    KIND_OPUS_DECODER = 3;
+    KIND_OPUS_ENCODER = 4;
   }
   Kind kind = 1;
-  // Encoder only: bits per second, one of AMR-WB's modes 0-8 (6600, 8850, 12650, 14250,
-  // 15850, 18250, 19850, 23050, 23850); 0 means 12650.
+  // Encoder only: bits per second. AMR-WB: one of its modes 0-8 (6600, 8850, 12650,
+  // 14250, 15850, 18250, 19850, 23050, 23850); 0 means 12650. Opus: 0 means 24000.
   int32 bit_rate = 2;
+  // Opus: 16000.
+  int32 sample_rate = 3;
+  // Opus: 1.
+  int32 channels = 4;
+  // Opus decoder: csd-0, the OpusHead (RFC 7845 section 5.1).
+  bytes csd0 = 5;
+  // Opus decoder: csd-1 (pre-skip) and csd-2 (seek pre-roll), in nanoseconds.
+  int64 codec_delay_ns = 6;
+  int64 seek_preroll_ns = 7;
 }
 
 message HostCodecOpenResponse {
   int64 id = 1;
   // MediaCodec's name, e.g. c2.android.amrwb.decoder.
   string name = 2;
+  // Decoders: the PCM rate of the output (INFO_OUTPUT_FORMAT_CHANGED or the input
+  // format's); 0 when not known yet (Go then takes the configured rate).
+  int32 output_sample_rate = 3;
+}
+
+// HOST_OP_CODEC_LIST: which codec kinds the app can open (MediaCodecList, REGULAR_CODECS).
+message HostCodecListResponse {
+  repeated HostCodecOpenRequest.Kind kinds = 1;
+  // Their MediaCodec names, for the log.
+  repeated string names = 2;
 }
 
 message HostCodecProcessRequest {
@@ -221,8 +269,21 @@ message HostMessagesRequest {
   int64 thread_id = 2;
   int64 before_date_ms = 3;
   bool all_boxes = 4;
-  // Only these SMS ids, when set.
+  // When ids or mms_ids is set, only those rows: SMS rows by ids, MMS rows by mms_ids
+  // (none of a kind whose list is empty).
   repeated int64 ids = 5;
+  // MMS rows too (m_type 128, 130 and 132), merged with SMS by date. For an MMS row:
+  // kind MMS, mms_pending for m_type 130, raw_status = st, mms_status = resp_st (sent
+  // rows) or retr_st (received rows), 0 for null; mms_expiry_ms from exp; mms_size from
+  // m_size; subject; addresses = everyone but this SCR01 (the sender and the other
+  // recipients); address = the sender (inbox) or the first recipient; parts without
+  // SMIL; body empty (Go joins the text parts).
+  bool include_mms = 6;
+  repeated int64 mms_ids = 7;
+  // Image parts carry thumbnails, newest first, until thumbnail_budget is used.
+  bool include_thumbnails = 8;
+  // Bytes for all thumbnails together; 0 means 1 MiB.
+  int64 thumbnail_budget = 9;
 }
 
 message HostMessagesResponse {
@@ -274,13 +335,228 @@ message HostRoleRefreshResponse {
   bool toggled = 1;
 }
 
-// host.mmsNotification: the WAP push's data, MmsNotification out.
+// host.mmsNotification: the WAP push's data, MmsNotification out (the fallback while the
+// server is not running). host.mmsReceived: HostMmsReceivedResponse out; Go stores the
+// row and queues the download.
 message HostMmsPushRequest {
   bytes pdu = 1;
+  int32 sub_id = 2;
+  // The push's originating address, when the intent has one.
+  string address = 3;
+}
+
+message HostMmsReceivedResponse {
+  // The m_type=130 row; 0 when the push was a duplicate or not a notification.
+  int64 id = 1;
+  bool queued_download = 2;
+}
+
+message HostMmsConfigResponse {
+  int32 sub_id = 1;
+  // SmsManager carrier config: maxMessageSize and the image size.
+  int64 max_message_size = 2;
+  int32 max_image_width = 3;
+  int32 max_image_height = 4;
+  // What Android would send (only logged as set or empty).
+  string user_agent = 5;
+  string uaprof_url = 6;
+  // enabledNotifyWapMMSC: the m-notifyresp-ind goes to the content location.
+  bool notify_wap_mmsc = 7;
+  // getLine1Number(): our own numbers, to leave out of group participants.
+  repeated string own_numbers = 8;
+  // TelephonyManager.isDataEnabled().
+  bool mobile_data = 9;
+}
+
+// One content://mms/<id>/addr row.
+message HostMmsAddress {
+  string address = 1;
+  // PduHeaders: 137 FROM, 151 TO, 130 CC, 129 BCC.
+  int32 type = 2;
+  int32 charset = 3;
+}
+
+// One content://mms/part row to write: text and SMIL go in text, others in data.
+message HostMmsPartRow {
+  int32 seq = 1;
+  string content_type = 2;
+  string name = 3;
+  int32 charset = 4;
+  string content_id = 5;
+  string content_location = 6;
+  string text = 7;
+  bytes data = 8;
+}
+
+// An MMS row to insert into content://mms, with its addr and part rows.
+message HostMmsStoreRequest {
+  // msg_box: 1 inbox, 2 sent, 4 outbox.
+  int32 box = 1;
+  // m_type: 128 send-req, 130 notification-ind, 132 retrieve-conf.
+  int32 message_type = 2;
+  int64 date_s = 3;
+  int64 date_sent_s = 4;
+  string message_id = 5;
+  string transaction_id = 6;
+  string content_location = 7;
+  string content_type = 8;
+  string subject = 9;
+  int32 subject_charset = 10;
+  int64 size = 11;
+  int64 expiry_s = 12;
+  bool read = 13;
+  int32 sub_id = 14;
+  repeated HostMmsAddress addresses = 15;
+  repeated HostMmsPartRow parts = 16;
+  // For Telephony.Threads.getOrCreateThreadId(Set).
+  repeated string thread_addresses = 17;
+  // A row to delete after the insert (the notification a download replaces).
+  int64 replace_id = 18;
+  int32 priority = 19;
+  int32 message_class = 20;
+  // st: 0 leaves it null.
+  int32 status = 21;
+  // The PDU version (v), as AOSP writes it.
+  int32 version = 22;
+  // retr_st: 0 leaves it null.
+  int32 retrieve_status = 23;
+}
+
+message HostMmsStoreResponse {
+  int64 id = 1;
+  int64 thread_id = 2;
+}
+
+message HostMmsSendRequest {
+  enum Purpose {
+    PURPOSE_UNSPECIFIED = 0;
+    // An m-send-req of ours.
+    PURPOSE_SEND_REQ = 1;
+    // m-notifyresp-ind after a download.
+    PURPOSE_NOTIFY_RESP = 2;
+    // m-acknowledge-ind after a manual download.
+    PURPOSE_ACKNOWLEDGE = 3;
+  }
+  Purpose purpose = 1;
+  // The PDU file's name in data_dir/mms (<uuid>.pdu), served by the app's provider.
+  string file = 2;
+  // Empty: the MMSC from carrier config.
+  string location_url = 3;
+  int64 row_id = 4;
+  int32 sub_id = 5;
+  // configOverrides, only when set.
+  string user_agent = 6;
+  string uaprof_url = 7;
+}
+
+message HostMmsDownloadRequest {
+  // The file to download into (data_dir/mms/<uuid>.pdu).
+  string file = 1;
+  string location_url = 2;
+  int64 row_id = 3;
+  int32 sub_id = 4;
+  string user_agent = 5;
+  string uaprof_url = 6;
+}
+
+// host.mmsResult: HostMmsResultRequest in, Empty out. The app writes the same bytes to
+// data_dir/mms/<uuid>.result first (the file's name with .pdu replaced), so a result
+// survives the process dying; Go deletes it once processed.
+message HostMmsResultRequest {
+  // UNSPECIFIED for a download.
+  HostMmsSendRequest.Purpose purpose = 1;
+  string file = 2;
+  int64 row_id = 3;
+  // Activity.RESULT_OK (-1) or SmsManager.MMS_ERROR_* (1-8).
+  int32 result_code = 4;
+  int32 http_status = 5;
+  // EXTRA_MMS_DATA (m-send-conf for a send).
+  bytes data = 6;
+  bool download = 7;
+}
+
+message HostMmsUpdateRequest {
+  int64 id = 1;
+  // msg_box; 0 leaves it.
+  int32 box = 2;
+  // m_id; empty leaves it.
+  string message_id = 3;
+  // resp_st, retr_st, st; 0 leaves them.
+  int32 response_status = 4;
+  int32 retrieve_status = 5;
+  int32 status = 6;
+  // Set st or retr_st to null.
+  bool clear_status = 7;
+  bool clear_retrieve_status = 8;
+  // date; 0 leaves it.
+  int64 date_s = 9;
+  // Set resp_st to null.
+  bool clear_response_status = 10;
+}
+
+message HostMmsPartDataRequest {
+  int64 part_id = 1;
+  int64 offset = 2;
+  int32 length = 3;
+  // The part's thumbnail (images only) instead of its bytes; offset and length ignored.
+  bool thumbnail = 4;
+}
+
+message HostMmsPartDataResponse {
+  bytes data = 1;
+  int64 total = 2;
+  string content_type = 3;
+  string name = 4;
+  // The MMS row the part belongs to (mid).
+  int64 message_id = 5;
+}
+
+message HostDeleteMessagesRequest {
+  repeated int64 sms_ids = 1;
+  repeated int64 mms_ids = 2;
+  // A whole conversation (content://mms-sms/conversations/<id>).
+  int64 thread_id = 3;
+}
+
+message HostThreadIdRequest {
+  repeated string addresses = 1;
+}
+
+message HostThreadIdResponse {
+  int64 thread_id = 1;
+}
+
+// The first set field decides: id, then content_location (m_type 130 rows), then
+// transaction_id, then message_id.
+message HostMmsFindRequest {
+  string content_location = 1;
+  string transaction_id = 2;
+  string message_id = 3;
+  int64 id = 4;
+}
+
+message HostMmsFindResponse {
+  // 0 when none.
+  int64 id = 1;
+  int32 message_type = 2;
+  // st and retr_st, 0 when null.
+  int32 status = 3;
+  int32 retrieve_status = 4;
+  // ct_l, tr_id, exp (seconds), m_size, sub_id and msg_box of the row.
+  string content_location = 5;
+  string transaction_id = 6;
+  int64 expiry_s = 7;
+  int64 size = 8;
+  int32 sub_id = 9;
+  int32 box = 10;
 }
 
 // host.messaging: Empty in, MessagingState out.
 // host.setMessaging: MessagingSettings in, MessagingState out.
+
+// host.sip: Empty in, SipState (sip.proto) out.
+// host.setSip: SipSettings in, SipState out. Turning it on needs the root build.
+// host.removeSipRegistration: RemoveSipRegistrationRequest in, Empty out.
 
 message HostPushTarget {
   string client_id = 1;
@@ -290,6 +566,21 @@ message HostPushTarget {
   int64 last_sent_ms = 5;
   string last_result = 6;
   bool sandbox = 7;
+}
+
+// host.voice: Empty in, HostVoiceState out: VoLTE Calls and IMS, for the app's screen.
+// host.setCallPolicy: CallPolicy in (whole: start from the state's policy), HostVoiceState out.
+// host.reregisterIms: ReregisterImsRequest in, ReregisterImsResponse out (as the RPC).
+message HostVoiceState {
+  CallPolicy policy = 1;
+  // ims_registered and ims_access; detail when the network mode can't be read.
+  CellularNetwork network = 2;
+  // The voice setup is done, or why not (with VoLTE Calls off: what a check found).
+  bool setup_ready = 3;
+  string setup_detail = 4;
+  // Root, the root build, and no call: what Re-register needs.
+  bool can_reregister = 5;
+  bool reregistering = 6;
 }
 
 // host.removePushTarget: Empty out.

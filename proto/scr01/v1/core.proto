@@ -10,6 +10,7 @@ option java_package = "me.alex4386.utils.scr01tray.proto";
 
 import "scr01/v1/companion.proto";
 import "scr01/v1/messages.proto";
+import "scr01/v1/sip.proto";
 import "scr01/v1/status.proto";
 
 // What scr01_call returns for every method.
@@ -116,8 +117,9 @@ message CompanionLogin {
 // companion.setNetworkMode, companion.callPolicy, companion.setCallPolicy,
 // companion.messaging, companion.setMessaging, companion.conversations,
 // companion.thread, companion.sendMessage, companion.markRead, companion.pushKey,
-// companion.registerPushTarget, companion.unregisterPushTarget,
-// companion.reportClientState, and the streams
+// companion.registerPushTarget, companion.unregisterPushTarget, companion.reregisterIms,
+// companion.reportClientState, companion.messagePart (GetMessagePartResponse with the
+// whole part), companion.downloadMessage, companion.deleteMessages, and the streams
 // companion.watchStatus, companion.watchMessages, companion.watchMessageEvents,
 // companion.watchCalls, companion.terminal and companion.callAudio. For
 // companion.callAudio the client sends an encoded CallAudioRequest with
@@ -155,6 +157,26 @@ message CompanionCallRequest {
   MessagingSettings messaging_settings = 19;
   // For companion.watchCalls and companion.reportClientState (client_id = 10).
   bool foreground = 20;
+  // For companion.sendMessage (MMS): uploaded first when their data is over 512 KiB.
+  repeated Attachment attachments = 21;
+  string subject = 22;
+  // For companion.markRead.
+  repeated int64 mms_ids = 23;
+  // For companion.messagePart (with part_id and thumbnail) and companion.downloadMessage.
+  int64 message_id = 24;
+  int64 part_id = 25;
+  // For companion.deleteMessages ("sms:<id>", "mms:<id>"; or thread_id).
+  repeated string message_keys = 26;
+  // For companion.sendMessage: a failed MMS to send again.
+  int64 retry_id = 27;
+  // For companion.messagePart: the part's thumbnail instead.
+  bool thumbnail = 28;
+  // For companion.setSip.
+  SipSettings sip_settings = 29;
+  // For companion.removeSipRegistration.
+  string sip_registration_id = 30;
+  // For companion.reregisterIms.
+  bool restart_phone = 31;
 }
 
 // companion.update: the APK at apk_path goes to the companion.

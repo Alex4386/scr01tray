@@ -1,0 +1,150 @@
+// The companion's SIP service: softphones and PBXs on the SCR01's Wi‑Fi place and take
+// the SCR01's VoLTE calls over SIP. Off by default. See docs/ai/sip-trunk.md.
+syntax = "proto3";
+
+package scr01.v1;
+
+option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
+option java_multiple_files = true;
+option java_package = "me.alex4386.utils.scr01tray.proto";
+
+// The audio codecs on the SIP side, in the default order of preference: the HD voice
+// codecs closest to the VoLTE call's AMR-WB first.
+enum SipCodec {
+  SIP_CODEC_UNSPECIFIED = 0;
+  // AMR-WB (G.722.2), passed through from the VoLTE call without transcoding.
+  SIP_CODEC_AMR_WB = 1;
+  // EVS, only passed through when the VoLTE call itself is EVS.
+  SIP_CODEC_EVS = 2;
+  // Opus at 16 kHz, through the app's MediaCodec.
+  SIP_CODEC_OPUS = 3;
+  SIP_CODEC_G722 = 4;
+  SIP_CODEC_PCMA = 5;
+  SIP_CODEC_PCMU = 6;
+}
+
+enum SipTransport {
+  SIP_TRANSPORT_UNSPECIFIED = 0;
+  SIP_TRANSPORT_UDP = 1;
+  SIP_TRANSPORT_TCP = 2;
+}
+
+// Registering to a PBX (trunk mode).
+message SipTrunk {
+  // host or host:port.
+  string server = 1;
+  SipTransport transport = 2;
+  string username = 3;
+  // Empty: username.
+  string auth_username = 4;
+  // In: set when not empty. Never sent out.
+  string password = 5;
+  // Out.
+  bool password_set = 6;
+  // Empty: the server's host.
+  string domain = 7;
+  // Where incoming VoLTE calls go; empty: sip:username@domain.
+  string inbound_uri = 8;
+  // Seconds; 0: 300.
+  uint32 expires = 9;
+}
+
+// Kept by the companion in sip.pb. Default: off.
+message SipSettings {
+  bool enabled = 1;
+  // 0: 5060.
+  uint32 port = 2;
+  // Softphones and PBXs register here.
+  bool registrar = 3;
+  // Register to a PBX (trunk_config).
+  bool trunk = 4;
+  string username = 5;
+  // In only: at least 12 characters. Never sent out.
+  string password = 6;
+  // Out only.
+  bool password_set = 7;
+  // Also listen on the mobile network's side (not only the Wi‑Fi).
+  bool allow_anywhere = 8;
+  // CIDRs (or addresses); when not empty, only these sources are answered.
+  repeated string allowed_sources = 9;
+  SipTrunk trunk_config = 10;
+  // Empty: the default order (AMR-WB, EVS, Opus, G.722, PCMA, PCMU).
+  repeated SipCodec codec_order = 11;
+  bool allow_international = 12;
+  // 0: 10; 1-60.
+  int32 max_calls_per_hour = 13;
+  // 0: 40000.
+  uint32 rtp_port_min = 14;
+  // 0: 40199.
+  uint32 rtp_port_max = 15;
+  // Don't ring SIP for incoming calls.
+  bool no_incoming = 16;
+}
+
+// One device registered to the companion.
+message SipRegistration {
+  // Opaque, for RemoveSipRegistration.
+  string id = 1;
+  // The first 24 characters, digits masked.
+  string user_agent = 2;
+  SipTransport transport = 3;
+  int64 expires_ms = 4;
+  // Not from the Wi‑Fi side.
+  bool remote = 5;
+}
+
+message SipTrunkStatus {
+  bool registered = 1;
+  string detail = 2;
+  int64 expires_ms = 3;
+}
+
+// The call SIP carries, when there is one.
+message SipCall {
+  enum Direction {
+    DIRECTION_UNSPECIFIED = 0;
+    DIRECTION_OUTGOING = 1;
+    DIRECTION_INCOMING = 2;
+  }
+  Direction direction = 1;
+  SipCodec codec = 2;
+  // Both directions passed through without transcoding.
+  bool passthrough = 3;
+  // e.g. "AMR-WB, passed through".
+  string detail = 4;
+  int64 since_ms = 5;
+  bool via_trunk = 6;
+}
+
+message SipState {
+  // Passwords empty.
+  SipSettings settings = 1;
+  bool running = 2;
+  // Why not, or a warning.
+  string detail = 3;
+  // "udp 192.168.1.1:5060".
+  repeated string listening = 4;
+  repeated SipRegistration registrations = 5;
+  SipTrunkStatus trunk = 6;
+  SipCall call = 7;
+  repeated SipCodec available_codecs = 8;
+  bool call_audio = 9;
+  int32 auth_failures_last_hour = 10;
+  int32 calls_last_hour = 11;
+}
+
+message GetSipRequest {}
+
+message SetSipRequest {
+  SipSettings settings = 1;
+}
+
+message SipResponse {
+  SipState state = 1;
+}
+
+message RemoveSipRegistrationRequest {
+  string id = 1;
+}
+
+message RemoveSipRegistrationResponse {}

@@ -66,6 +66,9 @@ type Probe struct {
 	VoiceCapable bool
 	IMSEnabled   bool
 	VoLTEEnabled bool
+	// HasIMSSwitch and HasVoLTESwitch: the switch file has that line at all.
+	HasIMSSwitch   bool
+	HasVoLTESwitch bool
 	// Registered is informational: the count format is not checked on every build.
 	Registered bool
 	IMSPid     string
@@ -84,9 +87,9 @@ func ParseProbe(output string) Probe {
 		if m := switchLine.FindStringSubmatch(line); m != nil {
 			on := m[2] == "true"
 			if m[1] == "enableIms" {
-				p.IMSEnabled = on
+				p.IMSEnabled, p.HasIMSSwitch = on, true
 			} else {
-				p.VoLTEEnabled = on
+				p.VoLTEEnabled, p.HasVoLTESwitch = on, true
 			}
 			continue
 		}
@@ -112,6 +115,17 @@ func ParseProbe(output string) Probe {
 		}
 	}
 	return p
+}
+
+// SwitchesMissing: Samsung IMS runs, but its switch file lacks a switch line, so
+// IMSSwitchFixCommand has nothing to turn on.
+func (p Probe) SwitchesMissing() bool {
+	return p.IMSPid != "" && (!p.HasIMSSwitch || !p.HasVoLTESwitch)
+}
+
+// SwitchesOff: a switch line is there and says false, which IMSSwitchFixCommand fixes.
+func (p Probe) SwitchesOff() bool {
+	return (p.HasIMSSwitch && !p.IMSEnabled) || (p.HasVoLTESwitch && !p.VoLTEEnabled)
 }
 
 func isDigits(s string) bool {
@@ -188,6 +202,24 @@ func OverlayEnableCommand(switching bool) string {
 
 // PhoneRestartCommand restarts the phone process, which reads voice capability once.
 const PhoneRestartCommand = "kill -TERM $(pidof com.android.phone)"
+
+// IMSServicePackage is Samsung IMS. It is persistent: Android starts it again when it
+// is killed, without restarting anything else.
+const IMSServicePackage = "com.sec.imsservice"
+
+// IMSPidCommand prints Samsung IMS's pid: the cheap read polled after a restart.
+const IMSPidCommand = "pidof " + IMSServicePackage
+
+// IMSRestartCommand kills Samsung IMS (pid), after checking that pid is Samsung IMS: it
+// never kills anything else. It exits 3 when pid is not Samsung IMS.
+func IMSRestartCommand(pid string) string { return imsRestartCommand("/proc", pid) }
+
+// imsRestartCommand is IMSRestartCommand reading cmdline under procRoot (tests).
+func imsRestartCommand(procRoot, pid string) string {
+	proc := procRoot + "/" + pid + "/cmdline"
+	return `[ "$(tr '\0' '\n' < ` + Quote(proc) + ` 2>/dev/null | head -n 1)" = ` + IMSServicePackage +
+		" ] || exit 3; kill " + Quote(pid)
+}
 
 // IMSSwitchFixCommand turns on Samsung IMS's IMS and VoLTE switches in its own mount
 // namespace, keeping the first original, and restarts it to read them. With no switch

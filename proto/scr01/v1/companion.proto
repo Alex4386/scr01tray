@@ -7,6 +7,7 @@ package scr01.v1;
 
 import "scr01/v1/android.proto";
 import "scr01/v1/messages.proto";
+import "scr01/v1/sip.proto";
 import "scr01/v1/status.proto";
 
 option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
@@ -66,6 +67,13 @@ service CompanionService {
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc SetCallPolicy(SetCallPolicyRequest) returns (CallPolicyResponse);
+  // Makes Samsung IMS register again (root, Capabilities.ims_reregister): first the same
+  // kick the voice setup uses, then, if IMS is still not registered after about 20 s, a
+  // restart of com.sec.imsservice (about 40 s), then, only with restart_phone, of
+  // com.android.phone. Never anything that restarts Android. FAILED_PRECONDITION during
+  // a call, without root, or with CallPolicy.volte_setup off; ABORTED while another one
+  // runs. It waits for the voice setup pass, and the pass for it.
+  rpc ReregisterIms(ReregisterImsRequest) returns (ReregisterImsResponse);
   // The companion as the SCR01's SMS app, and the Enable SMS setting.
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
@@ -77,11 +85,23 @@ service CompanionService {
   rpc SetMessaging(SetMessagingRequest) returns (MessagingResponse);
   // Conversations, newest first.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
-  // One SMS to one number. INVALID_ARGUMENT for more than one recipient (MMS, later).
-  // RESOURCE_EXHAUSTED past 20 a minute. A repeat of client_ref answers the first send.
+  // One SMS to one number, or an MMS (attachments, a subject, or up to 20 numbers) when
+  // Capabilities.mms is true. INVALID_ARGUMENT for more than one recipient when it is
+  // false. RESOURCE_EXHAUSTED past 20 a minute (MMS: 5). A repeat of client_ref answers
+  // the first send.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   // Only while the companion is the SMS app (FAILED_PRECONDITION otherwise).
   rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
+  // One MMS part's bytes, in chunks of up to 256 KiB. NOT_FOUND for a part that is gone.
+  rpc GetMessagePart(GetMessagePartRequest) returns (stream GetMessagePartResponse);
+  // An attachment ahead of SendMessage, in chunks: info first. At most 2 MiB each, 10 per
+  // session and 16 MiB in all; kept 30 min.
+  rpc UploadAttachment(stream UploadAttachmentRequest) returns (UploadAttachmentResponse);
+  // Downloads a pending MMS now (also after a failed download).
+  rpc DownloadMessage(DownloadMessageRequest) returns (DownloadMessageResponse);
+  // Deletes messages or a whole conversation. Only while the companion is the SMS app
+  // (FAILED_PRECONDITION otherwise).
+  rpc DeleteMessages(DeleteMessagesRequest) returns (DeleteMessagesResponse);
   // The companion's Ed25519 public key, which signs its pushes to the relay: what a
   // client registers its push token with at the relay (server_key).
   rpc GetPushKey(GetPushKeyRequest) returns (GetPushKeyResponse);
@@ -93,6 +113,17 @@ service CompanionService {
   // foreground, ringing calls are not pushed to its push target: the stream shows them.
   // A foreground report holds for valid_for_ms; the client renews it before then.
   rpc ReportClientState(ReportClientStateRequest) returns (ReportClientStateResponse);
+  // The SIP service (Capabilities.sip). Passwords are never sent out.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetSip(GetSipRequest) returns (SipResponse);
+  // Saves the SIP settings. FAILED_PRECONDITION turning it on without the root build or
+  // call audio support; INVALID_ARGUMENT for a password under 12 characters.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc SetSip(SetSipRequest) returns (SipResponse);
+  // Forgets a registered device (it may register again with the password).
+  rpc RemoveSipRegistration(RemoveSipRegistrationRequest) returns (RemoveSipRegistrationResponse);
 }
 
 // One call in the SCR01's call log.
@@ -284,6 +315,16 @@ message Capabilities {
   string messaging_detail = 23;
   // ReportClientState is served, and pushes skip clients in the foreground.
   bool client_state = 24;
+  // The MMS RPCs (GetMessagePart, UploadAttachment, DownloadMessage, DeleteMessages) and
+  // SendMessage with attachments, a subject or several numbers are served.
+  bool mms = 25;
+  // GetSip, SetSip and RemoveSipRegistration are served (the root build).
+  bool sip = 26;
+  // ReregisterIms and CallPolicy.volte_setup are served.
+  bool ims_reregister = 27;
+  // Why the VoLTE setup is not done (with VoLTE Calls off: what a check found); empty
+  // when it is.
+  string voice_setup_detail = 28;
 }
 
 enum NetworkMode {
@@ -313,6 +354,8 @@ message CellularNetwork {
   RadioAccess access = 3;
   bool ims_registered = 4;
   RadioAccess ims_access = 5;
+  // ims_registered was read; when false the IMS state is unknown.
+  bool ims_known = 10;
   NetworkHold hold = 6;
   // The hold changed the saved mode (the in-memory hold did not work); restored after the call.
   bool persistent_hold = 7;
@@ -333,8 +376,8 @@ message NetworkModeResponse {
   CellularNetwork network = 1;
 }
 
-// Kept by the companion in its data dir. Defaults: lte_for_outgoing_calls and
-// back_to_sa_after_call on, auto_answer off, auto_answer_after_ms 3000.
+// Kept by the companion in its data dir. Defaults: lte_for_outgoing_calls,
+// back_to_sa_after_call and volte_setup on, auto_answer off, auto_answer_after_ms 3000.
 message CallPolicy {
   bool lte_for_outgoing_calls = 1;
   bool back_to_sa_after_call = 2;
@@ -343,6 +386,10 @@ message CallPolicy {
   bool auto_answer = 3;
   // 0..30000.
   int32 auto_answer_after_ms = 4;
+  // VoLTE Calls: the companion applies the VoLTE setup as root (voice overlay, Samsung
+  // IMS's switches, IMS APN, carrier config, kicks) and keeps it applied. Unset means on.
+  // Off stops applying and maintaining it; nothing already applied is undone.
+  optional bool volte_setup = 5;
 }
 
 message GetCallPolicyRequest {}
@@ -353,6 +400,24 @@ message SetCallPolicyRequest {
 
 message CallPolicyResponse {
   CallPolicy policy = 1;
+}
+
+message ReregisterImsRequest {
+  // When restarting Samsung IMS did not help, restart the phone process too.
+  bool restart_phone = 1;
+}
+
+message ReregisterImsResponse {
+  // The network after it, with ims_registered and ims_access.
+  CellularNetwork network = 1;
+  bool registered = 2;
+  // What was done and how it went, for people.
+  string detail = 3;
+  bool restarted_ims = 4;
+  bool restarted_phone = 5;
+  // Restarting the phone service is the next step: Samsung IMS was restarted (or was
+  // restarted a moment ago) and IMS is still not registered.
+  bool can_restart_phone = 6;
 }
 
 message InstallUpdateRequest {
@@ -481,23 +546,91 @@ message ListConversationsResponse {
 }
 
 message SendMessageRequest {
-  // One number in this build.
+  // One number for SMS; up to 20 for MMS (a group).
   repeated string to = 1;
   string body = 2;
   // Random per send: a retry with the same ref within 10 min is not sent twice.
   string client_ref = 3;
+  // MMS: images or contacts, inline or uploaded.
+  repeated Attachment attachments = 4;
+  string subject = 5;
+  // An MMS row that failed to send, to send again (to and body are ignored).
+  int64 retry_id = 6;
 }
 
 message SendMessageResponse {
   SmsMessage message = 1;
   int32 parts = 2;
+  MessageKind kind = 3;
 }
 
 message MarkReadRequest {
   // Every unread message of the conversation, when set.
   int64 thread_id = 1;
-  // SMS ids (not MMS).
+  // SMS ids.
   repeated int64 ids = 2;
+  // MMS ids.
+  repeated int64 mms_ids = 3;
+}
+
+message GetMessagePartRequest {
+  // The MMS row's id.
+  int64 message_id = 1;
+  // MmsPart.id.
+  int64 part_id = 2;
+  // The part's thumbnail (images only, one chunk) instead of its bytes.
+  bool thumbnail = 3;
+}
+
+message GetMessagePartResponse {
+  bytes data = 1;
+  // Where data starts in the part.
+  int64 offset = 2;
+  int64 total = 3;
+  // Set on the first chunk.
+  string content_type = 4;
+  string name = 5;
+}
+
+message AttachmentInfo {
+  string content_type = 1;
+  string name = 2;
+  int64 size = 3;
+  // Of the whole attachment; checked when the upload ends, when set.
+  bytes sha256 = 4;
+}
+
+message UploadAttachmentRequest {
+  oneof part {
+    AttachmentInfo info = 1;
+    bytes data = 2;
+  }
+}
+
+message UploadAttachmentResponse {
+  // For Attachment.upload_id, in this session.
+  string upload_id = 1;
+  int64 expires_ms = 2;
+}
+
+message DownloadMessageRequest {
+  // The MMS row's id.
+  int64 id = 1;
+}
+
+message DownloadMessageResponse {
+  SmsMessage message = 1;
+}
+
+message DeleteMessagesRequest {
+  // Message keys: "sms:<id>" or "mms:<id>".
+  repeated string keys = 1;
+  // A whole conversation, when set.
+  int64 thread_id = 2;
+}
+
+message DeleteMessagesResponse {
+  int32 deleted = 1;
 }
 
 message MarkReadResponse {

@@ -4,9 +4,13 @@ package companion
 
 import (
 	"context"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
+
+	"github.com/Alex4386/scr01tray/internal/voice"
 
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
 	"google.golang.org/grpc/codes"
@@ -20,9 +24,12 @@ const messagingFile = "messaging.pb"
 // MessagingStore keeps the messaging settings (Enable SMS). Off by default. It
 // outlives servers.
 type MessagingStore struct {
-	mu     sync.Mutex
-	path   string
-	s      *pb.MessagingSettings
+	mu   sync.Mutex
+	path string
+	s    *pb.MessagingSettings
+	// saved: the settings were loaded from the file or set since. False on a fresh
+	// install, whose setting may still be in root's copy (voice.SMSSettingFile).
+	saved  bool
 	hooks  map[int]func()
 	nextID int
 }
@@ -37,10 +44,21 @@ func NewMessagingStore(dataDir string) *MessagingStore {
 	if data, err := os.ReadFile(m.path); err == nil {
 		loaded := &pb.MessagingSettings{}
 		if proto.Unmarshal(data, loaded) == nil {
-			m.s = loaded
+			m.s, m.saved = loaded, true
 		}
 	}
 	return m
+}
+
+// Saved says whether the settings are the user's (loaded or set), not the default.
+// A store with no file counts as saved: there is nothing to look for.
+func (m *MessagingStore) Saved() bool {
+	if m == nil {
+		return true
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.saved || m.path == ""
 }
 
 // Get is a copy of the settings; all off on a nil store.
@@ -55,6 +73,12 @@ func (m *MessagingStore) Get() *pb.MessagingSettings {
 
 // Set saves the settings and tells the subscribers.
 func (m *MessagingStore) Set(settings *pb.MessagingSettings) (*pb.MessagingSettings, error) {
+	return m.set(settings, false)
+}
+
+// set saves the settings; with later, the subscribers are told from a goroutine
+// (adopt runs inside the call audio engine's pass, and a hook may wait for it).
+func (m *MessagingStore) set(settings *pb.MessagingSettings, later bool) (*pb.MessagingSettings, error) {
 	if settings == nil {
 		settings = &pb.MessagingSettings{}
 	}
@@ -70,14 +94,21 @@ func (m *MessagingStore) Set(settings *pb.MessagingSettings) (*pb.MessagingSetti
 			return nil, err
 		}
 	}
-	m.s = settings
+	m.s, m.saved = settings, true
 	hooks := make([]func(), 0, len(m.hooks))
 	for _, hook := range m.hooks {
 		hooks = append(hooks, hook)
 	}
 	m.mu.Unlock()
-	for _, hook := range hooks {
-		hook()
+	notify := func() {
+		for _, hook := range hooks {
+			hook()
+		}
+	}
+	if later {
+		go notify()
+	} else {
+		notify()
 	}
 	return proto.Clone(settings).(*pb.MessagingSettings), nil
 }
@@ -124,6 +155,14 @@ type Messaging struct {
 	// all undone yet, so the SMS overlay stays until they are.
 	undoing bool
 	recheck func()
+	// adopted: the store's settings are known, the user's or root's copy's (a fresh
+	// install takes them from voice.SMSSettingFile). Until then no step runs.
+	adopted bool
+	// rootSetting is what voice.SMSSettingFile was last written with; nil: not yet.
+	rootSetting *[2]bool
+	// mms is the MMS service, when MMS is served; apn the MMS APN step (root build).
+	mms *MMS
+	apn *apnStep
 }
 
 // NewMessaging makes the messaging side. Its device steps run only through
@@ -136,6 +175,9 @@ func NewMessaging(cfg MessagingConfig) *Messaging {
 		cfg.Root = HasRoot
 	}
 	m := &Messaging{cfg: cfg}
+	if cfg.Shell != nil {
+		m.apn = newAPNStep(cfg.Shell)
+	}
 	m.setup = &smsSetup{
 		shell: cfg.Shell, pkg: cfg.Package, roleRefresh: cfg.RoleRefresh,
 		held: func(ctx context.Context) bool {
@@ -148,6 +190,18 @@ func NewMessaging(cfg MessagingConfig) *Messaging {
 		},
 	}
 	return m
+}
+
+func (m *Messaging) setMMS(service *MMS) {
+	m.mu.Lock()
+	m.mms = service
+	m.mu.Unlock()
+}
+
+func (m *Messaging) service() *MMS {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.mms
 }
 
 // SetRecheck is what runs a setup pass soon (the call audio engine's Recheck).
@@ -170,6 +224,9 @@ func (m *Messaging) runRecheck() {
 func (m *Messaging) Changed() {
 	if m.cfg.Store.Get().GetEnabled() {
 		m.runRecheck()
+	}
+	if service := m.service(); service != nil {
+		service.Wake()
 	}
 }
 
@@ -227,6 +284,14 @@ func (m *Messaging) State(ctx context.Context) *pb.MessagingState {
 	}
 	state.CanSend = host.SmsCapable && sendGranted
 	state.CanMarkRead = state.Mode == pb.MessagingMode_MESSAGING_MODE_COMPANION
+	if service := m.service(); service != nil {
+		state.Mms = service.State(ctx, state)
+		ready, running, detail := m.apn.state()
+		state.Mms.ApnReady, state.Mms.ApnSetupRunning = ready, running
+		if detail != "" && settings.GetMmsApn() && state.Mms.Available && state.Mms.Detail == "" {
+			state.Mms.Detail = detail
+		}
+	}
 	if state.Detail == "" {
 		switch {
 		case state.Mode == pb.MessagingMode_MESSAGING_MODE_UNAVAILABLE:
@@ -240,8 +305,12 @@ func (m *Messaging) State(ctx context.Context) *pb.MessagingState {
 
 // Set saves the settings. Turning Enable SMS on needs root.
 func (m *Messaging) Set(ctx context.Context, settings *pb.MessagingSettings) (*pb.MessagingState, error) {
-	if settings.GetEnabled() && !m.cfg.Root(ctx) {
-		return nil, status.Error(codes.FailedPrecondition, "Needs root on the SCR01")
+	if (settings.GetEnabled() || settings.GetMmsApn()) && !m.cfg.Root(ctx) {
+		current := m.cfg.Store.Get()
+		// Turning a root setting on needs root; the others may change without it.
+		if (settings.GetEnabled() && !current.GetEnabled()) || (settings.GetMmsApn() && !current.GetMmsApn()) {
+			return nil, status.Error(codes.FailedPrecondition, "Needs root on the SCR01")
+		}
 	}
 	was := m.cfg.Store.Get().GetEnabled()
 	m.mu.Lock()
@@ -260,11 +329,82 @@ func (m *Messaging) Set(ctx context.Context, settings *pb.MessagingSettings) (*p
 	return m.State(ctx), nil
 }
 
+// adopt makes the store's settings known. A fresh install (no settings file) takes
+// root's copy, or turns Enable SMS on for SMS state an older companion left, so a
+// reinstall carries on instead of undoing the steps. False while root's copy can't
+// be read.
+func (m *Messaging) adopt(ctx context.Context) bool {
+	m.mu.Lock()
+	adopted := m.adopted
+	m.mu.Unlock()
+	if adopted {
+		return true
+	}
+	if !m.cfg.Store.Saved() {
+		if m.cfg.Shell == nil {
+			return false
+		}
+		output, err := m.cfg.Shell(ctx, voice.SMSSettingReadCommand())
+		setting := voice.ParseSMSSetting(output)
+		if err != nil || !setting.Root {
+			return false
+		}
+		if enabled, mmsAPN, ok := setting.Adopt(); ok {
+			settings := m.cfg.Store.Get()
+			settings.Enabled, settings.MmsApn = enabled, mmsAPN
+			if _, err := m.cfg.Store.set(settings, true); err != nil {
+				log.Printf("messaging: keep root's setting: %v", err)
+				return false
+			}
+			log.Printf("messaging: took Enable SMS %t from root's copy", enabled)
+			// Root's copy already says so.
+			m.mu.Lock()
+			m.rootSetting = &[2]bool{enabled, mmsAPN}
+			m.mu.Unlock()
+		}
+	}
+	m.mu.Lock()
+	m.adopted = true
+	m.mu.Unlock()
+	return true
+}
+
+// keepRootSetting writes the settings next to the SMS state when they changed, so
+// the next install finds them. Only the user's settings (Saved) are written.
+func (m *Messaging) keepRootSetting(ctx context.Context) {
+	if !m.cfg.Store.Saved() {
+		return
+	}
+	settings := m.cfg.Store.Get()
+	want := [2]bool{settings.GetEnabled(), settings.GetMmsApn()}
+	m.mu.Lock()
+	same := m.rootSetting != nil && *m.rootSetting == want
+	m.mu.Unlock()
+	if same {
+		return
+	}
+	if _, err := m.cfg.Shell(ctx, voice.SMSSettingWriteCommand(want[0], want[1])); err != nil {
+		log.Printf("messaging: write root's setting: exit %d", exitCode(err))
+		return
+	}
+	m.mu.Lock()
+	m.rootSetting = &want
+	m.mu.Unlock()
+}
+
+// adoptWait bounds adopt when WantSMS asks, which has no context of its own.
+const adoptWait = 20 * time.Second
+
 // WantSMS says which overlay variant the voice setup binds: the SMS one while
 // Enable SMS is on, and while turning it off has steps left before the overlay.
 func (m *Messaging) WantSMS() bool {
 	if m == nil {
 		return false
+	}
+	if m.cfg.Shell != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), adoptWait)
+		m.adopt(ctx)
+		cancel()
 	}
 	if m.cfg.Store.Get().GetEnabled() {
 		return true
@@ -281,6 +421,11 @@ func (m *Messaging) AfterSetup(ctx context.Context, idle func() bool, voiceOK bo
 	if m == nil || m.cfg.Shell == nil {
 		return
 	}
+	if !m.adopt(ctx) {
+		// A fresh install that can't read root's copy yet: nothing is undone.
+		return
+	}
+	defer m.keepRootSetting(ctx)
 	enabled := m.cfg.Store.Get().GetEnabled()
 	m.mu.Lock()
 	undoing := m.undoing
@@ -292,6 +437,7 @@ func (m *Messaging) AfterSetup(ctx context.Context, idle func() bool, voiceOK bo
 		m.mu.Unlock()
 	}()
 
+	settings := m.cfg.Store.Get()
 	if enabled {
 		ready, detail, overIMS := m.setup.on(ctx, idle, voiceOK)
 		if !ready && overlayDetail != "" {
@@ -299,6 +445,24 @@ func (m *Messaging) AfterSetup(ctx context.Context, idle func() bool, voiceOK bo
 		}
 		m.mu.Lock()
 		m.detail, m.smsOverIMS = detail, overIMS
+		m.mu.Unlock()
+		// The MMS APN: after the role (the companion is the SMS app), or undone.
+		if m.apn != nil {
+			if settings.GetMmsApn() && ready {
+				m.apn.on(ctx, idle)
+			} else if !settings.GetMmsApn() {
+				m.apn.off(ctx, idle)
+			}
+		}
+		if service := m.service(); service != nil && ready {
+			service.Wake()
+		}
+		return
+	}
+	// Turning SMS off: the APN goes back first.
+	if m.apn != nil && m.apn.off(ctx, idle) {
+		m.mu.Lock()
+		m.detail = waitingForCall
 		m.mu.Unlock()
 		return
 	}

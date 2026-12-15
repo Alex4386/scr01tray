@@ -88,7 +88,7 @@ const (
 	MessageEvent_MESSAGE_EVENT_UNSPECIFIED MessageEvent = 0
 	MessageEvent_MESSAGE_EVENT_ADDED       MessageEvent = 1
 	MessageEvent_MESSAGE_EVENT_UPDATED     MessageEvent = 2
-	// Kept; not sent in this build.
+	// The row is gone (deleted, or a downloaded MMS replaced its notification).
 	MessageEvent_MESSAGE_EVENT_DELETED MessageEvent = 3
 )
 
@@ -139,7 +139,15 @@ func (MessageEvent) EnumDescriptor() ([]byte, []int) {
 type MessagingSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Enable SMS (root): the device steps run while this is on, and are undone when off.
-	Enabled       bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Set Up MMS APN (root, with enabled): LG U+'s APN gets the mms type and its MMSC;
+	// undone when off.
+	MmsApn bool `protobuf:"varint,2,opt,name=mms_apn,json=mmsApn,proto3" json:"mms_apn,omitempty"`
+	// Download MMS only when asked (DownloadMessage). Off: downloaded as they arrive.
+	MmsManualDownload bool `protobuf:"varint,3,opt,name=mms_manual_download,json=mmsManualDownload,proto3" json:"mms_manual_download,omitempty"`
+	// Sent to the MMSC instead of Android's, when set (configOverrides).
+	MmsUserAgent  string `protobuf:"bytes,4,opt,name=mms_user_agent,json=mmsUserAgent,proto3" json:"mms_user_agent,omitempty"`
+	MmsUaprofUrl  string `protobuf:"bytes,5,opt,name=mms_uaprof_url,json=mmsUaprofUrl,proto3" json:"mms_uaprof_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -181,6 +189,34 @@ func (x *MessagingSettings) GetEnabled() bool {
 	return false
 }
 
+func (x *MessagingSettings) GetMmsApn() bool {
+	if x != nil {
+		return x.MmsApn
+	}
+	return false
+}
+
+func (x *MessagingSettings) GetMmsManualDownload() bool {
+	if x != nil {
+		return x.MmsManualDownload
+	}
+	return false
+}
+
+func (x *MessagingSettings) GetMmsUserAgent() string {
+	if x != nil {
+		return x.MmsUserAgent
+	}
+	return ""
+}
+
+func (x *MessagingSettings) GetMmsUaprofUrl() string {
+	if x != nil {
+		return x.MmsUaprofUrl
+	}
+	return ""
+}
+
 type MessagingState struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Mode           MessagingMode          `protobuf:"varint,1,opt,name=mode,proto3,enum=scr01.v1.MessagingMode" json:"mode,omitempty"`
@@ -201,7 +237,8 @@ type MessagingState struct {
 	// Why not, or what setup is doing; empty when ready.
 	Detail string `protobuf:"bytes,12,opt,name=detail,proto3" json:"detail,omitempty"`
 	// "3gpp" or "3gpp2", for counting parts.
-	SmsFormat     string `protobuf:"bytes,13,opt,name=sms_format,json=smsFormat,proto3" json:"sms_format,omitempty"`
+	SmsFormat     string    `protobuf:"bytes,13,opt,name=sms_format,json=smsFormat,proto3" json:"sms_format,omitempty"`
+	Mms           *MmsState `protobuf:"bytes,14,opt,name=mms,proto3" json:"mms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -327,6 +364,195 @@ func (x *MessagingState) GetSmsFormat() string {
 	return ""
 }
 
+func (x *MessagingState) GetMms() *MmsState {
+	if x != nil {
+		return x.Mms
+	}
+	return nil
+}
+
+// MMS on the SCR01: whether it can send, and the carrier's limits for composing.
+type MmsState struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The companion holds the SMS role and can send MMS.
+	Available bool `protobuf:"varint,1,opt,name=available,proto3" json:"available,omitempty"`
+	// Why not, or a warning; empty when ready.
+	Detail          string `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
+	MaxMessageBytes int64  `protobuf:"varint,3,opt,name=max_message_bytes,json=maxMessageBytes,proto3" json:"max_message_bytes,omitempty"`
+	MaxImageWidth   int32  `protobuf:"varint,4,opt,name=max_image_width,json=maxImageWidth,proto3" json:"max_image_width,omitempty"`
+	MaxImageHeight  int32  `protobuf:"varint,5,opt,name=max_image_height,json=maxImageHeight,proto3" json:"max_image_height,omitempty"`
+	MaxAttachments  int32  `protobuf:"varint,6,opt,name=max_attachments,json=maxAttachments,proto3" json:"max_attachments,omitempty"`
+	MaxTextBytes    int32  `protobuf:"varint,7,opt,name=max_text_bytes,json=maxTextBytes,proto3" json:"max_text_bytes,omitempty"`
+	// From the last APN check: the APN carries mms and the MMSC. False when unknown.
+	ApnReady        bool `protobuf:"varint,8,opt,name=apn_ready,json=apnReady,proto3" json:"apn_ready,omitempty"`
+	ApnSetupRunning bool `protobuf:"varint,9,opt,name=apn_setup_running,json=apnSetupRunning,proto3" json:"apn_setup_running,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *MmsState) Reset() {
+	*x = MmsState{}
+	mi := &file_scr01_v1_messages_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MmsState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MmsState) ProtoMessage() {}
+
+func (x *MmsState) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_messages_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MmsState.ProtoReflect.Descriptor instead.
+func (*MmsState) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MmsState) GetAvailable() bool {
+	if x != nil {
+		return x.Available
+	}
+	return false
+}
+
+func (x *MmsState) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *MmsState) GetMaxMessageBytes() int64 {
+	if x != nil {
+		return x.MaxMessageBytes
+	}
+	return 0
+}
+
+func (x *MmsState) GetMaxImageWidth() int32 {
+	if x != nil {
+		return x.MaxImageWidth
+	}
+	return 0
+}
+
+func (x *MmsState) GetMaxImageHeight() int32 {
+	if x != nil {
+		return x.MaxImageHeight
+	}
+	return 0
+}
+
+func (x *MmsState) GetMaxAttachments() int32 {
+	if x != nil {
+		return x.MaxAttachments
+	}
+	return 0
+}
+
+func (x *MmsState) GetMaxTextBytes() int32 {
+	if x != nil {
+		return x.MaxTextBytes
+	}
+	return 0
+}
+
+func (x *MmsState) GetApnReady() bool {
+	if x != nil {
+		return x.ApnReady
+	}
+	return false
+}
+
+func (x *MmsState) GetApnSetupRunning() bool {
+	if x != nil {
+		return x.ApnSetupRunning
+	}
+	return false
+}
+
+// An attachment to send: inline data, or an UploadAttachment's id.
+type Attachment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// image/jpeg, image/png, image/gif, text/vcard or text/x-vcard.
+	ContentType   string `protobuf:"bytes,1,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Data          []byte `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	UploadId      string `protobuf:"bytes,4,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Attachment) Reset() {
+	*x = Attachment{}
+	mi := &file_scr01_v1_messages_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Attachment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Attachment) ProtoMessage() {}
+
+func (x *Attachment) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_messages_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Attachment.ProtoReflect.Descriptor instead.
+func (*Attachment) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Attachment) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *Attachment) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Attachment) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *Attachment) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
 type Conversation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Android's thread_id.
@@ -338,14 +564,18 @@ type Conversation struct {
 	Unread           int32    `protobuf:"varint,6,opt,name=unread,proto3" json:"unread,omitempty"`
 	MessageCount     int32    `protobuf:"varint,7,opt,name=message_count,json=messageCount,proto3" json:"message_count,omitempty"`
 	// The newest message failed to send.
-	LastFailed    bool `protobuf:"varint,8,opt,name=last_failed,json=lastFailed,proto3" json:"last_failed,omitempty"`
+	LastFailed bool `protobuf:"varint,8,opt,name=last_failed,json=lastFailed,proto3" json:"last_failed,omitempty"`
+	// More than one other person (an MMS group).
+	Group bool `protobuf:"varint,9,opt,name=group,proto3" json:"group,omitempty"`
+	// The newest message has an attachment.
+	HasAttachment bool `protobuf:"varint,10,opt,name=has_attachment,json=hasAttachment,proto3" json:"has_attachment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Conversation) Reset() {
 	*x = Conversation{}
-	mi := &file_scr01_v1_messages_proto_msgTypes[2]
+	mi := &file_scr01_v1_messages_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -357,7 +587,7 @@ func (x *Conversation) String() string {
 func (*Conversation) ProtoMessage() {}
 
 func (x *Conversation) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_messages_proto_msgTypes[2]
+	mi := &file_scr01_v1_messages_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -370,7 +600,7 @@ func (x *Conversation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Conversation.ProtoReflect.Descriptor instead.
 func (*Conversation) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{2}
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Conversation) GetThreadId() int64 {
@@ -429,7 +659,21 @@ func (x *Conversation) GetLastFailed() bool {
 	return false
 }
 
-// An MMS notification (m-notification-ind), stored until the next build downloads it.
+func (x *Conversation) GetGroup() bool {
+	if x != nil {
+		return x.Group
+	}
+	return false
+}
+
+func (x *Conversation) GetHasAttachment() bool {
+	if x != nil {
+		return x.HasAttachment
+	}
+	return false
+}
+
+// An MMS notification (m-notification-ind), as the WAP push carried it.
 type MmsNotification struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	TransactionId   string                 `protobuf:"bytes,1,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
@@ -444,7 +688,7 @@ type MmsNotification struct {
 
 func (x *MmsNotification) Reset() {
 	*x = MmsNotification{}
-	mi := &file_scr01_v1_messages_proto_msgTypes[3]
+	mi := &file_scr01_v1_messages_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -456,7 +700,7 @@ func (x *MmsNotification) String() string {
 func (*MmsNotification) ProtoMessage() {}
 
 func (x *MmsNotification) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_messages_proto_msgTypes[3]
+	mi := &file_scr01_v1_messages_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -469,7 +713,7 @@ func (x *MmsNotification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MmsNotification.ProtoReflect.Descriptor instead.
 func (*MmsNotification) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{3}
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *MmsNotification) GetTransactionId() string {
@@ -526,7 +770,7 @@ type MeasureSmsRequest struct {
 
 func (x *MeasureSmsRequest) Reset() {
 	*x = MeasureSmsRequest{}
-	mi := &file_scr01_v1_messages_proto_msgTypes[4]
+	mi := &file_scr01_v1_messages_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +782,7 @@ func (x *MeasureSmsRequest) String() string {
 func (*MeasureSmsRequest) ProtoMessage() {}
 
 func (x *MeasureSmsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_messages_proto_msgTypes[4]
+	mi := &file_scr01_v1_messages_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,7 +795,7 @@ func (x *MeasureSmsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeasureSmsRequest.ProtoReflect.Descriptor instead.
 func (*MeasureSmsRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{4}
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *MeasureSmsRequest) GetBody() string {
@@ -582,7 +826,7 @@ type MeasureSmsResponse struct {
 
 func (x *MeasureSmsResponse) Reset() {
 	*x = MeasureSmsResponse{}
-	mi := &file_scr01_v1_messages_proto_msgTypes[5]
+	mi := &file_scr01_v1_messages_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +838,7 @@ func (x *MeasureSmsResponse) String() string {
 func (*MeasureSmsResponse) ProtoMessage() {}
 
 func (x *MeasureSmsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_messages_proto_msgTypes[5]
+	mi := &file_scr01_v1_messages_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +851,7 @@ func (x *MeasureSmsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeasureSmsResponse.ProtoReflect.Descriptor instead.
 func (*MeasureSmsResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{5}
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *MeasureSmsResponse) GetParts() int32 {
@@ -648,7 +892,7 @@ type NormalizeRecipientRequest struct {
 
 func (x *NormalizeRecipientRequest) Reset() {
 	*x = NormalizeRecipientRequest{}
-	mi := &file_scr01_v1_messages_proto_msgTypes[6]
+	mi := &file_scr01_v1_messages_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +904,7 @@ func (x *NormalizeRecipientRequest) String() string {
 func (*NormalizeRecipientRequest) ProtoMessage() {}
 
 func (x *NormalizeRecipientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_messages_proto_msgTypes[6]
+	mi := &file_scr01_v1_messages_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +917,7 @@ func (x *NormalizeRecipientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NormalizeRecipientRequest.ProtoReflect.Descriptor instead.
 func (*NormalizeRecipientRequest) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{6}
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *NormalizeRecipientRequest) GetText() string {
@@ -700,7 +944,7 @@ type NormalizeRecipientResponse struct {
 
 func (x *NormalizeRecipientResponse) Reset() {
 	*x = NormalizeRecipientResponse{}
-	mi := &file_scr01_v1_messages_proto_msgTypes[7]
+	mi := &file_scr01_v1_messages_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -712,7 +956,7 @@ func (x *NormalizeRecipientResponse) String() string {
 func (*NormalizeRecipientResponse) ProtoMessage() {}
 
 func (x *NormalizeRecipientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scr01_v1_messages_proto_msgTypes[7]
+	mi := &file_scr01_v1_messages_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -725,7 +969,7 @@ func (x *NormalizeRecipientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NormalizeRecipientResponse.ProtoReflect.Descriptor instead.
 func (*NormalizeRecipientResponse) Descriptor() ([]byte, []int) {
-	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{7}
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *NormalizeRecipientResponse) GetValid() bool {
@@ -763,13 +1007,314 @@ func (x *NormalizeRecipientResponse) GetError() string {
 	return ""
 }
 
+// "messages.mmsBudget": no network. What a composed MMS leaves for new images.
+type MmsBudgetRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Limits  *MmsState              `protobuf:"bytes,1,opt,name=limits,proto3" json:"limits,omitempty"`
+	Body    string                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	Subject string                 `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	// The attachments already added, in bytes.
+	AttachmentSizes []int64 `protobuf:"varint,4,rep,packed,name=attachment_sizes,json=attachmentSizes,proto3" json:"attachment_sizes,omitempty"`
+	Recipients      int32   `protobuf:"varint,5,opt,name=recipients,proto3" json:"recipients,omitempty"`
+	// Images about to be added.
+	NewImages     int32 `protobuf:"varint,6,opt,name=new_images,json=newImages,proto3" json:"new_images,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MmsBudgetRequest) Reset() {
+	*x = MmsBudgetRequest{}
+	mi := &file_scr01_v1_messages_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MmsBudgetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MmsBudgetRequest) ProtoMessage() {}
+
+func (x *MmsBudgetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_messages_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MmsBudgetRequest.ProtoReflect.Descriptor instead.
+func (*MmsBudgetRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *MmsBudgetRequest) GetLimits() *MmsState {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *MmsBudgetRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *MmsBudgetRequest) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *MmsBudgetRequest) GetAttachmentSizes() []int64 {
+	if x != nil {
+		return x.AttachmentSizes
+	}
+	return nil
+}
+
+func (x *MmsBudgetRequest) GetRecipients() int32 {
+	if x != nil {
+		return x.Recipients
+	}
+	return 0
+}
+
+func (x *MmsBudgetRequest) GetNewImages() int32 {
+	if x != nil {
+		return x.NewImages
+	}
+	return 0
+}
+
+type MmsBudgetResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What each new image may take; 0 when none fits.
+	BytesPerNewImage int64 `protobuf:"varint,1,opt,name=bytes_per_new_image,json=bytesPerNewImage,proto3" json:"bytes_per_new_image,omitempty"`
+	// The message as it is fits the limits.
+	Fits            bool  `protobuf:"varint,2,opt,name=fits,proto3" json:"fits,omitempty"`
+	AttachmentsLeft int32 `protobuf:"varint,3,opt,name=attachments_left,json=attachmentsLeft,proto3" json:"attachments_left,omitempty"`
+	// Why not, for the form.
+	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MmsBudgetResponse) Reset() {
+	*x = MmsBudgetResponse{}
+	mi := &file_scr01_v1_messages_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MmsBudgetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MmsBudgetResponse) ProtoMessage() {}
+
+func (x *MmsBudgetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_messages_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MmsBudgetResponse.ProtoReflect.Descriptor instead.
+func (*MmsBudgetResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *MmsBudgetResponse) GetBytesPerNewImage() int64 {
+	if x != nil {
+		return x.BytesPerNewImage
+	}
+	return 0
+}
+
+func (x *MmsBudgetResponse) GetFits() bool {
+	if x != nil {
+		return x.Fits
+	}
+	return false
+}
+
+func (x *MmsBudgetResponse) GetAttachmentsLeft() int32 {
+	if x != nil {
+		return x.AttachmentsLeft
+	}
+	return 0
+}
+
+func (x *MmsBudgetResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// "messages.chooseKind": no network. Whether a message goes as SMS or MMS.
+type ChooseKindRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Recipients  int32                  `protobuf:"varint,1,opt,name=recipients,proto3" json:"recipients,omitempty"`
+	Attachments int32                  `protobuf:"varint,2,opt,name=attachments,proto3" json:"attachments,omitempty"`
+	Subject     string                 `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	Body        string                 `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	// MessagingState.sms_format.
+	Format        string `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
+	MmsAvailable  bool   `protobuf:"varint,6,opt,name=mms_available,json=mmsAvailable,proto3" json:"mms_available,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseKindRequest) Reset() {
+	*x = ChooseKindRequest{}
+	mi := &file_scr01_v1_messages_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseKindRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseKindRequest) ProtoMessage() {}
+
+func (x *ChooseKindRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_messages_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseKindRequest.ProtoReflect.Descriptor instead.
+func (*ChooseKindRequest) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ChooseKindRequest) GetRecipients() int32 {
+	if x != nil {
+		return x.Recipients
+	}
+	return 0
+}
+
+func (x *ChooseKindRequest) GetAttachments() int32 {
+	if x != nil {
+		return x.Attachments
+	}
+	return 0
+}
+
+func (x *ChooseKindRequest) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *ChooseKindRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *ChooseKindRequest) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
+}
+
+func (x *ChooseKindRequest) GetMmsAvailable() bool {
+	if x != nil {
+		return x.MmsAvailable
+	}
+	return false
+}
+
+type ChooseKindResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  MessageKind            `protobuf:"varint,1,opt,name=kind,proto3,enum=scr01.v1.MessageKind" json:"kind,omitempty"`
+	// Why it can't be sent, for the form.
+	Error         string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseKindResponse) Reset() {
+	*x = ChooseKindResponse{}
+	mi := &file_scr01_v1_messages_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseKindResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseKindResponse) ProtoMessage() {}
+
+func (x *ChooseKindResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scr01_v1_messages_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseKindResponse.ProtoReflect.Descriptor instead.
+func (*ChooseKindResponse) Descriptor() ([]byte, []int) {
+	return file_scr01_v1_messages_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ChooseKindResponse) GetKind() MessageKind {
+	if x != nil {
+		return x.Kind
+	}
+	return MessageKind_MESSAGE_KIND_UNSPECIFIED
+}
+
+func (x *ChooseKindResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var File_scr01_v1_messages_proto protoreflect.FileDescriptor
 
 const file_scr01_v1_messages_proto_rawDesc = "" +
 	"\n" +
-	"\x17scr01/v1/messages.proto\x12\bscr01.v1\"-\n" +
+	"\x17scr01/v1/messages.proto\x12\bscr01.v1\x1a\x16scr01/v1/android.proto\"\xc2\x01\n" +
 	"\x11MessagingSettings\x12\x18\n" +
-	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xe9\x03\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x17\n" +
+	"\amms_apn\x18\x02 \x01(\bR\x06mmsApn\x12.\n" +
+	"\x13mms_manual_download\x18\x03 \x01(\bR\x11mmsManualDownload\x12$\n" +
+	"\x0emms_user_agent\x18\x04 \x01(\tR\fmmsUserAgent\x12$\n" +
+	"\x0emms_uaprof_url\x18\x05 \x01(\tR\fmmsUaprofUrl\"\x8f\x04\n" +
 	"\x0eMessagingState\x12+\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x17.scr01.v1.MessagingModeR\x04mode\x12'\n" +
 	"\x0fdefault_package\x18\x02 \x01(\tR\x0edefaultPackage\x12\x1f\n" +
@@ -787,7 +1332,24 @@ const file_scr01_v1_messages_proto_rawDesc = "" +
 	"smsOverIms\x12\x16\n" +
 	"\x06detail\x18\f \x01(\tR\x06detail\x12\x1d\n" +
 	"\n" +
-	"sms_format\x18\r \x01(\tR\tsmsFormat\"\x87\x02\n" +
+	"sms_format\x18\r \x01(\tR\tsmsFormat\x12$\n" +
+	"\x03mms\x18\x0e \x01(\v2\x12.scr01.v1.MmsStateR\x03mms\"\xd6\x02\n" +
+	"\bMmsState\x12\x1c\n" +
+	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x16\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\x12*\n" +
+	"\x11max_message_bytes\x18\x03 \x01(\x03R\x0fmaxMessageBytes\x12&\n" +
+	"\x0fmax_image_width\x18\x04 \x01(\x05R\rmaxImageWidth\x12(\n" +
+	"\x10max_image_height\x18\x05 \x01(\x05R\x0emaxImageHeight\x12'\n" +
+	"\x0fmax_attachments\x18\x06 \x01(\x05R\x0emaxAttachments\x12$\n" +
+	"\x0emax_text_bytes\x18\a \x01(\x05R\fmaxTextBytes\x12\x1b\n" +
+	"\tapn_ready\x18\b \x01(\bR\bapnReady\x12*\n" +
+	"\x11apn_setup_running\x18\t \x01(\bR\x0fapnSetupRunning\"t\n" +
+	"\n" +
+	"Attachment\x12!\n" +
+	"\fcontent_type\x18\x01 \x01(\tR\vcontentType\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\x12\x1b\n" +
+	"\tupload_id\x18\x04 \x01(\tR\buploadId\"\xc4\x02\n" +
 	"\fConversation\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\x03R\bthreadId\x12\x1c\n" +
 	"\taddresses\x18\x02 \x03(\tR\taddresses\x12+\n" +
@@ -797,7 +1359,10 @@ const file_scr01_v1_messages_proto_rawDesc = "" +
 	"\x06unread\x18\x06 \x01(\x05R\x06unread\x12#\n" +
 	"\rmessage_count\x18\a \x01(\x05R\fmessageCount\x12\x1f\n" +
 	"\vlast_failed\x18\b \x01(\bR\n" +
-	"lastFailed\"\xc6\x01\n" +
+	"lastFailed\x12\x14\n" +
+	"\x05group\x18\t \x01(\bR\x05group\x12%\n" +
+	"\x0ehas_attachment\x18\n" +
+	" \x01(\bR\rhasAttachment\"\xc6\x01\n" +
 	"\x0fMmsNotification\x12%\n" +
 	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\x12)\n" +
 	"\x10content_location\x18\x02 \x01(\tR\x0fcontentLocation\x12\x16\n" +
@@ -821,7 +1386,34 @@ const file_scr01_v1_messages_proto_rawDesc = "" +
 	"\x06number\x18\x02 \x01(\tR\x06number\x12\x18\n" +
 	"\adisplay\x18\x03 \x01(\tR\adisplay\x12\x10\n" +
 	"\x03key\x18\x04 \x01(\tR\x03key\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error*\xa4\x01\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"\xd6\x01\n" +
+	"\x10MmsBudgetRequest\x12*\n" +
+	"\x06limits\x18\x01 \x01(\v2\x12.scr01.v1.MmsStateR\x06limits\x12\x12\n" +
+	"\x04body\x18\x02 \x01(\tR\x04body\x12\x18\n" +
+	"\asubject\x18\x03 \x01(\tR\asubject\x12)\n" +
+	"\x10attachment_sizes\x18\x04 \x03(\x03R\x0fattachmentSizes\x12\x1e\n" +
+	"\n" +
+	"recipients\x18\x05 \x01(\x05R\n" +
+	"recipients\x12\x1d\n" +
+	"\n" +
+	"new_images\x18\x06 \x01(\x05R\tnewImages\"\x97\x01\n" +
+	"\x11MmsBudgetResponse\x12-\n" +
+	"\x13bytes_per_new_image\x18\x01 \x01(\x03R\x10bytesPerNewImage\x12\x12\n" +
+	"\x04fits\x18\x02 \x01(\bR\x04fits\x12)\n" +
+	"\x10attachments_left\x18\x03 \x01(\x05R\x0fattachmentsLeft\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xc0\x01\n" +
+	"\x11ChooseKindRequest\x12\x1e\n" +
+	"\n" +
+	"recipients\x18\x01 \x01(\x05R\n" +
+	"recipients\x12 \n" +
+	"\vattachments\x18\x02 \x01(\x05R\vattachments\x12\x18\n" +
+	"\asubject\x18\x03 \x01(\tR\asubject\x12\x12\n" +
+	"\x04body\x18\x04 \x01(\tR\x04body\x12\x16\n" +
+	"\x06format\x18\x05 \x01(\tR\x06format\x12#\n" +
+	"\rmms_available\x18\x06 \x01(\bR\fmmsAvailable\"U\n" +
+	"\x12ChooseKindResponse\x12)\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x15.scr01.v1.MessageKindR\x04kind\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error*\xa4\x01\n" +
 	"\rMessagingMode\x12\x1e\n" +
 	"\x1aMESSAGING_MODE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aMESSAGING_MODE_UNAVAILABLE\x10\x01\x12\x17\n" +
@@ -848,27 +1440,37 @@ func file_scr01_v1_messages_proto_rawDescGZIP() []byte {
 }
 
 var file_scr01_v1_messages_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_scr01_v1_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_scr01_v1_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_scr01_v1_messages_proto_goTypes = []any{
 	(MessagingMode)(0),                 // 0: scr01.v1.MessagingMode
 	(MessageEvent)(0),                  // 1: scr01.v1.MessageEvent
 	(*MessagingSettings)(nil),          // 2: scr01.v1.MessagingSettings
 	(*MessagingState)(nil),             // 3: scr01.v1.MessagingState
-	(*Conversation)(nil),               // 4: scr01.v1.Conversation
-	(*MmsNotification)(nil),            // 5: scr01.v1.MmsNotification
-	(*MeasureSmsRequest)(nil),          // 6: scr01.v1.MeasureSmsRequest
-	(*MeasureSmsResponse)(nil),         // 7: scr01.v1.MeasureSmsResponse
-	(*NormalizeRecipientRequest)(nil),  // 8: scr01.v1.NormalizeRecipientRequest
-	(*NormalizeRecipientResponse)(nil), // 9: scr01.v1.NormalizeRecipientResponse
+	(*MmsState)(nil),                   // 4: scr01.v1.MmsState
+	(*Attachment)(nil),                 // 5: scr01.v1.Attachment
+	(*Conversation)(nil),               // 6: scr01.v1.Conversation
+	(*MmsNotification)(nil),            // 7: scr01.v1.MmsNotification
+	(*MeasureSmsRequest)(nil),          // 8: scr01.v1.MeasureSmsRequest
+	(*MeasureSmsResponse)(nil),         // 9: scr01.v1.MeasureSmsResponse
+	(*NormalizeRecipientRequest)(nil),  // 10: scr01.v1.NormalizeRecipientRequest
+	(*NormalizeRecipientResponse)(nil), // 11: scr01.v1.NormalizeRecipientResponse
+	(*MmsBudgetRequest)(nil),           // 12: scr01.v1.MmsBudgetRequest
+	(*MmsBudgetResponse)(nil),          // 13: scr01.v1.MmsBudgetResponse
+	(*ChooseKindRequest)(nil),          // 14: scr01.v1.ChooseKindRequest
+	(*ChooseKindResponse)(nil),         // 15: scr01.v1.ChooseKindResponse
+	(MessageKind)(0),                   // 16: scr01.v1.MessageKind
 }
 var file_scr01_v1_messages_proto_depIdxs = []int32{
-	0, // 0: scr01.v1.MessagingState.mode:type_name -> scr01.v1.MessagingMode
-	2, // 1: scr01.v1.MessagingState.settings:type_name -> scr01.v1.MessagingSettings
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0,  // 0: scr01.v1.MessagingState.mode:type_name -> scr01.v1.MessagingMode
+	2,  // 1: scr01.v1.MessagingState.settings:type_name -> scr01.v1.MessagingSettings
+	4,  // 2: scr01.v1.MessagingState.mms:type_name -> scr01.v1.MmsState
+	4,  // 3: scr01.v1.MmsBudgetRequest.limits:type_name -> scr01.v1.MmsState
+	16, // 4: scr01.v1.ChooseKindResponse.kind:type_name -> scr01.v1.MessageKind
+	5,  // [5:5] is the sub-list for method output_type
+	5,  // [5:5] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_scr01_v1_messages_proto_init() }
@@ -876,13 +1478,14 @@ func file_scr01_v1_messages_proto_init() {
 	if File_scr01_v1_messages_proto != nil {
 		return
 	}
+	file_scr01_v1_android_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scr01_v1_messages_proto_rawDesc), len(file_scr01_v1_messages_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   8,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

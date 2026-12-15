@@ -599,12 +599,50 @@ final class ADBMonitor {
     }
 
     private func joinIfWanted() {
-        guard call?.state == .active, joinsNextActiveCall, canUseCallAudio, callAudio.state == .idle,
-              let login = companionLogin else { return }
+        guard call?.state == .active, joinsNextActiveCall, !callAudio.isJoined else { return }
+        guard canUseCallAudio, callAudio.state == .idle, let login = companionLogin else {
+            // Kept: capabilities that arrive later, or a call audio that goes idle, join then.
+            Self.log.info("joinIfWanted: skipped (callAudio capability \(self.companionCapabilities?.callAudio == true, privacy: .public), signed in \(self.companionLogin != nil, privacy: .public), audio \(String(describing: self.callAudio.state), privacy: .public))")
+            return
+        }
         let reason = joinReason
         joinsNextActiveCall = false
         callAudio.join(login: login, reason: reason)
     }
+
+    #if os(iOS)
+    /// CallKit answered a call the companion had already answered (auto-answer picked
+    /// this device): joins its audio now, or as soon as capabilities allow.
+    func joinAnsweredCallAudio(_ call: Scr01_V1_Call) {
+        guard !callAudio.isJoined else { return }
+        if canAnswerWithAudio(call), let login = companionLogin {
+            callAudio.clearFailure()
+            callAudio.join(login: login, reason: .answer)
+            return
+        }
+        Self.log.info("joinAnsweredCallAudio: not now (canAnswerWithAudio \(self.canAnswerWithAudio(call), privacy: .public), carries \(self.carriesAudio(call), privacy: .public)): joining when allowed")
+        joinsNextActiveCall = true
+        joinReason = .answer
+        joinIfWanted()
+    }
+
+    /// CallKit activated the session for a call answered here whose audio failed or
+    /// never joined: joins it again on the activated session.
+    func rejoinCallAudioAfterActivation() {
+        guard let call, call.state == .active, !callAudio.isJoined else { return }
+        switch callAudio.state {
+        case .failed, .idle: break
+        default: return
+        }
+        guard canAnswerWithAudio(call), let login = companionLogin else {
+            Self.log.info("rejoin after activation: skipped (canAnswerWithAudio \(self.canAnswerWithAudio(call), privacy: .public))")
+            return
+        }
+        Self.log.info("rejoin after activation (audio \(String(describing: self.callAudio.state), privacy: .public))")
+        callAudio.clearFailure()
+        callAudio.join(login: login, reason: .answer)
+    }
+    #endif
 
     /// Without a call for 10 s, a placed or answered call is not coming back.
     private func expireJoin() {
@@ -807,6 +845,45 @@ final class ADBMonitor {
         } catch {
             callPolicy = previous
             return Self.message(error)
+        }
+    }
+
+    /// The outcome of a Re-register: whether IMS registered, what was done or why not,
+    /// and whether restarting the phone service is the next step.
+    struct IMSReregistration {
+        var registered: Bool
+        var detail: String
+        var canRestartPhone: Bool
+    }
+
+    /// A Re-register runs. Kept here, not in a view, as it can take minutes.
+    private(set) var isReregisteringIMS = false
+    /// The last Re-register's outcome.
+    private(set) var imsReregistration: IMSReregistration?
+
+    /// Forgets the last Re-register's outcome, e.g. after VoLTE Calls changed.
+    func clearIMSReregistration() {
+        imsReregistration = nil
+    }
+
+    /// Makes IMS on the SCR01 register again.
+    func reregisterIMS(restartPhone: Bool) async {
+        guard !isReregisteringIMS else { return }
+        guard let login = companionLogin else {
+            imsReregistration = IMSReregistration(
+                registered: false, detail: String(localized: "Not signed in to the companion."), canRestartPhone: false)
+            return
+        }
+        isReregisteringIMS = true
+        defer { isReregisteringIMS = false }
+        do {
+            let response = try await Core.companionReregisterIMS(login, restartPhone: restartPhone)
+            if response.hasNetwork { network = response.network }
+            imsReregistration = IMSReregistration(
+                registered: response.registered, detail: response.detail, canRestartPhone: response.canRestartPhone)
+        } catch {
+            await refreshNetwork()
+            imsReregistration = IMSReregistration(registered: false, detail: Self.message(error), canRestartPhone: false)
         }
     }
 
@@ -1118,6 +1195,8 @@ final class ADBMonitor {
             // screen, not when a call is answered on the Lock Screen.
             if capabilities.callAudio { CallAudio.askForMicrophoneAhead() }
             #endif
+            // A call answered or placed while capabilities were unknown joins now.
+            joinIfWanted()
             companionError = nil
             companionFailure = nil
             companionFailures = 0
@@ -1453,7 +1532,7 @@ final class ADBMonitor {
             notifier.post(Notifier.Change(
                 id: "sms-\(message.id)",
                 title: message.address.isEmpty ? String(localized: "New message") : message.address,
-                body: message.body
+                body: Notifier.messageText(message)
             ))
         }
     }

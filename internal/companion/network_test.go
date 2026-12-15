@@ -37,8 +37,12 @@ type fakeRadio struct {
 	// stuck: the radio does not move whatever the modem is told.
 	stuck bool
 	// noWiden: a POWER mask wider than LTE alone fails.
-	noWiden  bool
-	commands []string
+	noWiden bool
+	// imsOnNR: IMS stays registered on 5G SA whatever the radio is on.
+	imsOnNR bool
+	// imsUnknown: dumpsys secims shows no LGU VoLTE line.
+	imsUnknown bool
+	commands   []string
 }
 
 func newFakeRadio() *fakeRadio {
@@ -83,8 +87,11 @@ func (f *fakeRadio) stateLocked() string {
 }
 
 func (f *fakeRadio) imsLocked() string {
+	if f.imsUnknown {
+		return ""
+	}
 	rat := 20
-	if strings.HasPrefix(f.netType, "LTE") {
+	if strings.HasPrefix(f.netType, "LTE") && !f.imsOnNR {
 		rat = 14
 	}
 	return fmt.Sprintf("ims: [LGU VoLTE|REGISTERED] updateRegistration rat=%d\n", rat)
@@ -189,12 +196,12 @@ func (f *fakeRadio) ranAppProcess() bool {
 }
 
 func shortNetworkTimes(t *testing.T, firstPass time.Duration) {
-	saved := []time.Duration{networkFirstPass, networkPoll, prepareSettle, prepareMax, releaseDelay, nudgeMax, networkCacheFor}
-	networkFirstPass, networkPoll, prepareSettle, prepareMax = firstPass, 5*time.Millisecond, 30*time.Millisecond, time.Second
+	saved := []time.Duration{networkFirstPass, networkPoll, prepareMax, releaseDelay, nudgeMax, networkCacheFor}
+	networkFirstPass, networkPoll, prepareMax = firstPass, 5*time.Millisecond, time.Second
 	releaseDelay, nudgeMax, networkCacheFor = 10*time.Millisecond, 300*time.Millisecond, time.Second
 	t.Cleanup(func() {
-		networkFirstPass, networkPoll, prepareSettle, prepareMax = saved[0], saved[1], saved[2], saved[3]
-		releaseDelay, nudgeMax, networkCacheFor = saved[4], saved[5], saved[6]
+		networkFirstPass, networkPoll, prepareMax = saved[0], saved[1], saved[2]
+		releaseDelay, nudgeMax, networkCacheFor = saved[3], saved[4], saved[5]
 	})
 }
 
@@ -215,13 +222,14 @@ func newNetworkRig(t *testing.T, firstPass time.Duration, setup func(f *fakeRadi
 	}
 	if marker != nil {
 		data, _ := netmode.EncodeMarker(*marker)
-		if err := os.WriteFile(filepath.Join(rig.dir, netmode.MarkerFile), data, 0o600); err != nil {
+		_ = os.MkdirAll(filepath.Dir(rootMarker(rig.dir)), 0o700)
+		if err := os.WriteFile(rootMarker(rig.dir), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	rig.policy = NewPolicyStore(rig.dir)
 	rig.net = NewNetwork(NetworkConfig{
-		Shell:     rig.radio.shell,
+		Shell:     markerShell(rig.dir, rig.radio.shell),
 		Root:      func(context.Context) bool { return true },
 		APK:       "/data/app/companion/base.apk",
 		DataDir:   rig.dir,
@@ -233,7 +241,7 @@ func newNetworkRig(t *testing.T, firstPass time.Duration, setup func(f *fakeRadi
 }
 
 func (r *networkRig) markerExists() bool {
-	_, err := os.Stat(filepath.Join(r.dir, netmode.MarkerFile))
+	_, err := os.Stat(rootMarker(r.dir))
 	return err == nil
 }
 
@@ -311,7 +319,7 @@ func TestNetworkHoldNoopFallsBackToPersistent(t *testing.T) {
 	if rig.saved() != 11 || rig.power() != netmode.MaskAllR {
 		t.Fatalf("saved %d power %d", rig.saved(), rig.power())
 	}
-	data, _ := os.ReadFile(filepath.Join(rig.dir, netmode.MarkerFile))
+	data, _ := os.ReadFile(rootMarker(rig.dir))
 	if m, _ := netmode.DecodeMarker(data); m.Kind != netmode.KindPersistent || m.SetMode != 11 || m.SavedMode != 24 {
 		t.Fatalf("marker %+v", m)
 	}
@@ -363,6 +371,42 @@ func TestNetworkHoldUnsupported(t *testing.T) {
 	held, err := rig.net.PrepareOutgoing(t.Context())
 	if !need || err != nil || !held || rig.saved() != 11 {
 		t.Fatalf("%v %v %v saved %d", need, held, err, rig.saved())
+	}
+}
+
+func TestNetworkNoVoLTEOnLTERestores(t *testing.T) {
+	// On LTE, but IMS only ever registered on 5G SA: no VoLTE call, the mode goes back.
+	rig := newNetworkRig(t, time.Hour, func(f *fakeRadio) { f.imsOnNR = true }, nil)
+	saved := prepareMax
+	prepareMax = 200 * time.Millisecond
+	t.Cleanup(func() { prepareMax = saved })
+	if need, _ := rig.net.NeedsHold(t.Context()); !need {
+		t.Fatal("no hold needed")
+	}
+	held, err := rig.net.PrepareOutgoing(t.Context())
+	if held || status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != volteNotOnLTE {
+		t.Fatalf("%v %v", held, err)
+	}
+	if rig.power() != netmode.MaskAllR || rig.markerExists() || rig.saved() != 24 {
+		t.Errorf("not restored: power %d marker %v saved %d", rig.power(), rig.markerExists(), rig.saved())
+	}
+	if network := rig.net.State(t.Context()); network.Hold != pb.NetworkHold_NETWORK_HOLD_NONE {
+		t.Errorf("hold %v", network.Hold)
+	}
+}
+
+func TestNetworkIMSUnknownDials(t *testing.T) {
+	// IMS's state can't be read: on LTE for a while is enough, the call is dialed.
+	rig := newNetworkRig(t, time.Hour, func(f *fakeRadio) { f.imsUnknown = true }, nil)
+	saved := []time.Duration{prepareMax, imsUnknownSettle}
+	prepareMax, imsUnknownSettle = time.Minute, 50*time.Millisecond
+	t.Cleanup(func() { prepareMax, imsUnknownSettle = saved[0], saved[1] })
+	if need, _ := rig.net.NeedsHold(t.Context()); !need {
+		t.Fatal("no hold needed")
+	}
+	held, err := rig.net.PrepareOutgoing(t.Context())
+	if !held || err != nil {
+		t.Fatalf("%v %v", held, err)
 	}
 }
 

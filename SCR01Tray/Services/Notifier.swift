@@ -56,6 +56,12 @@ final class Notifier {
         UNUserNotificationCenter.current().add(request)
     }
 
+    /// A new message's notification text: its words, else what it carries ("Photo",
+    /// "2 Photos", "Attachment") for an MMS without text.
+    static func messageText(_ message: SMSMessage) -> String {
+        message.summary
+    }
+
     /// The words for one of the core's alerts (alerts.check).
     static func change(for alert: Scr01_V1_Alert) -> Change {
         let percent = alert.hasBatteryPercent ? "\(alert.batteryPercent)%" : ""

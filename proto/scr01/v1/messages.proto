@@ -3,6 +3,8 @@ syntax = "proto3";
 // Text messages: the companion as the SCR01's SMS app.
 package scr01.v1;
 
+import "scr01/v1/android.proto";
+
 option go_package = "github.com/Alex4386/scr01tray/proto/scr01v1;scr01v1";
 option java_multiple_files = true;
 option java_package = "me.alex4386.utils.scr01tray.proto";
@@ -23,6 +25,14 @@ enum MessagingMode {
 message MessagingSettings {
   // Enable SMS (root): the device steps run while this is on, and are undone when off.
   bool enabled = 1;
+  // Set Up MMS APN (root, with enabled): LG U+'s APN gets the mms type and its MMSC;
+  // undone when off.
+  bool mms_apn = 2;
+  // Download MMS only when asked (DownloadMessage). Off: downloaded as they arrive.
+  bool mms_manual_download = 3;
+  // Sent to the MMSC instead of Android's, when set (configOverrides).
+  string mms_user_agent = 4;
+  string mms_uaprof_url = 5;
 }
 
 message MessagingState {
@@ -45,6 +55,32 @@ message MessagingState {
   string detail = 12;
   // "3gpp" or "3gpp2", for counting parts.
   string sms_format = 13;
+  MmsState mms = 14;
+}
+
+// MMS on the SCR01: whether it can send, and the carrier's limits for composing.
+message MmsState {
+  // The companion holds the SMS role and can send MMS.
+  bool available = 1;
+  // Why not, or a warning; empty when ready.
+  string detail = 2;
+  int64 max_message_bytes = 3;
+  int32 max_image_width = 4;
+  int32 max_image_height = 5;
+  int32 max_attachments = 6;
+  int32 max_text_bytes = 7;
+  // From the last APN check: the APN carries mms and the MMSC. False when unknown.
+  bool apn_ready = 8;
+  bool apn_setup_running = 9;
+}
+
+// An attachment to send: inline data, or an UploadAttachment's id.
+message Attachment {
+  // image/jpeg, image/png, image/gif, text/vcard or text/x-vcard.
+  string content_type = 1;
+  string name = 2;
+  bytes data = 3;
+  string upload_id = 4;
 }
 
 message Conversation {
@@ -58,17 +94,21 @@ message Conversation {
   int32 message_count = 7;
   // The newest message failed to send.
   bool last_failed = 8;
+  // More than one other person (an MMS group).
+  bool group = 9;
+  // The newest message has an attachment.
+  bool has_attachment = 10;
 }
 
 enum MessageEvent {
   MESSAGE_EVENT_UNSPECIFIED = 0;
   MESSAGE_EVENT_ADDED = 1;
   MESSAGE_EVENT_UPDATED = 2;
-  // Kept; not sent in this build.
+  // The row is gone (deleted, or a downloaded MMS replaced its notification).
   MESSAGE_EVENT_DELETED = 3;
 }
 
-// An MMS notification (m-notification-ind), stored until the next build downloads it.
+// An MMS notification (m-notification-ind), as the WAP push carried it.
 message MmsNotification {
   string transaction_id = 1;
   string content_location = 2;
@@ -109,4 +149,43 @@ message NormalizeRecipientResponse {
   string key = 4;
   // Why not valid, for the form.
   string error = 5;
+}
+
+// "messages.mmsBudget": no network. What a composed MMS leaves for new images.
+message MmsBudgetRequest {
+  MmsState limits = 1;
+  string body = 2;
+  string subject = 3;
+  // The attachments already added, in bytes.
+  repeated int64 attachment_sizes = 4;
+  int32 recipients = 5;
+  // Images about to be added.
+  int32 new_images = 6;
+}
+
+message MmsBudgetResponse {
+  // What each new image may take; 0 when none fits.
+  int64 bytes_per_new_image = 1;
+  // The message as it is fits the limits.
+  bool fits = 2;
+  int32 attachments_left = 3;
+  // Why not, for the form.
+  string error = 4;
+}
+
+// "messages.chooseKind": no network. Whether a message goes as SMS or MMS.
+message ChooseKindRequest {
+  int32 recipients = 1;
+  int32 attachments = 2;
+  string subject = 3;
+  string body = 4;
+  // MessagingState.sms_format.
+  string format = 5;
+  bool mms_available = 6;
+}
+
+message ChooseKindResponse {
+  MessageKind kind = 1;
+  // Why it can't be sent, for the form.
+  string error = 2;
 }

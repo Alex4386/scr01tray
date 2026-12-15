@@ -96,6 +96,23 @@ func TestIMSAccess(t *testing.T) {
 	}
 }
 
+func TestRegisteredOnLTE(t *testing.T) {
+	for text, want := range map[string]bool{
+		"[LGU VoLTE|REGISTERED] x rat=14":                    true,
+		"RegisterTask(s): LGU VoLTE (REGISTERED, rat = 19)":  true,
+		"[LGU VoLTE|REGISTERING] onRegistered: x RAT = 13":   true,
+		"[LGU VoLTE|REGISTERED] x rat=20":                    false,
+		"RegisterTask(s): LGU VoLTE (REGISTERING, rat = 14)": false,
+		"RegisterTask(s): LGU VoLTE (REGISTERED)":            false,
+		"nothing here": false,
+		"[LGU VoLTE|REGISTERED] x rat=14\n[LGU VoLTE|DEREGISTERED] x rat=14": false,
+	} {
+		if got := ParseIMS(text).RegisteredOnLTE(); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+}
+
 func TestParseTool(t *testing.T) {
 	out := `ok=true
 sub=1
@@ -248,5 +265,8 @@ func TestCommands(t *testing.T) {
 	}
 	if strings.Contains(WaitCommand(), "app_process") {
 		t.Error("wait runs app_process")
+	}
+	if !strings.Contains(WaitCommand(), "grep -F 'LGU VoLTE'") {
+		t.Error("IMS lines not limited to the LGU VoLTE profile")
 	}
 }

@@ -40,13 +40,20 @@ const callTimeout = 30 * time.Second
 
 // longCalls take longer than callTimeout by design.
 var longCalls = map[string]time.Duration{
-	// The companion may wait up to 15 s for LTE, then for the call to start, then
-	// tries again as root.
-	"companion.placeCall": 60 * time.Second,
+	// The companion may wait up to 45 s for VoLTE on LTE, then for the call to
+	// start, then tries again as root.
+	"companion.placeCall": 90 * time.Second,
 	// su is tried at several paths, up to 5 seconds each.
 	"companion.reprobeRoot": 45 * time.Second,
-	// Sending waits for the radio to take every part.
-	"companion.sendMessage": 60 * time.Second,
+	// Sending waits for the radio to take every part; an MMS uploads its attachments
+	// first.
+	"companion.sendMessage": 180 * time.Second,
+	// Up to 8 MiB in chunks.
+	"companion.messagePart": 60 * time.Second,
+	// It may wait for a voice setup pass, then about 20 s after the kick, 40 s after
+	// restarting Samsung IMS and 40 s after restarting the phone process.
+	"companion.reregisterIms": 180 * time.Second,
+	"host.reregisterIms":      180 * time.Second,
 }
 
 // Call runs a method and returns an encoded CallResult. It never panics outward.

@@ -3,6 +3,7 @@ package voice
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +18,8 @@ ims=4321
     <boolean name="enableServiceVolte" value="true" />
 registered=1
 `)
-	if ready != (Probe{VoiceCapable: true, IMSEnabled: true, VoLTEEnabled: true, Registered: true, IMSPid: "4321"}) {
+	if ready != (Probe{VoiceCapable: true, IMSEnabled: true, VoLTEEnabled: true,
+		HasIMSSwitch: true, HasVoLTESwitch: true, Registered: true, IMSPid: "4321"}) {
 		t.Errorf("%+v", ready)
 	}
 	off := ParseProbe(`overlay=false
@@ -25,11 +27,32 @@ ims=
 <boolean name="enableIms" value="true" />
 <boolean name="enableServiceVolte" value="false" />
 registered=0`)
-	if off != (Probe{IMSEnabled: true}) {
+	if off != (Probe{IMSEnabled: true, HasIMSSwitch: true, HasVoLTESwitch: true}) {
 		t.Errorf("%+v", off)
 	}
 	if got := ParseProbe("overlay=Error: no such resource\nims=12 34"); got != (Probe{}) {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestProbeSwitches(t *testing.T) {
+	on := "<boolean name=\"enableIms\" value=\"true\" />\n"
+	volteOff := "<boolean name=\"enableServiceVolte\" value=\"false\" />\n"
+	volteOn := "<boolean name=\"enableServiceVolte\" value=\"true\" />\n"
+	for _, c := range []struct {
+		output          string
+		missing, offNow bool
+	}{
+		{"ims=1\n" + on + volteOn, false, false},
+		{"ims=1\n" + on + volteOff, false, true},
+		{"ims=1\n" + on, true, false},
+		{"ims=1\n", true, false},
+		{"ims=\n", false, false},
+	} {
+		p := ParseProbe(c.output)
+		if p.SwitchesMissing() != c.missing || p.SwitchesOff() != c.offNow {
+			t.Errorf("%q: missing %v off %v", c.output, p.SwitchesMissing(), p.SwitchesOff())
+		}
 	}
 }
 
@@ -64,9 +87,53 @@ func TestQuoteKeepsOneWord(t *testing.T) {
 // The commands are at least valid sh.
 func TestCommandsParse(t *testing.T) {
 	for _, command := range []string{ProbeCommand, OverlayBindCommand("/a/b.apk", OurSMSCinnamonSHA), OverlayEnableCommand(false), OverlayEnableCommand(true),
-		PhoneRestartCommand, IMSSwitchFixCommand("1"), IMSKickCommand} {
+		PhoneRestartCommand, IMSSwitchFixCommand("1"), IMSKickCommand, IMSRestartCommand("1")} {
 		if out, err := exec.Command("/bin/sh", "-n", "-c", command).CombinedOutput(); err != nil {
 			t.Errorf("%v: %s\n%s", err, out, command)
+		}
+	}
+}
+
+// IMSRestartCommand kills the pid only when its cmdline is Samsung IMS: a pid that
+// is system_server, zygote or gone is left alone (exit 3).
+func TestIMSRestartCommandChecksCmdline(t *testing.T) {
+	proc := t.TempDir()
+	bin := t.TempDir()
+	for pid, cmdline := range map[string]string{
+		"100": IMSServicePackage + "\x00",
+		"200": "system_server\x00",
+		"300": "zygote64\x00-Xzygote\x00",
+		"400": IMSServicePackage + ":remote\x00",
+	} {
+		if err := os.MkdirAll(filepath.Join(proc, pid), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(proc, pid, "cmdline"), []byte(cmdline), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := filepath.Join(bin, "log")
+	if err := os.WriteFile(filepath.Join(bin, "kill"), []byte("#!/bin/sh\necho \"kill $*\" >> \""+log+"\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		pid    string
+		killed bool
+	}{{"100", true}, {"200", false}, {"300", false}, {"400", false}, {"999", false}} {
+		_ = os.Remove(log)
+		// kill is a shell builtin: the function stands in for it.
+		cmd := exec.Command("/bin/sh", "-c", "kill() { \""+filepath.Join(bin, "kill")+"\" \"$@\"; }; "+imsRestartCommand(proc, c.pid))
+		err := cmd.Run()
+		logged, _ := os.ReadFile(log)
+		if c.killed {
+			if err != nil || string(logged) != "kill "+c.pid+"\n" {
+				t.Errorf("pid %s: err=%v log=%q", c.pid, err, logged)
+			}
+			continue
+		}
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 3 || len(logged) != 0 {
+			t.Errorf("pid %s: want exit 3 and no kill, got err=%v log=%q", c.pid, err, logged)
 		}
 	}
 }

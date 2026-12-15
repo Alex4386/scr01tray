@@ -98,7 +98,7 @@ class CompanionService : Service() {
             runCatching { CompanionHost.stop() }
             Libscr01tray.setHost(null)
             // A call's codecs close as its session winds down, which can be after this.
-            AmrWbCodecs.closeAll()
+            AudioCodecs.closeAll()
         }
         super.onDestroy()
     }

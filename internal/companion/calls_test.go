@@ -5,6 +5,7 @@ package companion
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -202,6 +203,59 @@ func TestPlaceCallNoPrepareOffSA(t *testing.T) {
 	}
 }
 
+func TestPlaceCallRefusedWithoutVoLTEOnLTE(t *testing.T) {
+	r := newCallRig(t, func(f *fakeRadio) { f.imsOnNR = true })
+	saved := prepareMax
+	prepareMax = 200 * time.Millisecond
+	t.Cleanup(func() { prepareMax = saved })
+	var placed atomic.Int32
+	r.phone.onPlace = func(string) { placed.Add(1) }
+	err := <-r.place(t)
+	if status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != volteNotOnLTE {
+		t.Fatalf("want FailedPrecondition, got %v", err)
+	}
+	if placed.Load() != 0 {
+		t.Fatal("dialed without VoLTE")
+	}
+	if r.state() != pb.Call_STATE_IDLE || r.rig.power() != netmode.MaskAllR || r.rig.markerExists() {
+		t.Fatalf("state %v power %d marker %v", r.state(), r.rig.power(), r.rig.markerExists())
+	}
+}
+
+func TestPlaceCallNeedsVoiceSetupOnSA(t *testing.T) {
+	rig := newNetworkRig(t, time.Hour, nil, nil)
+	var placed atomic.Int32
+	p := &phone{onPlace: func(string) { placed.Add(1) }}
+	audio := &CallAudio{noRoot: true}
+	_, detail := audio.Ready()
+	server := startServer(t, Config{Calls: p, Network: rig.net, Policy: rig.policy, Audio: audio})
+	conn := dial(t, server, server.Fingerprint(), adminPassword)
+	_, err := conn.Client.PlaceCall(t.Context(), &pb.PlaceCallRequest{Number: "010-1234-5678"})
+	if detail == "" || status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != detail {
+		t.Fatalf("want the setup's detail, got %v", err)
+	}
+	if placed.Load() != 0 || rig.power() != netmode.MaskAllR || rig.saved() != 24 || rig.markerExists() {
+		t.Fatalf("placed %d power %d saved %d marker %v", placed.Load(), rig.power(), rig.saved(), rig.markerExists())
+	}
+	if call, _ := server.calls.now(); call.State != pb.Call_STATE_IDLE {
+		t.Fatalf("state %v", call.State)
+	}
+}
+
+func TestPlaceCallOffSAIgnoresVoiceSetup(t *testing.T) {
+	// Off 5G SA nothing moves: the call is Android's to place as it is.
+	rig := newNetworkRig(t, time.Hour, func(f *fakeRadio) { f.netType = "LTE" }, nil)
+	p := &phone{}
+	server := startServer(t, Config{Calls: p, Network: rig.net, Policy: rig.policy, Audio: &CallAudio{noRoot: true}})
+	p.onPlace = func(number string) {
+		server.SetCall(&pb.Call{State: pb.Call_STATE_ACTIVE, Number: number, SinceMs: time.Now().UnixMilli()})
+	}
+	conn := dial(t, server, server.Fingerprint(), adminPassword)
+	if _, err := conn.Client.PlaceCall(t.Context(), &pb.PlaceCallRequest{Number: "010-1234-5678"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func stuckPrepare(t *testing.T) *callRig {
 	t.Helper()
 	r := newCallRig(t, func(f *fakeRadio) { f.stuck = true })
@@ -245,5 +299,27 @@ func TestRingingDuringPrepare(t *testing.T) {
 	}
 	if r.state() != pb.Call_STATE_RINGING || r.rig.power() != netmode.MaskLTE {
 		t.Fatalf("state %v power %d", r.state(), r.rig.power())
+	}
+}
+
+func TestVoiceSetupGate(t *testing.T) {
+	// Only the voice setup gates a call: call audio's own troubles don't.
+	cases := []struct {
+		name  string
+		audio *CallAudio
+		ok    bool
+	}{
+		{"first pass", &CallAudio{}, true},
+		{"helper failed", &CallAudio{helperErr: "exec failed", setupOK: true}, true},
+		{"audio failed", &CallAudio{failed: "Call audio failed", setupOK: true}, true},
+		{"codec", &CallAudio{testInfo: "AMR-WB codec unavailable: x", setupOK: true}, true},
+		{"switch unreadable", &CallAudio{setupInfo: imsNoSwitch}, true},
+		{"volte off", &CallAudio{setupInfo: "Samsung IMS has VoLTE turned off"}, false},
+		{"no root", &CallAudio{noRoot: true}, false},
+	}
+	for _, c := range cases {
+		if ok, detail := c.audio.VoiceSetup(); ok != c.ok || ok != (detail == "") {
+			t.Errorf("%s: %v %q", c.name, ok, detail)
+		}
 	}
 }

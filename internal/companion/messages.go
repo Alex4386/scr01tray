@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Alex4386/scr01tray/internal/android"
+	"github.com/Alex4386/scr01tray/internal/mms"
 	"github.com/Alex4386/scr01tray/internal/model"
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
 	"google.golang.org/grpc"
@@ -59,8 +60,12 @@ func (s *Server) messaging() (*Messaging, MessageHost, error) {
 }
 
 // decorate fills what Go derives: the delivery state, the number as people write
-// it, and the kind for rows that do not say.
+// it, and the kind for rows that do not say. MMS rows: mms.Decorate.
 func decorate(message *pb.SmsMessage) *pb.SmsMessage {
+	if message.Kind == pb.MessageKind_MESSAGE_KIND_MMS {
+		mms.Decorate(message, time.Now())
+		return message
+	}
 	if message.Kind == pb.MessageKind_MESSAGE_KIND_UNSPECIFIED {
 		message.Kind = pb.MessageKind_MESSAGE_KIND_SMS
 	}
@@ -80,8 +85,67 @@ func decorateConversation(c *pb.Conversation) *pb.Conversation {
 			c.DisplayAddresses[i] = model.FormatPhoneNumber(address)
 		}
 	}
+	if len(c.Addresses) > 1 {
+		c.Group = true
+	}
+	if c.Snippet == "" && c.HasAttachment {
+		c.Snippet = "Attachment"
+	}
 	return c
 }
+
+// Thumbnails go out with the rows a response or event carries, at most this much in
+// all: clients keep gRPC's 4 MiB limit. Parts over it ask GetMessagePart.
+const thumbnailBudget = 1 << 20
+
+// hostMessages is a HostMessagesRequest with MMS rows when MMS is served.
+func (s *Server) hostMessages(request *pb.HostMessagesRequest) *pb.HostMessagesRequest {
+	if s.config.MMS != nil {
+		request.IncludeMms = true
+	}
+	return request
+}
+
+// idHints are MMS rows said to have changed, newest last, as changes.hinted is for SMS.
+type idHints struct {
+	mu  sync.Mutex
+	ids []int64
+}
+
+func (h *idHints) add(ids []int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		for i, seen := range h.ids {
+			if seen == id {
+				h.ids = append(h.ids[:i], h.ids[i+1:]...)
+				break
+			}
+		}
+		h.ids = append(h.ids, id)
+	}
+	if extra := len(h.ids) - maxHinted; extra > 0 {
+		h.ids = append([]int64(nil), h.ids[extra:]...)
+	}
+}
+
+func (h *idHints) list() []int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]int64(nil), h.ids...)
+}
+
+// messagesChanged hints SMS and MMS rows and wakes the watchers.
+func (s *Server) messagesChanged(sms, mmsIDs []int64) {
+	s.mmsHints.add(mmsIDs)
+	s.MessagesChanged(sms...)
+}
+
+// MMSChanged says SMS or MMS rows changed (the MMS service's downloads and sends).
+func (s *Server) MMSChanged(sms, mmsIDs []int64) { s.messagesChanged(sms, mmsIDs) }
 
 func messageLimit(limit int32) int {
 	if limit <= 0 || limit > 500 {
@@ -105,9 +169,10 @@ func (s *Server) ListMessages(ctx context.Context, request *pb.ListMessagesReque
 	if err != nil {
 		return nil, err
 	}
-	messages, err := host.Messages(ctx, &pb.HostMessagesRequest{
+	messages, err := host.Messages(ctx, s.hostMessages(&pb.HostMessagesRequest{
 		Limit: int32(limit), ThreadId: request.ThreadId, BeforeDateMs: request.BeforeDateMs, AllBoxes: true,
-	})
+		IncludeThumbnails: s.config.MMS != nil, ThumbnailBudget: thumbnailBudget,
+	}))
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, err.Error())
 	}
@@ -192,36 +257,108 @@ func itoa(n int64) string {
 	return string(b[i:])
 }
 
-// messageState is what an UPDATED event follows: where it is, delivery, read.
+// messageState is what an UPDATED event follows: where it is, delivery, read, and
+// for MMS the download and the parts. thread and kind say what a DELETED event
+// carries.
 type messageState struct {
 	box       pb.MessageBox
 	rawStatus int32
 	read      bool
 	errorCode int32
+	mmsStatus int32
+	pending   bool
+	download  pb.MmsDownload
+	parts     int
+	thread    int64
 }
 
 func stateOf(m *pb.SmsMessage) messageState {
-	return messageState{box: m.Box, rawStatus: m.RawStatus, read: m.Read, errorCode: m.ErrorCode}
+	return messageState{
+		box: m.Box, rawStatus: m.RawStatus, read: m.Read, errorCode: m.ErrorCode, mmsStatus: m.MmsStatus,
+		pending: m.MmsPending, download: m.MmsDownload, parts: len(m.Parts), thread: m.ThreadId,
+	}
 }
 
-// readWindow is the newest rows plus the hinted ones, by key.
+// keyRow parses a message key back.
+func keyRow(key string) (pb.MessageKind, int64) {
+	kind, id, _ := strings.Cut(key, ":")
+	var n int64
+	for _, c := range id {
+		n = n*10 + int64(c-'0')
+	}
+	if kind == "mms" {
+		return pb.MessageKind_MESSAGE_KIND_MMS, n
+	}
+	return pb.MessageKind_MESSAGE_KIND_SMS, n
+}
+
+// window is one read: the rows by key, and the keys that were looked up by id
+// (hinted) without being found.
+type window struct {
+	rows   map[string]*pb.SmsMessage
+	newest map[string]bool
+	gone   map[string]bool
+}
+
+// readWindow is the newest rows plus the hinted ones, by key, without thumbnails.
 func (s *Server) readWindow(ctx context.Context, host MessageHost) (map[string]*pb.SmsMessage, error) {
-	newest, err := host.Messages(ctx, &pb.HostMessagesRequest{Limit: watchWindow, AllBoxes: true})
+	w, err := s.readWindowFull(ctx, host, nil)
 	if err != nil {
 		return nil, err
 	}
-	rows := map[string]*pb.SmsMessage{}
-	for _, m := range newest {
-		rows[messageKey(decorate(m))] = m
+	return w.rows, nil
+}
+
+// readWindowFull also looks up check (keys that left the newest window) by id, and
+// says which of them and of the hinted ones are gone.
+func (s *Server) readWindowFull(ctx context.Context, host MessageHost, check []string) (*window, error) {
+	newest, err := host.Messages(ctx, s.hostMessages(&pb.HostMessagesRequest{Limit: watchWindow, AllBoxes: true}))
+	if err != nil {
+		return nil, err
 	}
-	if ids := s.changes.hints(); len(ids) > 0 {
-		if hinted, err := host.Messages(ctx, &pb.HostMessagesRequest{Limit: int32(len(ids)), AllBoxes: true, Ids: ids}); err == nil {
+	w := &window{rows: map[string]*pb.SmsMessage{}, newest: map[string]bool{}, gone: map[string]bool{}}
+	for _, m := range newest {
+		key := messageKey(decorate(m))
+		w.rows[key] = m
+		w.newest[key] = true
+	}
+	smsIDs, mmsIDs := s.changes.hints(), s.mmsHints.list()
+	if s.config.MMS == nil {
+		mmsIDs = nil
+	}
+	for _, key := range check {
+		kind, id := keyRow(key)
+		if kind == pb.MessageKind_MESSAGE_KIND_MMS {
+			mmsIDs = append(mmsIDs, id)
+		} else {
+			smsIDs = append(smsIDs, id)
+		}
+	}
+	var asked []string
+	for _, id := range smsIDs {
+		asked = append(asked, "sms:"+itoa(id))
+	}
+	for _, id := range mmsIDs {
+		asked = append(asked, "mms:"+itoa(id))
+	}
+	if len(asked) > 0 {
+		request := s.hostMessages(&pb.HostMessagesRequest{Limit: int32(len(asked)), AllBoxes: true, Ids: smsIDs, MmsIds: mmsIDs})
+		hinted, err := host.Messages(ctx, request)
+		if err == nil {
+			found := map[string]bool{}
 			for _, m := range hinted {
-				rows[messageKey(decorate(m))] = m
+				key := messageKey(decorate(m))
+				w.rows[key] = m
+				found[key] = true
+			}
+			for _, key := range asked {
+				if !found[key] {
+					w.gone[key] = true
+				}
 			}
 		}
 	}
-	return rows, nil
+	return w, nil
 }
 
 func (s *Server) watchAllBoxes(stream grpc.ServerStreamingServer[pb.WatchMessagesResponse]) error {
@@ -231,20 +368,41 @@ func (s *Server) watchAllBoxes(stream grpc.ServerStreamingServer[pb.WatchMessage
 	}
 	ctx := stream.Context()
 	var seen map[string]messageState
+	// inWindow are the keys of the last read's newest rows: one that leaves it was
+	// usually pushed out by newer rows, and is looked up by id before it counts as gone.
+	inWindow := map[string]bool{}
 	ticker := time.NewTicker(messagesEvery)
 	defer ticker.Stop()
 	for {
 		changed := s.changes.messagesChanged()
-		rows, err := s.readWindow(ctx, host)
+		var check []string
+		if s.config.MMS != nil {
+			for key := range inWindow {
+				check = append(check, key)
+			}
+		}
+		w, err := s.readWindowFull(ctx, host, nil)
+		if err == nil && len(check) > 0 {
+			left := check[:0]
+			for _, key := range check {
+				if !w.newest[key] {
+					left = append(left, key)
+				}
+			}
+			if len(left) > 0 {
+				w, err = s.readWindowFull(ctx, host, left)
+			}
+		}
 		if err != nil {
 			return status.Error(codes.Unavailable, err.Error())
 		}
+		inWindow = w.newest
 		if seen == nil {
 			seen = map[string]messageState{}
-			for key, m := range rows {
+			for key, m := range w.rows {
 				seen[key] = stateOf(m)
 			}
-		} else if err := s.sendChanges(ctx, stream, host, rows, seen); err != nil {
+		} else if err := s.sendChanges(ctx, stream, host, w, seen); err != nil {
 			return err
 		}
 		select {
@@ -261,12 +419,25 @@ func (s *Server) watchAllBoxes(stream grpc.ServerStreamingServer[pb.WatchMessage
 
 // sendChanges sends ADDED for new rows and UPDATED for changed ones, oldest first.
 func (s *Server) sendChanges(ctx context.Context, stream grpc.ServerStreamingServer[pb.WatchMessagesResponse],
-	host MessageHost, rows map[string]*pb.SmsMessage, seen map[string]messageState) error {
+	host MessageHost, w *window, seen map[string]messageState) error {
 	type event struct {
 		message *pb.SmsMessage
 		kind    pb.MessageEvent
 	}
+	rows := w.rows
 	var events []event
+	// Rows that are gone: only those a watcher knew (MMS builds only send DELETED).
+	if s.config.MMS != nil {
+		for key := range w.gone {
+			was, known := seen[key]
+			if !known {
+				continue
+			}
+			kind, id := keyRow(key)
+			events = append(events, event{&pb.SmsMessage{Id: id, Kind: kind, ThreadId: was.thread}, pb.MessageEvent_MESSAGE_EVENT_DELETED})
+			delete(seen, key)
+		}
+	}
 	for key, m := range rows {
 		was, known := seen[key]
 		now := stateOf(m)
@@ -283,6 +454,13 @@ func (s *Server) sendChanges(ctx context.Context, stream grpc.ServerStreamingSer
 			return events[i].message.DateMs < events[j].message.DateMs
 		}
 		return events[i].message.Id < events[j].message.Id
+	})
+	s.withThumbnails(ctx, host, func(yield func(*pb.SmsMessage) *pb.SmsMessage) {
+		for i := range events {
+			if events[i].kind != pb.MessageEvent_MESSAGE_EVENT_DELETED {
+				events[i].message = yield(events[i].message)
+			}
+		}
 	})
 	conversations := map[int64]*pb.Conversation{}
 	for _, e := range events {
@@ -302,7 +480,7 @@ func (s *Server) sendChanges(ctx context.Context, stream grpc.ServerStreamingSer
 		}
 	}
 	// Keep the map from growing without end: forget what left the window.
-	if len(seen) > 4*watchWindow {
+	if len(seen) > 4*watchWindow+maxHinted {
 		for key := range seen {
 			if _, ok := rows[key]; !ok {
 				delete(seen, key)
@@ -328,13 +506,68 @@ func (s *Server) ListConversations(ctx context.Context, request *pb.ListConversa
 	return &pb.ListConversationsResponse{Conversations: list, State: m.State(ctx)}, nil
 }
 
+// withThumbnails reads MMS rows with images again with their thumbnails: each walks
+// the rows, and yield replaces one.
+func (s *Server) withThumbnails(ctx context.Context, host MessageHost, each func(yield func(*pb.SmsMessage) *pb.SmsMessage)) {
+	if s.config.MMS == nil {
+		return
+	}
+	var ids []int64
+	each(func(m *pb.SmsMessage) *pb.SmsMessage {
+		if m.Kind == pb.MessageKind_MESSAGE_KIND_MMS {
+			for _, p := range m.Parts {
+				if strings.HasPrefix(strings.ToLower(p.ContentType), "image/") && len(p.Thumbnail) == 0 {
+					ids = append(ids, m.Id)
+					break
+				}
+			}
+		}
+		return m
+	})
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := host.Messages(ctx, &pb.HostMessagesRequest{
+		Limit: int32(len(ids)), AllBoxes: true, IncludeMms: true, MmsIds: ids,
+		IncludeThumbnails: true, ThumbnailBudget: thumbnailBudget,
+	})
+	if err != nil {
+		return
+	}
+	byID := map[int64]*pb.SmsMessage{}
+	for _, r := range rows {
+		if r.Kind == pb.MessageKind_MESSAGE_KIND_MMS {
+			byID[r.Id] = r
+		}
+	}
+	each(func(m *pb.SmsMessage) *pb.SmsMessage {
+		if r, ok := byID[m.Id]; ok && m.Kind == pb.MessageKind_MESSAGE_KIND_MMS {
+			return decorate(r)
+		}
+		return m
+	})
+}
+
+// wantsMMS says whether a send goes as MMS: attachments, a subject, several numbers,
+// a retry, or text over 10 SMS parts while MMS is available.
+func wantsMMS(request *pb.SendMessageRequest, state *pb.MessagingState) bool {
+	return len(request.Attachments) > 0 || strings.TrimSpace(request.Subject) != "" || len(request.To) > 1 ||
+		request.RetryId != 0 ||
+		(state.GetMms().GetAvailable() && model.MeasureSMS(request.Body, state.SmsFormat).TooLong)
+}
+
 func (s *Server) SendMessage(ctx context.Context, request *pb.SendMessageRequest) (*pb.SendMessageResponse, error) {
 	m, host, err := s.messaging()
 	if err != nil {
 		return nil, err
 	}
+	if s.config.MMS != nil {
+		if state := m.State(ctx); wantsMMS(request, state) {
+			return s.sendMMS(ctx, request, state)
+		}
+	}
 	if len(request.To) != 1 {
-		return nil, status.Error(codes.InvalidArgument, "Group messages need MMS, which comes later")
+		return nil, status.Error(codes.InvalidArgument, "Group messages need MMS, which this companion can't send")
 	}
 	number, err := model.NormalizeRecipient(request.To[0])
 	if err != nil {
@@ -369,6 +602,64 @@ func (s *Server) SendMessage(ctx context.Context, request *pb.SendMessageRequest
 		}
 	}
 	response, err := s.send(ctx, host, number, request.Body)
+	s.sends.finish(ref, first, response, err)
+	return response, err
+}
+
+// sendMMS checks and sends an MMS, with the same client_ref dedupe and shared limit
+// as SMS.
+func (s *Server) sendMMS(ctx context.Context, request *pb.SendMessageRequest, state *pb.MessagingState) (*pb.SendMessageResponse, error) {
+	service := s.config.MMS
+	out := &outgoingMMS{subject: strings.TrimSpace(request.Subject), text: request.Body, retryID: request.RetryId}
+	if request.RetryId == 0 {
+		to, err := model.NormalizeRecipients(request.To)
+		if err != nil {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+		out.to = to
+		if strings.TrimSpace(request.Body) == "" && len(request.Attachments) == 0 {
+			return nil, status.Error(codes.InvalidArgument, "Write a message")
+		}
+	}
+	if !state.GetMms().GetAvailable() {
+		detail := state.GetMms().GetDetail()
+		if detail == "" {
+			detail = "MMS isn't available on the SCR01"
+		}
+		return nil, status.Error(codes.FailedPrecondition, detail)
+	}
+	attachments, uploaded, err := service.attachments(uploadScope(ctx), request.Attachments)
+	if err != nil {
+		return nil, err
+	}
+	// Uploads are single-use: the client uploads again for every attempt, so a failed
+	// send must not keep its uploads holding the session's quota.
+	defer service.uploads.remove(uploaded...)
+	out.attachments = attachments
+
+	ref := strings.TrimSpace(request.ClientRef)
+	first, wait := s.sends.claim(ref)
+	if wait != nil {
+		select {
+		case <-wait.done:
+			if wait.err != nil {
+				return nil, wait.err
+			}
+			return proto.Clone(wait.response).(*pb.SendMessageResponse), nil
+		case <-ctx.Done():
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+	}
+	var response *pb.SendMessageResponse
+	if !s.sends.allow() {
+		err = status.Error(codes.ResourceExhausted, "Too many messages: wait a minute")
+	} else {
+		var message *pb.SmsMessage
+		message, err = service.Send(ctx, out)
+		if err == nil {
+			response = &pb.SendMessageResponse{Message: message, Parts: 1, Kind: pb.MessageKind_MESSAGE_KIND_MMS}
+		}
+	}
 	s.sends.finish(ref, first, response, err)
 	return response, err
 }
@@ -445,7 +736,7 @@ func (s *Server) send(ctx context.Context, host MessageHost, number, body string
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, err.Error())
 	}
-	response := &pb.SendMessageResponse{Parts: sent.Parts}
+	response := &pb.SendMessageResponse{Parts: sent.Parts, Kind: pb.MessageKind_MESSAGE_KIND_SMS}
 	if sent.Id != 0 {
 		if rows, err := host.Messages(ctx, &pb.HostMessagesRequest{Limit: 1, AllBoxes: true, Ids: []int64{sent.Id}}); err == nil && len(rows) > 0 {
 			response.Message = decorate(rows[0])
@@ -467,17 +758,31 @@ func (s *Server) MarkRead(ctx context.Context, request *pb.MarkReadRequest) (*pb
 	if err != nil {
 		return nil, err
 	}
-	if request.ThreadId == 0 && len(request.Ids) == 0 {
+	if request.ThreadId == 0 && len(request.Ids) == 0 && len(request.MmsIds) == 0 {
 		return nil, status.Error(codes.InvalidArgument, "no messages")
 	}
 	if m.State(ctx).Mode != pb.MessagingMode_MESSAGING_MODE_COMPANION {
 		return nil, status.Error(codes.FailedPrecondition, "Only the SMS app can mark messages read")
 	}
-	updated, err := host.MarkRead(ctx, request.ThreadId, request.Ids)
-	if err != nil {
-		return nil, status.Error(codes.Unavailable, err.Error())
+	updated := 0
+	if request.ThreadId != 0 || len(request.Ids) > 0 {
+		n, err := host.MarkRead(ctx, request.ThreadId, request.Ids)
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, err.Error())
+		}
+		updated += n
 	}
-	s.MessagesChanged(request.Ids...)
+	if len(request.MmsIds) > 0 {
+		if s.config.MMS == nil {
+			return nil, status.Error(codes.FailedPrecondition, needsNewerCompanion)
+		}
+		n, err := s.config.MMS.cfg.Host.MarkReadMMS(ctx, request.MmsIds)
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, err.Error())
+		}
+		updated += n
+	}
+	s.messagesChanged(request.Ids, request.MmsIds)
 	return &pb.MarkReadResponse{Updated: int32(updated)}, nil
 }
 

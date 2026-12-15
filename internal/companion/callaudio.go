@@ -9,6 +9,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -23,10 +24,15 @@ import (
 
 // What Ready says while call audio is not there.
 const (
-	needsRoot      = "Needs root: allow the companion in KernelSU"
-	waitingForCall = "Waiting for the call to end"
-	nextCall       = "Call audio starts with the next call"
-	settingUp      = "Setting up call audio"
+	needsRoot = "Needs root: allow the companion in KernelSU"
+	// What call audio says without root: the clients show it as it is.
+	noRootVoLTE      = "No root: VoLTE setup not applied. Grant root to SCR01 Tray Companion in KernelSU."
+	noRootBuildVoLTE = "No root in this build: VoLTE setup not applied. Install the companion's root build."
+	waitingForCall   = "Waiting for the call to end"
+	// callAudioNotRunning: a root build whose call audio engine is not started.
+	callAudioNotRunning = "Call audio is not running"
+	nextCall            = "Call audio starts with the next call"
+	settingUp           = "Setting up call audio"
 )
 
 // Call audio timing; variables so tests can shorten them.
@@ -62,17 +68,28 @@ type AudioConfig struct {
 	StartHelper func(ctx context.Context, helper string) (*rtprelay.Client, error)
 	// Every is how often the engine checks itself when nothing happens: 60 s.
 	Every time.Duration
+	// VoLTESetup says whether VoLTE Calls is on (CallPolicy.volte_setup). Off: the
+	// voice setup is only checked, never applied. Nil means on.
+	VoLTESetup func() bool
 }
 
 // CallAudio is the call audio engine: the voice helper, setting up the SCR01, and a
 // voice.Session for each call it can take. It outlives servers.
 type CallAudio struct {
-	cfg     AudioConfig
-	setup   *voiceSetup
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wake    chan struct{}
-	stopped chan struct{}
+	cfg   AudioConfig
+	setup *voiceSetup
+	// setupLock (one slot) is held by a pass's voice setup and by ReregisterIms, so
+	// the two never run together.
+	setupLock chan struct{}
+	// reregistering: a ReregisterIms runs.
+	reregistering atomic.Bool
+	// lastIMSRestart and lastPhoneRestart are when ReregisterIms last restarted
+	// Samsung IMS and the phone process. Held under setupLock.
+	lastIMSRestart, lastPhoneRestart time.Time
+	ctx                              context.Context
+	cancel                           context.CancelFunc
+	wake                             chan struct{}
+	stopped                          chan struct{}
 
 	mu        sync.Mutex
 	call      *pb.Call
@@ -86,8 +103,12 @@ type CallAudio struct {
 	testInfo  string
 	keepalive *voice.Frame
 	failed    string
-	// lastPass is the last pass's result as logged: only changes are logged.
-	lastPass string
+	// lastPass, lastSetup, lastProbe and lastRoot are what was logged last: only
+	// changes are logged.
+	lastPass  string
+	lastSetup string
+	lastProbe string
+	lastRoot  string
 	// noMediaLogged: why media did not start was logged for this call.
 	noMediaLogged bool
 	imsChanged    bool
@@ -102,6 +123,10 @@ type CallAudio struct {
 	preparing bool
 	// waiting counts joins blocked on a ringing call.
 	waiting int
+	// volteOff: VoLTE Calls was off at the last PolicyChanged.
+	volteOff bool
+	// passOff: the last pass only checked (VoLTE Calls off). Only pass uses it.
+	passOff bool
 }
 
 // voiceHelper is one run of the helper.
@@ -133,9 +158,7 @@ func NewCallAudio(cfg AudioConfig) *CallAudio {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &CallAudio{
-		cfg: cfg,
-		setup: &voiceSetup{shell: cfg.Shell, overlayAPK: cfg.OverlayAPK,
-			smsOverlayAPK: cfg.SMSOverlayAPK, wantSMS: cfg.WantSMS},
+		cfg:     cfg,
 		ctx:     ctx,
 		cancel:  cancel,
 		wake:    make(chan struct{}, 1),
@@ -143,10 +166,104 @@ func NewCallAudio(cfg AudioConfig) *CallAudio {
 		call:    &pb.Call{State: pb.Call_STATE_IDLE},
 		started: make(chan struct{}),
 		changed: make(chan struct{}),
+
+		setupLock: make(chan struct{}, 1),
 	}
+	a.volteOff = !a.volteSetupOn()
+	a.setup = &voiceSetup{shell: a.watchProbe(cfg.Shell), overlayAPK: cfg.OverlayAPK,
+		smsOverlayAPK: cfg.SMSOverlayAPK, wantSMS: cfg.WantSMS}
 	go a.supervise()
 	return a
 }
+
+// watchProbe logs what each voice probe found when it differs from the last one.
+func (a *CallAudio) watchProbe(shell Shell) Shell {
+	return func(ctx context.Context, command string) (string, error) {
+		output, err := shell(ctx, command)
+		if command == voice.ProbeCommand && (err == nil || output != "") {
+			a.logChange(&a.lastProbe, "call audio: probe "+probeLine(voice.ParseProbe(output)))
+		}
+		return output, err
+	}
+}
+
+// probeLine is a probe in one line: switches, overlay and registration, no IDs.
+func probeLine(p voice.Probe) string {
+	return fmt.Sprintf("overlay=%t variant=%s smscap=%t ims=%t volte=%t imsRunning=%t registered=%t",
+		p.VoiceCapable, overlayVariant(p.BoundSHA), p.SMSCapable, p.IMSEnabled, p.VoLTEEnabled,
+		p.IMSPid != "", p.Registered)
+}
+
+func overlayVariant(sha string) string {
+	switch sha {
+	case "":
+		return "unknown"
+	case voice.StockCinnamonSHA:
+		return "stock"
+	case voice.OurCinnamonSHA:
+		return "ours"
+	case voice.OurSMSCinnamonSHA:
+		return "ours-sms"
+	}
+	return "other"
+}
+
+// logChange logs line when it differs from *last.
+func (a *CallAudio) logChange(last *string, line string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if *last != line {
+		*last = line
+		log.Print(line)
+	}
+}
+
+// noRootDetail is why call audio is off without root.
+func noRootDetail() string {
+	if !rootBuild {
+		return noRootBuildVoLTE
+	}
+	return noRootVoLTE
+}
+
+// NoCallAudioDetail is why there is no call audio engine at all: a build without
+// root, or (root build) one not started.
+func NoCallAudioDetail() string {
+	if !rootBuild {
+		return noRootBuildVoLTE
+	}
+	return callAudioNotRunning
+}
+
+// volteSetupOn says whether VoLTE Calls is on.
+func (a *CallAudio) volteSetupOn() bool {
+	return a.cfg.VoLTESetup == nil || a.cfg.VoLTESetup()
+}
+
+// PolicyChanged is called after the call policy changes. When VoLTE Calls was turned
+// on, the setup runs at once; turned off, the next pass only checks.
+func (a *CallAudio) PolicyChanged() {
+	on := a.volteSetupOn()
+	a.mu.Lock()
+	changed := a.volteOff == on
+	a.volteOff = !on
+	a.mu.Unlock()
+	if changed {
+		a.Recheck()
+	}
+}
+
+// lockSetup waits for the voice setup's slot; false when ctx ends first.
+func (a *CallAudio) lockSetup(ctx context.Context) bool {
+	select {
+	case a.setupLock <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (a *CallAudio) unlockSetup() { <-a.setupLock }
 
 // Recheck runs a pass soon, e.g. once root is granted.
 func (a *CallAudio) Recheck() {
@@ -181,10 +298,27 @@ func (a *CallAudio) Ready() (bool, string) {
 	return a.readyLocked()
 }
 
+// VoiceSetup says whether the voice setup (overlay, Samsung IMS's switches) is done,
+// or why not: the gate for moving to LTE for a call. Unlike Ready it ignores the
+// call audio bridge (helper, codec, arming), which only the Mac's audio needs.
+// Before the first pass, and when the switch file can't be read, it says ready:
+// the wait for VoLTE on LTE is the real gate then.
+func (a *CallAudio) VoiceSetup() (bool, string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case a.noRoot:
+		return false, noRootDetail()
+	case a.setupOK, a.setupInfo == "", a.setupInfo == imsNoSwitch:
+		return true, ""
+	}
+	return false, a.setupInfo
+}
+
 func (a *CallAudio) readyLocked() (bool, string) {
 	switch {
 	case a.noRoot:
-		return false, needsRoot
+		return false, noRootDetail()
 	case a.helper == nil && a.helperErr != "":
 		return false, "Voice helper: " + a.helperErr
 	case a.helper == nil:
@@ -456,6 +590,7 @@ func (a *CallAudio) supervise() {
 func (a *CallAudio) pass() {
 	ctx := a.ctx
 	if !a.cfg.Root(ctx) {
+		a.logChange(&a.lastRoot, "call audio: no root: VoLTE setup not applied")
 		a.mu.Lock()
 		a.noRoot = true
 		if busy(a.call) {
@@ -474,6 +609,7 @@ func (a *CallAudio) pass() {
 	}
 	// Without the helper (it failed to start, or waits for its retry) the device
 	// steps still run: Enable SMS, and turning it off, must not depend on it.
+	a.logChange(&a.lastRoot, "call audio: root ok")
 	h := a.ensureHelper(ctx)
 	if !a.idle() {
 		return
@@ -491,15 +627,33 @@ func (a *CallAudio) pass() {
 		a.mu.Unlock()
 	}
 
-	ok, info := a.setup.run(ctx, a.idle)
+	if !a.lockSetup(ctx) {
+		return
+	}
+	on := a.volteSetupOn()
+	var ok bool
+	var info string
+	if on {
+		if a.passOff {
+			a.setup.resume()
+		}
+		ok, info = a.setup.run(ctx, a.idle)
+	} else {
+		// VoLTE Calls is off: look, change nothing, undo nothing.
+		ok, info = a.setup.check(ctx)
+	}
+	a.passOff = !on
 	if info == waitingForCall {
+		a.unlockSetup()
 		// A call came during the setup: what the last pass found still holds, so
 		// the call is not taken for one without call audio.
 		return
 	}
-	if kick && a.idle() {
+	if on && kick && a.idle() {
 		a.setup.kick(ctx)
 	}
+	a.unlockSetup()
+	a.logChange(&a.lastSetup, fmt.Sprintf("call audio: setup ok=%t info=%q helper=%t", ok, info, h != nil))
 	a.mu.Lock()
 	a.setupOK, a.setupInfo = ok, info
 	tested := a.testOK
@@ -523,7 +677,7 @@ func (a *CallAudio) pass() {
 
 	a.mu.Lock()
 	tested, keepalive, armed, alive := a.testOK, a.keepalive, h.armed, a.helper == h
-	if line := fmt.Sprintf("call audio: setup ok=%t info=%q tested=%t armed=%t", ok, info, tested, armed); line != a.lastPass {
+	if line := fmt.Sprintf("call audio: tested=%t armed=%t", tested, armed); line != a.lastPass {
 		a.lastPass = line
 		log.Print(line)
 	}
@@ -544,10 +698,17 @@ func (a *CallAudio) pass() {
 }
 
 // afterSetup runs the SMS steps (Messaging.AfterSetup) while idle.
+// They hold the setup's slot: they can restart Samsung IMS or the phone process, so
+// they never run together with ReregisterIms.
 func (a *CallAudio) afterSetup(ctx context.Context, voiceOK bool) {
-	if a.cfg.AfterSetup != nil && a.idle() {
-		a.cfg.AfterSetup(ctx, a.idle, voiceOK, a.setup.smsDetail)
+	if a.cfg.AfterSetup == nil || !a.idle() {
+		return
 	}
+	if !a.lockSetup(ctx) {
+		return
+	}
+	defer a.unlockSetup()
+	a.cfg.AfterSetup(ctx, a.idle, voiceOK, a.setup.smsDetail)
 }
 
 // ensureHelper starts the helper when none runs, at most once per helperRetry, and
@@ -741,3 +902,121 @@ var errnoNames = map[syscall.Errno]string{
 	syscall.EPIPE: "EPIPE", syscall.EBADF: "EBADF", syscall.EIO: "EIO", syscall.EAGAIN: "EAGAIN",
 	syscall.EINVAL: "EINVAL", syscall.ENOSPC: "ENOSPC",
 }
+
+// SIPLeg is a SIP call's hold on the VoLTE call's audio (voice.IMSPort for its bridge).
+type SIPLeg interface {
+	voice.IMSPort
+	// Connect sends the call's downlink (packets, and PCM while the PCM path is on)
+	// to the bridge.
+	Connect(b *voice.Bridge)
+	// Detach lets go of the call's audio.
+	Detach()
+	// Ended is closed when the call's audio ends.
+	Ended() <-chan struct{}
+}
+
+// sipLeg is the SIP leg on a callSession. Its fields are guarded by the session's mu.
+type sipLeg struct {
+	cs      *callSession
+	input   *voice.MixerInput
+	bridge  *voice.Bridge
+	pcmOn   bool
+	ended   chan struct{}
+	endOnce sync.Once
+}
+
+// AttachSIP waits for the call's media (until ctx ends) and attaches a SIP leg. It
+// does not count as a waiting join (auto-answer reads Waiting as a client listening),
+// and only one SIP leg is attached at a time.
+func (a *CallAudio) AttachSIP(ctx context.Context) (SIPLeg, error) {
+	for {
+		a.mu.Lock()
+		if cs := a.session; cs != nil {
+			a.mu.Unlock()
+			return cs.attachSIP()
+		}
+		ready, detail := a.readyLocked()
+		started, changed := a.started, a.changed
+		a.mu.Unlock()
+		if !ready {
+			return nil, status.Error(codes.FailedPrecondition, detail)
+		}
+		select {
+		case <-started:
+		case <-changed:
+		case <-ctx.Done():
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+	}
+}
+
+func (cs *callSession) attachSIP() (SIPLeg, error) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.ended {
+		return nil, errCallEnded
+	}
+	if cs.sip != nil {
+		return nil, status.Error(codes.FailedPrecondition, "a SIP leg is already attached")
+	}
+	leg := &sipLeg{cs: cs, input: cs.mixer.Input(), ended: make(chan struct{})}
+	cs.sip = leg
+	return leg, nil
+}
+
+func (l *sipLeg) Format() voice.PayloadFormat { return l.cs.session.Format() }
+
+func (l *sipLeg) SetPCM(on bool) {
+	cs := l.cs
+	cs.mu.Lock()
+	if cs.sip != l {
+		cs.mu.Unlock()
+		return
+	}
+	l.pcmOn = on
+	listening := cs.listeningLocked()
+	cs.mu.Unlock()
+	cs.session.SetListening(listening)
+}
+
+func (l *sipLeg) WritePCM(pcm []byte) { l.input.Write(pcm) }
+
+func (l *sipLeg) QueueUplink(payload []byte) { l.cs.session.QueueUplink(payload) }
+
+func (l *sipLeg) Clients() int {
+	l.cs.mu.Lock()
+	defer l.cs.mu.Unlock()
+	return len(l.cs.listeners)
+}
+
+func (l *sipLeg) Connect(b *voice.Bridge) {
+	cs := l.cs
+	cs.mu.Lock()
+	attached := cs.sip == l
+	if attached {
+		l.bridge = b
+	}
+	cs.mu.Unlock()
+	if attached {
+		cs.session.SetTap(b.Tap)
+	}
+}
+
+func (l *sipLeg) Detach() {
+	cs := l.cs
+	l.input.Close()
+	cs.mu.Lock()
+	mine := cs.sip == l
+	if mine {
+		cs.sip = nil
+	}
+	listening := cs.listeningLocked()
+	cs.mu.Unlock()
+	if mine {
+		cs.session.SetTap(nil)
+		cs.session.SetListening(listening)
+	}
+	l.endOnce.Do(func() { close(l.ended) })
+}
+
+func (l *sipLeg) Ended() <-chan struct{} { return l.ended }

@@ -376,6 +376,35 @@ func init() {
 		}
 		return client.SetCallPolicy(ctx, &pb.SetCallPolicyRequest{Policy: request.CallPolicy})
 	}
+	handlers["companion.reregisterIms"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.ReregisterIms(ctx, &pb.ReregisterImsRequest{RestartPhone: request.RestartPhone})
+	}
+	// The companion's SIP service.
+	handlers["companion.sip"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		_, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.GetSip(ctx, &pb.GetSipRequest{})
+	}
+	handlers["companion.setSip"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.SetSip(ctx, &pb.SetSipRequest{Settings: request.SipSettings})
+	}
+	handlers["companion.removeSipRegistration"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.RemoveSipRegistration(ctx, &pb.RemoveSipRegistrationRequest{Id: request.SipRegistrationId})
+	}
 	// Text messages (the companion as the SMS app).
 	handlers["companion.messaging"] = func(ctx context.Context, data []byte) (proto.Message, error) {
 		_, client, err := companionRequest(data)
@@ -412,14 +441,45 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		return client.SendMessage(ctx, &pb.SendMessageRequest{To: request.To, Body: request.Body, ClientRef: request.ClientRef})
+		attachments, err := uploadLarge(ctx, client, request.Attachments)
+		if err != nil {
+			return nil, err
+		}
+		return client.SendMessage(ctx, &pb.SendMessageRequest{
+			To: request.To, Body: request.Body, ClientRef: request.ClientRef,
+			Attachments: attachments, Subject: request.Subject, RetryId: request.RetryId,
+		})
+	}
+	// One MMS part, joined from its chunks (or its thumbnail).
+	handlers["companion.messagePart"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return messagePart(ctx, client, &pb.GetMessagePartRequest{
+			MessageId: request.MessageId, PartId: request.PartId, Thumbnail: request.Thumbnail,
+		})
+	}
+	handlers["companion.downloadMessage"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.DownloadMessage(ctx, &pb.DownloadMessageRequest{Id: request.MessageId})
+	}
+	handlers["companion.deleteMessages"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request, client, err := companionRequest(data)
+		if err != nil {
+			return nil, err
+		}
+		return client.DeleteMessages(ctx, &pb.DeleteMessagesRequest{Keys: request.MessageKeys, ThreadId: request.ThreadId})
 	}
 	handlers["companion.markRead"] = func(ctx context.Context, data []byte) (proto.Message, error) {
 		request, client, err := companionRequest(data)
 		if err != nil {
 			return nil, err
 		}
-		return client.MarkRead(ctx, &pb.MarkReadRequest{ThreadId: request.ThreadId, Ids: request.MessageIds})
+		return client.MarkRead(ctx, &pb.MarkReadRequest{ThreadId: request.ThreadId, Ids: request.MessageIds, MmsIds: request.MmsIds})
 	}
 	// Every box's changes: WatchMessagesResponse messages (event, message, conversation).
 	streams["companion.watchMessageEvents"] = func(ctx context.Context, data []byte, s *Stream) error {

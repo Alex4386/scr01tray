@@ -96,6 +96,12 @@ To send and receive texts, the companion must be the SCR01's SMS app:
 
 Turning it off undoes each change. Details: [docs/text-messages.md](docs/text-messages.md).
 
+MMS (pictures, group messages, subjects) also needs the companion as the SMS app:
+
+- Received MMS download by themselves unless **Download MMS Automatically** is off in **Settings › Companion**; then each one shows a Download button. Either way the SCR01 answers the carrier's notification, as phones do.
+- Photos are made smaller on the Mac or iPhone before sending to fit the carrier's limit (1 MB on LG U+). Up to 5 attachments and 20 recipients.
+- If MMS does not work, **Set Up MMS APN** (off by default, needs root and Enable SMS) adds MMS to the SCR01's APN. Turning it off puts the APN back. The SCR01's internet may pause for a few seconds either way.
+
 ### Calls
 
 Calls on the SCR01 show on the Mac as a banner at the top right. On iPhone and iPad they ring through CallKit, like phone calls.
@@ -107,6 +113,18 @@ Calls on the SCR01 show on the Mac as a banner at the top right. On iPhone and i
 - Signing a device out on the companion's screen also stops its call alerts.
 - Where CallKit is not available (mainland China), iPhone and iPad show a card and a notification while the app runs instead.
 - **Settings › Companion › Calls** has **Answer Automatically** (off by default) and its delay. The SCR01 answers only while a Mac, iPhone or iPad that can play call audio is connected, and that device takes the audio.
+- **VoLTE Calls** (**Settings › Companion › Calls** and the companion's screen, on by default, needs root) sets up VoLTE on the SCR01 and keeps it applied; turning it off stops keeping it without undoing anything. **IMS** shows whether the SCR01 is registered for VoLTE, and **Re-register** makes it register again while no call is up.
+
+### SIP
+
+**Settings › Companion › SIP** (off by default, needs the companion with root and call audio) lets softphones and PBXs on the SCR01's Wi‑Fi make and take calls through its SIM.
+
+- Softphones register to the SCR01 with a username and password; or the SCR01 registers to a PBX as a trunk.
+- Codecs, in the order offered: AMR-WB (the VoLTE call's own HD Voice codec, passed through unchanged), EVS (only when the call itself is EVS), Opus and G.722 (wideband, transcoded on the SCR01), then G.711. The order can be changed.
+- One call at a time. Emergency, premium-rate and service numbers are refused; international calls only when allowed; 10 calls an hour by default.
+- Anyone who signs in can make calls on your SIM's account, and SIP and its audio are not encrypted. Keep it on the Wi‑Fi, use a strong password, and turn on **Allow SIP from Anywhere** only with allowed sources set.
+
+Details: [docs/ai/sip-trunk.md](docs/ai/sip-trunk.md).
 
 ### Cellular network
 

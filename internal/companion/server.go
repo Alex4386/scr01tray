@@ -71,6 +71,10 @@ type Config struct {
 	Messaging *Messaging
 	// Push is the call push sender, which outlives a server. Nil means none.
 	Push *PushSender
+	// MMS is the MMS service, which outlives a server. Nil: no MMS RPCs, SMS only.
+	MMS *MMS
+	// SIP is the SIP service, which outlives a server. Nil: no SIP RPCs.
+	SIP *SIP
 	// Remote listens on every interface ([::]:Port, IPv4 and IPv6) instead of the
 	// Wi‑Fi side: the companion app's "Allow remote connections".
 	Remote bool
@@ -94,6 +98,7 @@ type Server struct {
 	clients     *clientStates
 	autoAnswer  *autoAnswer
 	sends       sends
+	mmsHints    idHints
 	unsubscribe func()
 }
 
@@ -268,8 +273,8 @@ func (s *Server) GetCapabilities(ctx context.Context, request *pb.GetCapabilitie
 	callAudio, callAudioDetail := false, ""
 	if s.config.Audio != nil {
 		callAudio, callAudioDetail = s.config.Audio.Ready()
-	} else if !rootBuild {
-		callAudioDetail = "Needs the companion's root build"
+	} else {
+		callAudioDetail = NoCallAudioDetail()
 	}
 	networkMode, networkDetail := false, networkUnavailable()
 	if s.config.Network != nil {
@@ -296,6 +301,14 @@ func (s *Server) GetCapabilities(ctx context.Context, request *pb.GetCapabilitie
 		RemoteAccess:      s.Remote(),
 		CallPush:          s.config.Push != nil,
 		ClientState:       true,
+		Mms:               s.config.MMS != nil,
+		Sip:               s.config.SIP != nil,
+		ImsReregister:     s.config.Audio != nil && s.config.Policy != nil,
+	}
+	if s.config.Audio != nil {
+		if ready, detail := s.config.Audio.VoiceSetup(); !ready {
+			capabilities.VoiceSetupDetail = detail
+		}
 	}
 	if m, _, err := s.messaging(); err == nil {
 		state := m.State(ctx)

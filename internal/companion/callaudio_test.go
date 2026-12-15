@@ -149,13 +149,13 @@ func shortTimes(t *testing.T) {
 	t.Cleanup(func() { firstPass, helperRetry, helloWait, joinWait = saved[0], saved[1], saved[2], saved[3] })
 }
 
-func newEngine(t *testing.T, armedAtStart bool, seed *pb.Call) *engine {
+func newEngine(t *testing.T, armedAtStart bool, seed *pb.Call, options ...func(*AudioConfig)) *engine {
 	t.Helper()
 	shortTimes(t)
 	e := &engine{root: &atomic.Bool{}, log: &journal{}, shell: &journal{}}
 	e.root.Store(true)
 	e.helper = &fakeVoiceHelper{journal: e.log, armedAtStart: armedAtStart, ready: make(chan struct{})}
-	e.audio = NewCallAudio(AudioConfig{
+	cfg := AudioConfig{
 		Codecs: fakeAudioCodecs{journal: e.log},
 		Helper: "libscr01pty.so",
 		Shell: func(_ context.Context, command string) (string, error) {
@@ -168,7 +168,11 @@ func newEngine(t *testing.T, armedAtStart bool, seed *pb.Call) *engine {
 		Root:        func(context.Context) bool { return e.root.Load() },
 		StartHelper: e.helper.start,
 		Every:       time.Hour,
-	})
+	}
+	for _, option := range options {
+		option(&cfg)
+	}
+	e.audio = NewCallAudio(cfg)
 	if seed != nil {
 		e.audio.SetCall(seed)
 	}
@@ -256,7 +260,7 @@ func TestCallAudioRootLost(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("helper not closed")
 	}
-	if ok, detail := e.audio.Ready(); ok || detail != needsRoot {
+	if ok, detail := e.audio.Ready(); ok || detail != noRootDetail() {
 		t.Fatalf("%v %q", ok, detail)
 	}
 }
@@ -335,7 +339,7 @@ func TestCallAudioStream(t *testing.T) {
 func TestCallAudioNotReady(t *testing.T) {
 	e := newEngine(t, false, nil)
 	e.root.Store(false)
-	waitFor(t, "no root", func() bool { _, detail := e.audio.Ready(); return detail == needsRoot })
+	waitFor(t, "no root", func() bool { _, detail := e.audio.Ready(); return detail == noRootDetail() })
 	for _, audio := range []*CallAudio{e.audio, nil} {
 		server := startWithAudio(t, audio)
 		conn := dial(t, server, server.Fingerprint(), adminPassword)
@@ -347,7 +351,7 @@ func TestCallAudioNotReady(t *testing.T) {
 		if status.Code(err) != codes.FailedPrecondition {
 			t.Fatalf("want FailedPrecondition, got %v", err)
 		}
-		if audio != nil && !strings.Contains(err.Error(), "KernelSU") {
+		if audio != nil && !strings.Contains(err.Error(), "VoLTE setup not applied") {
 			t.Errorf("detail: %v", err)
 		}
 	}
@@ -590,5 +594,37 @@ func TestCallAudioRunsTheSMSStepsWithoutTheHelper(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the SMS steps did not run")
+	}
+}
+
+func TestNoRootDetailSaysVoLTE(t *testing.T) {
+	detail := noRootDetail()
+	if !strings.Contains(detail, "VoLTE setup not applied") {
+		t.Fatalf("detail = %q", detail)
+	}
+	if rootBuild && !strings.Contains(detail, "KernelSU") {
+		t.Fatalf("root build detail = %q", detail)
+	}
+}
+
+func TestProbeLine(t *testing.T) {
+	got := probeLine(voice.ParseProbe(readyProbe + "cinsha=" + voice.OurSMSCinnamonSHA + "\nsmscap=true\n"))
+	want := "overlay=true variant=ours-sms smscap=true ims=true volte=true imsRunning=true registered=true"
+	if got != want {
+		t.Fatalf("probeLine = %q, want %q", got, want)
+	}
+	if got := probeLine(voice.Probe{}); got != "overlay=false variant=unknown smscap=false ims=false volte=false imsRunning=false registered=false" {
+		t.Fatalf("empty probeLine = %q", got)
+	}
+	if strings.Contains(got, "100") {
+		t.Fatalf("probeLine has the IMS pid: %q", got)
+	}
+	for sha, want := range map[string]string{
+		voice.StockCinnamonSHA: "stock", voice.OurCinnamonSHA: "ours",
+		voice.OurSMSCinnamonSHA: "ours-sms", strings.Repeat("0", 64): "other",
+	} {
+		if got := overlayVariant(sha); got != want {
+			t.Errorf("overlayVariant(%s) = %q, want %q", sha[:8], got, want)
+		}
 	}
 }

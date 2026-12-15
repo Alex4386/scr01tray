@@ -123,6 +123,20 @@
             android:name=".sms.DeliveredReceiver"
             android:exported="false" />
 
+        <!-- Android's MMS service's results for a send or download: only this app's
+             PendingIntents reach it. -->
+        <receiver
+            android:name=".sms.MmsResultReceiver"
+            android:exported="false" />
+
+        <!-- The MMS PDU files, handed to Android's MMS service: not exported, only the
+             per-request grants SmsManager makes reach them. -->
+        <provider
+            android:name=".sms.MmsFiles"
+            android:authorities="${applicationId}.mms"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name=".CompanionService"
             android:exported="true"

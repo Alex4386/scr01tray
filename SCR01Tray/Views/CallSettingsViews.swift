@@ -114,6 +114,7 @@ struct CallPolicySection: View {
     #endif
 
     @State private var error: String?
+    @State private var confirmsPhoneRestart = false
 
     private static let delays: [Int32] = [0, 1000, 3000, 5000, 10000]
 
@@ -131,6 +132,9 @@ struct CallPolicySection: View {
     private var policySection: some View {
         Section {
             if let policy = adb.callPolicy {
+                if servesVoLTESetup {
+                    volteRows(policy)
+                }
                 Toggle(isOn: binding(\.lteForOutgoingCalls)) {
                     Text("Use LTE for Outgoing Calls")
                     Text("On 5G SA the SCR01 moves to LTE before dialing, as calls on 5G SA drop.")
@@ -173,8 +177,91 @@ struct CallPolicySection: View {
             }
         } header: {
             Text("Calls")
+        } footer: {
+            if servesVoLTESetup {
+                Text("VoLTE Calls sets up VoLTE on the SCR01 as root and keeps it applied. Turning it off stops keeping it; nothing is undone. Enable SMS still applies its own steps.")
+            }
+        }
+        .confirmationDialog("Restart the Phone Service?", isPresented: $confirmsPhoneRestart, titleVisibility: .visible) {
+            Button("Restart Phone Service", role: .destructive) { reregister(restartPhone: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The SCR01 can't make or take calls or texts for up to a minute.")
         }
         .task { await adb.refreshCallPolicy() }
+    }
+
+    /// Whether the companion serves VoLTE Calls and Re-register (Capabilities.ims_reregister).
+    private var servesVoLTESetup: Bool { adb.companionCapabilities?.imsReregister == true }
+
+    @ViewBuilder
+    private func volteRows(_ policy: Scr01_V1_CallPolicy) -> some View {
+        let isOn = !policy.hasVolteSetup || policy.volteSetup
+        Toggle("VoLTE Calls", isOn: Binding(
+            get: { isOn },
+            set: { on in
+                guard var changed = adb.callPolicy else { return }
+                changed.volteSetup = on
+                error = nil
+                adb.clearIMSReregistration()
+                Task { error = await adb.setCallPolicy(changed) }
+            }
+        ))
+        LabeledContent("IMS") {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(imsLabel)
+                if let detail = adb.companionCapabilities?.voiceSetupDetail, !detail.isEmpty,
+                   adb.network?.imsRegistered != true {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
+        HStack {
+            Button("Re-register") { reregister(restartPhone: false) }
+                .disabled(!canReregister(isOn))
+            if adb.isReregisteringIMS {
+                ProgressView().controlSize(.small)
+            }
+        }
+        if let reregistration = adb.imsReregistration {
+            Text(reregistration.detail)
+                .font(.caption)
+                .foregroundStyle(reregistration.registered ? Color.secondary : SCRTheme.critical)
+                .textSelection(.enabled)
+            // Only once a Re-register restarted Samsung IMS and IMS still didn't register.
+            if reregistration.canRestartPhone {
+                Button("Restart Phone Service…") { confirmsPhoneRestart = true }
+                    .disabled(!canReregister(isOn))
+            }
+        }
+    }
+
+    private var imsLabel: String {
+        guard let network = adb.network, network.imsKnown || network.imsRegistered else {
+            return String(localized: "Unknown")
+        }
+        guard network.imsRegistered else { return String(localized: "Not registered") }
+        switch network.imsAccess {
+        case .nrSa, .nrNsa:
+            return String(localized: "Registered · 5G")
+        case .lte, .lteCa:
+            return String(localized: "Registered · LTE")
+        default:
+            return String(localized: "Registered")
+        }
+    }
+
+    /// Re-register needs root, VoLTE Calls on and no call.
+    private func canReregister(_ volteOn: Bool) -> Bool {
+        volteOn && !adb.isReregisteringIMS && adb.call == nil && adb.companionCapabilities?.root == true
+    }
+
+    private func reregister(restartPhone: Bool) {
+        error = nil
+        Task { await adb.reregisterIMS(restartPhone: restartPhone) }
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<Scr01_V1_CallPolicy, Value>) -> Binding<Value> {

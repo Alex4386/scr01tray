@@ -85,6 +85,8 @@ type callSession struct {
 	mu        sync.Mutex
 	status    voice.Status
 	listeners map[*listener]struct{}
+	// sip is the SIP leg attached to the call, nil when none.
+	sip *sipLeg
 	// ended: end ran, so a late add (join raced the call's end) ends at once.
 	ended  bool
 	endErr error
@@ -142,9 +144,15 @@ func (l *listener) leave() {
 	l.input.Close()
 	cs.mu.Lock()
 	delete(cs.listeners, l)
-	listening := len(cs.listeners) > 0
+	listening := cs.listeningLocked()
 	cs.mu.Unlock()
 	cs.session.SetListening(listening)
+}
+
+// listeningLocked: anyone needs the call's PCM (a client, or a transcoding SIP leg).
+// A passed-through SIP leg does not count: the session then sends its frames.
+func (cs *callSession) listeningLocked() bool {
+	return len(cs.listeners) > 0 || (cs.sip != nil && cs.sip.pcmOn)
 }
 
 // end ends every listener's stream: OK with a nil err, when the call ended.
@@ -157,6 +165,10 @@ func (cs *callSession) end(err error) {
 		close(l.done)
 	}
 	cs.listeners = map[*listener]struct{}{}
+	if leg := cs.sip; leg != nil {
+		cs.sip = nil
+		leg.endOnce.Do(func() { close(leg.ended) })
+	}
 }
 
 func (cs *callSession) pcm(pcm []byte) {
@@ -165,6 +177,10 @@ func (cs *callSession) pcm(pcm []byte) {
 	defer cs.mu.Unlock()
 	for l := range cs.listeners {
 		l.push(event)
+	}
+	// The bridge only copies it into its queue.
+	if leg := cs.sip; leg != nil && leg.pcmOn && leg.bridge != nil {
+		leg.bridge.PCM(pcm)
 	}
 }
 

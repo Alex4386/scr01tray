@@ -19,6 +19,11 @@ final class PCMRing: @unchecked Sendable {
     private var head = 0
     private var count = 0
     private var isPriming = true
+    /// Frames the render block filled with far-side audio, and with silence, since the
+    /// last takeCounts: for the call audio log only.
+    private var played = 0
+    private var silent = 0
+    private var playedSinceReset = false
 
     deinit { samples.deallocate() }
 
@@ -44,6 +49,7 @@ final class PCMRing: @unchecked Sendable {
         if isPriming {
             guard count >= Self.startAt else {
                 output.update(repeating: 0, count: wanted)
+                silent += wanted
                 return
             }
             isPriming = false
@@ -53,10 +59,28 @@ final class PCMRing: @unchecked Sendable {
             output[index] = Float(samples[(head + index) % Self.capacity]) / 32_768
         }
         drop(available)
+        played += available
+        if available > 0 { playedSinceReset = true }
         if available < wanted {
             (output + available).update(repeating: 0, count: wanted - available)
+            silent += wanted - available
             isPriming = true
         }
+    }
+
+    /// Frames played and zero-filled since the last call, then zeroed.
+    func takeCounts() -> (played: Int, silent: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        defer { played = 0; silent = 0 }
+        return (played, silent)
+    }
+
+    /// Whether any far-side frame was played since the last reset (a new engine).
+    var hasPlayed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return playedSinceReset
     }
 
     func reset() {
@@ -65,6 +89,7 @@ final class PCMRing: @unchecked Sendable {
         head = 0
         count = 0
         isPriming = true
+        playedSinceReset = false
     }
 
     private func drop(_ amount: Int) {

@@ -13,8 +13,10 @@ import (
 
 	"github.com/Alex4386/scr01tray/internal/companion"
 	"github.com/Alex4386/scr01tray/internal/mms"
+	"github.com/Alex4386/scr01tray/internal/netmode"
 	"github.com/Alex4386/scr01tray/internal/voice"
 	pb "github.com/Alex4386/scr01tray/proto/scr01v1"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -42,6 +44,10 @@ var host struct {
 	// push rings clients' iPhones, made at the first start; nil when its key could
 	// not be made.
 	push *companion.PushSender
+	// mms receives and sends MMS, made at the first start.
+	mms *companion.MMS
+	// sip is the SIP service, made with audio (root build).
+	sip *companion.SIP
 }
 
 // appMessages is the SCR01's SMS through the app (the SMS role's side).
@@ -85,6 +91,82 @@ func (appMessages) MarkRead(_ context.Context, threadID int64, ids []int64) (int
 		return 0, err
 	}
 	return int(response.Updated), nil
+}
+
+// The MMS side (companion.MMSHost).
+
+func (appMessages) MmsConfig(context.Context) (*pb.HostMmsConfigResponse, error) {
+	response := &pb.HostMmsConfigResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MMS_CONFIG, &pb.Empty{}, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func (appMessages) MmsStore(_ context.Context, request *pb.HostMmsStoreRequest) (*pb.HostMmsStoreResponse, error) {
+	response := &pb.HostMmsStoreResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MMS_STORE, request, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func (appMessages) MmsSend(_ context.Context, request *pb.HostMmsSendRequest) error {
+	return askHost(pb.HostOp_HOST_OP_MMS_SEND, request, &pb.Empty{})
+}
+
+func (appMessages) MmsDownload(_ context.Context, request *pb.HostMmsDownloadRequest) error {
+	return askHost(pb.HostOp_HOST_OP_MMS_DOWNLOAD, request, &pb.Empty{})
+}
+
+func (appMessages) MmsUpdate(_ context.Context, request *pb.HostMmsUpdateRequest) error {
+	return askHost(pb.HostOp_HOST_OP_MMS_UPDATE, request, &pb.Empty{})
+}
+
+func (appMessages) MmsPartData(_ context.Context, request *pb.HostMmsPartDataRequest) (*pb.HostMmsPartDataResponse, error) {
+	response := &pb.HostMmsPartDataResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MMS_PART_DATA, request, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func (appMessages) MmsFind(_ context.Context, request *pb.HostMmsFindRequest) (*pb.HostMmsFindResponse, error) {
+	response := &pb.HostMmsFindResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MMS_FIND, request, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func (appMessages) MarkReadMMS(_ context.Context, ids []int64) (int, error) {
+	response := &pb.MarkReadResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_MARK_READ, &pb.MarkReadRequest{MmsIds: ids}, response); err != nil {
+		return 0, err
+	}
+	return int(response.Updated), nil
+}
+
+func (appMessages) DeleteMessages(_ context.Context, request *pb.HostDeleteMessagesRequest) (int, error) {
+	response := &pb.DeleteMessagesResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_DELETE_MESSAGES, request, response); err != nil {
+		return 0, err
+	}
+	return int(response.Deleted), nil
+}
+
+func (appMessages) ThreadID(_ context.Context, addresses []string) (int64, error) {
+	response := &pb.HostThreadIdResponse{}
+	if err := askHost(pb.HostOp_HOST_OP_THREAD_ID, &pb.HostThreadIdRequest{Addresses: addresses}, response); err != nil {
+		return 0, err
+	}
+	return response.ThreadId, nil
+}
+
+func currentMMS() *companion.MMS {
+	host.Lock()
+	defer host.Unlock()
+	return host.mms
 }
 
 func roleRefresh(context.Context) error {
@@ -305,6 +387,25 @@ func currentAudio() *companion.CallAudio {
 	return host.audio
 }
 
+// currentVoice is what VoLTE Calls and Re-register need.
+// plainError is a gRPC status error's message alone, for the companion's own screen:
+// it shows err.Error() as it is.
+func plainError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if st, ok := status.FromError(err); ok {
+		return errors.New(st.Message())
+	}
+	return err
+}
+
+func currentVoice() (*companion.PolicyStore, *companion.CallAudio, *companion.Network) {
+	host.Lock()
+	defer host.Unlock()
+	return host.policy, host.audio, host.network
+}
+
 func currentNetwork() *companion.Network {
 	host.Lock()
 	defer host.Unlock()
@@ -395,6 +496,17 @@ func init() {
 				}
 			})
 		}
+		if host.mms == nil {
+			host.mms = companion.NewMMS(companion.MMSConfig{
+				Host: appMessages{}, Messages: appMessages{}, Messaging: host.messaging, DataDir: request.DataDir,
+				Changed: func(sms, mms []int64) {
+					if server := currentServer(); server != nil {
+						server.MMSChanged(sms, mms)
+					}
+				},
+			})
+			host.mms.Start()
+		}
 		if host.push == nil {
 			push, err := companion.NewPushSender(request.DataDir)
 			if err != nil {
@@ -410,8 +522,17 @@ func init() {
 				host.push = push
 			}
 		}
+		if host.policy == nil {
+			host.policy = companion.NewPolicyStore(request.DataDir)
+			// VoLTE Calls turned on runs the voice setup at once.
+			host.policy.Subscribe(func() {
+				if audio := currentAudio(); audio != nil {
+					audio.PolicyChanged()
+				}
+			})
+		}
 		if rootSupported && host.audio == nil {
-			messaging := host.messaging
+			messaging, policy := host.messaging, host.policy
 			host.audio = companion.NewCallAudio(companion.AudioConfig{
 				Codecs:        hostCodecs{},
 				Helper:        ptyHelper(request.NativeLibraryDir),
@@ -421,14 +542,26 @@ func init() {
 				AfterSetup:    messaging.AfterSetup,
 				Shell:         hostShell,
 				Root:          companion.HasRoot,
+				VoLTESetup:    func() bool { return netmode.VoLTESetup(policy.Get()) },
 			})
 			messaging.SetRecheck(host.audio.Recheck)
 			if host.lastCall != nil {
 				host.audio.SetCall(host.lastCall)
 			}
 		}
-		if host.policy == nil {
-			host.policy = companion.NewPolicyStore(request.DataDir)
+		if rootSupported && host.sip == nil {
+			host.sip = companion.NewSIP(companion.SIPConfig{
+				DataDir: request.DataDir, Backend: sipBackend{}, Audio: sipAudio{}, Shell: hostShell,
+				Open: openSIPCodec, Opus: hostOpus, RootBuild: true,
+				Changed: func() {
+					if server := currentServer(); server != nil {
+						server.StatusChanged()
+					}
+				},
+			})
+			if host.lastCall != nil {
+				host.sip.SetCall(host.lastCall)
+			}
 		}
 		if host.limiter == nil {
 			host.limiter = companion.NewLimiter()
@@ -468,6 +601,8 @@ func init() {
 			Messages:  appMessages{},
 			Messaging: host.messaging,
 			Push:      host.push,
+			MMS:       host.mms,
+			SIP:       host.sip,
 		})
 		if err != nil {
 			return nil, err
@@ -493,9 +628,14 @@ func init() {
 			host.server.Stop()
 			host.server = nil
 		}
-		audio, network, messaging := host.audio, host.network, host.messaging
-		host.audio, host.network = nil, nil
+		audio, network, messaging, sipService := host.audio, host.network, host.messaging, host.sip
+		host.audio, host.network, host.sip = nil, nil, nil
 		host.Unlock()
+		// SIP first: it ends a SIP call (and the VoLTE call under it) while the engine
+		// still runs.
+		if sipService != nil {
+			sipService.Stop()
+		}
 		if messaging != nil {
 			// A pass of a new engine runs the SMS steps again.
 			messaging.SetRecheck(nil)
@@ -531,7 +671,7 @@ func init() {
 		if audio := currentAudio(); audio != nil {
 			state.CallAudio, state.CallAudioDetail = audio.Ready()
 		} else if !rootSupported {
-			state.CallAudioDetail = "Needs the companion's root build"
+			state.CallAudioDetail = companion.NoCallAudioDetail()
 		}
 		if server != nil {
 			if push := currentPush(); push != nil {
@@ -609,7 +749,7 @@ func init() {
 		// One id from ringing to the end: the push and CallKit match calls by it.
 		companion.StampCallID(host.lastCall, request.Call)
 		host.lastCall = proto.Clone(request.Call).(*pb.Call)
-		server, audio, network, push := host.server, host.audio, host.network, host.push
+		server, audio, network, push, sipService := host.server, host.audio, host.network, host.push, host.sip
 		host.Unlock()
 		if server != nil {
 			// An outgoing call that prepared keeps the id it had while PREPARING
@@ -628,6 +768,10 @@ func init() {
 		}
 		if network != nil {
 			network.SetCall(request.Call)
+		}
+		if sipService != nil {
+			// Only queues: host.call runs on Android's main thread.
+			sipService.SetCall(request.Call)
 		}
 		if push != nil {
 			push.CallChanged(request.Call, previous, audio != nil && audio.Carries())
@@ -663,6 +807,35 @@ func init() {
 		return mms.DecodeNotificationInd(request.Pdu)
 	}
 
+	// The WAP push of an MMS: the notification row, and the download when automatic.
+	handlers["host.mmsReceived"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request := &pb.HostMmsPushRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		service := currentMMS()
+		if service == nil {
+			return nil, errors.New("the companion has not started")
+		}
+		return service.Received(ctx, request)
+	}
+
+	// What MmsService answered for a send or a download.
+	handlers["host.mmsResult"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request := &pb.HostMmsResultRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		service := currentMMS()
+		if service == nil {
+			return nil, errors.New("the companion has not started")
+		}
+		if err := service.Result(ctx, request); err != nil {
+			return nil, err
+		}
+		return &pb.Empty{}, nil
+	}
+
 	handlers["host.removePushTarget"] = func(_ context.Context, data []byte) (proto.Message, error) {
 		request := &pb.HostRemovePushTargetRequest{}
 		if err := proto.Unmarshal(data, request); err != nil {
@@ -672,6 +845,38 @@ func init() {
 			push.Unregister(request.ClientId)
 		}
 		return &pb.Empty{}, nil
+	}
+
+	// VoLTE Calls and IMS (Re-register), for the companion's screen.
+	handlers["host.voice"] = func(ctx context.Context, _ []byte) (proto.Message, error) {
+		policy, audio, network := currentVoice()
+		if policy == nil {
+			return nil, errors.New("the companion has not started")
+		}
+		return companion.VoiceState(ctx, audio, network, policy), nil
+	}
+	handlers["host.setCallPolicy"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request := &pb.CallPolicy{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		policy, audio, network := currentVoice()
+		if policy == nil {
+			return nil, errors.New("the companion has not started")
+		}
+		if _, err := policy.Set(request); err != nil {
+			return nil, plainError(err)
+		}
+		return companion.VoiceState(ctx, audio, network, policy), nil
+	}
+	handlers["host.reregisterIms"] = func(ctx context.Context, data []byte) (proto.Message, error) {
+		request := &pb.ReregisterImsRequest{}
+		if err := proto.Unmarshal(data, request); err != nil {
+			return nil, err
+		}
+		policy, audio, network := currentVoice()
+		response, err := companion.ReregisterIMS(ctx, audio, network, policy, request.RestartPhone)
+		return response, plainError(err)
 	}
 
 	handlers["host.status"] = func(ctx context.Context, _ []byte) (proto.Message, error) {
