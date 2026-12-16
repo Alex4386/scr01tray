@@ -74,6 +74,8 @@ type signInFlight struct {
 	err  error
 	// The leader's own context ended: its error is not the waiters' answer.
 	leaderGone bool
+	// waiters counts the calls that joined it, under Conn.mu. Tests wait on it.
+	waiters int
 }
 
 // Dial connects lazily: the first call opens the connection.
@@ -170,6 +172,7 @@ func (c *Conn) signIn(ctx context.Context) error {
 			return nil
 		}
 		if flight := c.signing; flight != nil {
+			flight.waiters++
 			c.mu.Unlock()
 			select {
 			case <-flight.done:

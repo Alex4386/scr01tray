@@ -48,7 +48,9 @@ func (s *SIP) syncFirewall(addrs []netip.Addr, port, rtpMin, rtpMax uint16) {
 		return
 	}
 	want := sipFirewallRules(addrs, port, rtpMin, rtpMax)
+	s.firewallSyncs.Add(1)
 	go func() {
+		defer s.firewallSyncs.Done()
 		s.firewallMu.Lock()
 		defer s.firewallMu.Unlock()
 		var had []sipRule

@@ -543,11 +543,9 @@ func init() {
 				Shell:         hostShell,
 				Root:          companion.HasRoot,
 				VoLTESetup:    func() bool { return netmode.VoLTESetup(policy.Get()) },
+				Call:          host.lastCall,
 			})
 			messaging.SetRecheck(host.audio.Recheck)
-			if host.lastCall != nil {
-				host.audio.SetCall(host.lastCall)
-			}
 		}
 		if rootSupported && host.sip == nil {
 			host.sip = companion.NewSIP(companion.SIPConfig{

@@ -81,6 +81,24 @@ func (f *fakeCompanion) restart() {
 	f.mu.Unlock()
 }
 
+// waitForWaiter waits until a call has joined the sign-in in flight.
+func waitForWaiter(t *testing.T, c *Conn) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		joined := c.signing != nil && c.signing.waiters > 0
+		c.mu.Unlock()
+		if joined {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out: no call joined the sign-in")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func serveFake(t *testing.T, f *fakeCompanion) *Conn {
 	t.Helper()
 	f.valid = map[string]bool{}
@@ -160,7 +178,7 @@ func TestLeaderCancelledWaiterSignsIn(t *testing.T) {
 	defer cancel()
 	waiterDone := make(chan error, 1)
 	go func() { waiterDone <- status1(ctx, c) }()
-	time.Sleep(50 * time.Millisecond) // the waiter waits on the flight
+	waitForWaiter(t, c)
 	cancelLeader()
 
 	if err := <-leaderDone; status.Code(err) != codes.Canceled {
@@ -238,7 +256,7 @@ func TestFailedSignInIsShared(t *testing.T) {
 		go func() { results <- status1(ctx, c) }()
 	}
 	<-entered
-	time.Sleep(50 * time.Millisecond) // the second call waits on the flight
+	waitForWaiter(t, c)
 	close(release)
 	for range 2 {
 		if err := <-results; status.Code(err) != codes.Unauthenticated {

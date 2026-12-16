@@ -250,6 +250,9 @@ func startMMS(t *testing.T) *mmsHarness {
 		},
 	})
 	h.server = startServer(t, Config{Messages: h.app, Messaging: messaging, MMS: h.service})
+	// Runs before the server stops and the data directory goes: Received's
+	// answers and downloads write there.
+	t.Cleanup(h.service.Stop)
 	h.client = dial(t, h.server, "", adminPassword).Client
 	return h
 }
@@ -739,6 +742,7 @@ func TestDeleteMessagesAndDeletedEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reads := h.app.reads()
 	stream, err := h.client.WatchMessages(ctx, &pb.WatchMessagesRequest{AllBoxes: true})
 	if err != nil {
 		t.Fatal(err)
@@ -754,7 +758,7 @@ func TestDeleteMessagesAndDeletedEvents(t *testing.T) {
 			events <- r
 		}
 	}()
-	time.Sleep(100 * time.Millisecond)
+	watchSynced(t, h.server, h.app.smsApp, reads)
 	if _, err := h.client.DeleteMessages(ctx, &pb.DeleteMessagesRequest{Keys: []string{"bad"}}); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("bad key: %v", err)
 	}
@@ -785,6 +789,7 @@ func TestWindowPushOutIsNotDeleted(t *testing.T) {
 			a.rows = append(a.rows, &pb.SmsMessage{Id: int64(i), ThreadId: 1, Box: pb.MessageBox_MESSAGE_BOX_INBOX, DateMs: int64(i)})
 		}
 	})
+	reads := h.app.reads()
 	stream, err := h.client.WatchMessages(ctx, &pb.WatchMessagesRequest{AllBoxes: true})
 	if err != nil {
 		t.Fatal(err)
@@ -800,7 +805,7 @@ func TestWindowPushOutIsNotDeleted(t *testing.T) {
 			events <- r
 		}
 	}()
-	time.Sleep(100 * time.Millisecond)
+	watchSynced(t, h.server, h.app.smsApp, reads)
 	// One newer row pushes row 1 out of the newest 100; the fake returns every row, so
 	// limit it by hand: drop row 1 from what "newest" means by making the fake honour
 	// the limit.

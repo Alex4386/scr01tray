@@ -71,6 +71,9 @@ type AudioConfig struct {
 	// VoLTESetup says whether VoLTE Calls is on (CallPolicy.volte_setup). Off: the
 	// voice setup is only checked, never applied. Nil means on.
 	VoLTESetup func() bool
+	// Call is the call when the engine starts, if any. It is set before the first
+	// pass, so that pass never sets up during it.
+	Call *pb.Call
 }
 
 // CallAudio is the call audio engine: the voice helper, setting up the SCR01, and a
@@ -168,6 +171,9 @@ func NewCallAudio(cfg AudioConfig) *CallAudio {
 		changed: make(chan struct{}),
 
 		setupLock: make(chan struct{}, 1),
+	}
+	if cfg.Call != nil {
+		a.call = proto.Clone(cfg.Call).(*pb.Call)
 	}
 	a.volteOff = !a.volteSetupOn()
 	a.setup = &voiceSetup{shell: a.watchProbe(cfg.Shell), overlayAPK: cfg.OverlayAPK,

@@ -84,16 +84,15 @@ func TestNetworkMovesLegacyMarker(t *testing.T) {
 		Policy:  NewPolicyStore(dir),
 	})
 	t.Cleanup(n.Stop)
+	// The marker is cleared after the undo, so wait for both.
 	waitFor(t, "recovered", func() bool {
 		radio.mu.Lock()
 		defer radio.mu.Unlock()
-		return radio.power == netmode.MaskAllR
+		_, err := os.Stat(rootMarker(dir))
+		return radio.power == netmode.MaskAllR && os.IsNotExist(err)
 	})
 	if _, err := os.Stat(legacy); err == nil {
 		t.Error("legacy marker left in the app's data")
-	}
-	if _, err := os.Stat(rootMarker(dir)); err == nil {
-		t.Error("root's marker left after the undo")
 	}
 	if !wrote.Load() {
 		t.Error("legacy marker not moved to root's before the undo")

@@ -27,6 +27,8 @@ type smsApp struct {
 	nextID  int64
 	// limit: honour the request's limit (newest first), as the app does.
 	limit bool
+	// windowReads counts reads of the newest rows of all boxes, as a watch does.
+	windowReads int
 }
 
 func newSMSApp() *smsApp {
@@ -46,6 +48,9 @@ func (a *smsApp) Messages(_ context.Context, request *pb.HostMessagesRequest) ([
 	defer a.mu.Unlock()
 	var out []*pb.SmsMessage
 	byID := len(request.Ids) > 0 || len(request.MmsIds) > 0
+	if request.AllBoxes && request.Limit > 0 && !byID {
+		a.windowReads++
+	}
 	for i := len(a.rows) - 1; i >= 0; i-- {
 		m := a.rows[i]
 		isMMS := m.Kind == pb.MessageKind_MESSAGE_KIND_MMS
@@ -101,6 +106,22 @@ func (a *smsApp) MarkRead(_ context.Context, thread int64, ids []int64) (int, er
 	defer a.mu.Unlock()
 	a.marked = append(a.marked, ids...)
 	return len(ids), nil
+}
+
+func (a *smsApp) reads() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.windowReads
+}
+
+// watchSynced waits until a watch started after reads window reads knows the rows:
+// it read its first window, which it only keeps, and read again after a wake. Later
+// changes then come as events.
+func watchSynced(t *testing.T, server *Server, app *smsApp, reads int) {
+	t.Helper()
+	waitFor(t, "the first window", func() bool { return app.reads() > reads })
+	server.MessagesChanged()
+	waitFor(t, "a read after the first window", func() bool { return app.reads() > reads+1 })
 }
 
 func (a *smsApp) set(change func(*smsApp)) {
@@ -239,6 +260,7 @@ func TestWatchAllBoxes(t *testing.T) {
 	server, client := startMessaging(t, app)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	reads := app.reads()
 	stream, err := client.WatchMessages(ctx, &pb.WatchMessagesRequest{AllBoxes: true})
 	if err != nil {
 		t.Fatal(err)
@@ -254,8 +276,7 @@ func TestWatchAllBoxes(t *testing.T) {
 			events <- reply
 		}
 	}()
-	// Let the watch read its first window.
-	time.Sleep(100 * time.Millisecond)
+	watchSynced(t, server, app, reads)
 	app.set(func(a *smsApp) {
 		a.rows = append(a.rows, &pb.SmsMessage{Id: 2, ThreadId: 1, Box: pb.MessageBox_MESSAGE_BOX_INBOX, DateMs: 2})
 		a.rows[0].Read = true

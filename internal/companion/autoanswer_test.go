@@ -59,6 +59,9 @@ func (r *autoRig) joinAudio(t *testing.T) {
 
 func TestAutoAnswer(t *testing.T) {
 	r := newAutoRig(t, true, 300)
+	// The join must arrive within the grace on a slow runner too; fire stops
+	// waiting as soon as it is there.
+	autoAnswerGrace = 5 * time.Second
 	conn := dial(t, r.server, r.server.Fingerprint(), adminPassword)
 	watch := watchCalls(t, conn, &pb.WatchCallsRequest{CallAudio: true, ClientId: "mac"})
 	call := r.ring(pb.Call_STATE_RINGING)
@@ -87,8 +90,16 @@ func TestAutoAnswerNeedsAJoin(t *testing.T) {
 	conn := dial(t, r.server, r.server.Fingerprint(), adminPassword)
 	watch := watchCalls(t, conn, &pb.WatchCallsRequest{CallAudio: true, ClientId: "mac"})
 	r.ring(pb.Call_STATE_RINGING)
-	// Armed, then given up on: nobody joined.
-	waitFor(t, "armed", func() bool { return watch.last().AutoAnswerAtMs > 0 })
+	// Armed, then given up on: nobody joined. The armed state is short and the
+	// stream may merge it into the next one, so look at every call seen.
+	waitFor(t, "armed", func() bool {
+		for _, call := range watch.list() {
+			if call.AutoAnswerAtMs > 0 {
+				return true
+			}
+		}
+		return false
+	})
 	waitFor(t, "given up", func() bool { return watch.last().AutoAnswerAtMs == 0 })
 	time.Sleep(50 * time.Millisecond)
 	if r.phone.answered.Load() != 0 {
@@ -103,14 +114,16 @@ func TestAutoAnswerNot(t *testing.T) {
 		watcher bool
 		before  pb.Call_State
 		end     bool
+		delay   int32
 	}{
-		{name: "no watcher", on: true},
-		{name: "policy off", on: false, watcher: true},
-		{name: "call waiting", on: true, watcher: true, before: pb.Call_STATE_ACTIVE},
-		{name: "ended first", on: true, watcher: true, end: true},
+		{name: "no watcher", on: true, delay: 150},
+		{name: "policy off", on: false, watcher: true, delay: 150},
+		{name: "call waiting", on: true, watcher: true, before: pb.Call_STATE_ACTIVE, delay: 150},
+		// The join and the end must land before the answer time: give them time.
+		{name: "ended first", on: true, watcher: true, end: true, delay: 1000},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := newAutoRig(t, c.on, 150)
+			r := newAutoRig(t, c.on, c.delay)
 			conn := dial(t, r.server, r.server.Fingerprint(), adminPassword)
 			var watch *watchStates
 			if c.watcher {
@@ -121,14 +134,14 @@ func TestAutoAnswerNot(t *testing.T) {
 			if c.before != pb.Call_STATE_UNSPECIFIED {
 				r.ring(c.before)
 			}
-			r.ring(pb.Call_STATE_RINGING)
+			ringing := r.ring(pb.Call_STATE_RINGING)
 			if c.before == pb.Call_STATE_UNSPECIFIED {
 				r.joinAudio(t)
 			}
 			if c.end {
 				r.ring(pb.Call_STATE_IDLE)
 			}
-			time.Sleep(400 * time.Millisecond)
+			time.Sleep(time.Until(time.UnixMilli(ringing.SinceMs+int64(c.delay))) + 250*time.Millisecond)
 			if r.phone.answered.Load() != 0 {
 				t.Fatal("answered")
 			}
@@ -142,17 +155,18 @@ func TestAutoAnswerNot(t *testing.T) {
 }
 
 func TestAutoAnswerTurnedOffWhileRinging(t *testing.T) {
-	r := newAutoRig(t, true, 300)
+	// Turning it off must land before the answer time: give it time.
+	r := newAutoRig(t, true, 1000)
 	conn := dial(t, r.server, r.server.Fingerprint(), adminPassword)
 	watch := watchCalls(t, conn, &pb.WatchCallsRequest{CallAudio: true, ClientId: "mac"})
-	r.ring(pb.Call_STATE_RINGING)
+	call := r.ring(pb.Call_STATE_RINGING)
 	r.joinAudio(t)
 	waitFor(t, "armed", func() bool { return watch.last().AutoAnswerAtMs > 0 })
 	if _, err := conn.Client.SetCallPolicy(t.Context(), &pb.SetCallPolicyRequest{Policy: &pb.CallPolicy{AutoAnswer: false}}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "disarmed", func() bool { return watch.last().AutoAnswerAtMs == 0 })
-	time.Sleep(400 * time.Millisecond)
+	time.Sleep(time.Until(time.UnixMilli(call.SinceMs+1000)) + 250*time.Millisecond)
 	if r.phone.answered.Load() != 0 {
 		t.Fatal("answered after turning it off")
 	}

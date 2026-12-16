@@ -96,6 +96,8 @@ type MMS struct {
 	stop     chan struct{}
 	stopOnce sync.Once
 	wake     chan struct{}
+	// work are Received's answers and downloads, which write under DataDir.
+	work sync.WaitGroup
 }
 
 // NewMMS makes the MMS service; Start runs its background scan.
@@ -141,8 +143,11 @@ func (m *MMS) Start() {
 	}()
 }
 
-// Stop ends the background scan.
-func (m *MMS) Stop() { m.stopOnce.Do(func() { close(m.stop) }) }
+// Stop ends the background scan and waits for Received's answers and downloads.
+func (m *MMS) Stop() {
+	m.stopOnce.Do(func() { close(m.stop) })
+	m.work.Wait()
+}
 
 // Wake runs a scan soon (the role changed, or a result file was written).
 func (m *MMS) Wake() {
@@ -361,7 +366,9 @@ func (m *MMS) Received(ctx context.Context, request *pb.HostMmsPushRequest) (*pb
 		// (X-Mms-Status Deferred, as AOSP's NotificationTransaction sends).
 		if n.TransactionId != "" && m.roleHeld(ctx) {
 			location, tr, sub := n.ContentLocation, n.TransactionId, request.SubId
+			m.work.Add(1)
 			go func() {
+				defer m.work.Done()
 				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 				defer cancel()
 				m.notifyResp(ctx, tr, location, sub, mms.StatusDeferred)
@@ -370,7 +377,9 @@ func (m *MMS) Received(ctx context.Context, request *pb.HostMmsPushRequest) (*pb
 	} else {
 		response.QueuedDownload = true
 		row, location, tr, sub := stored.Id, n.ContentLocation, n.TransactionId, request.SubId
+		m.work.Add(1)
 		go func() {
+			defer m.work.Done()
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			if err := m.download(ctx, row, location, tr, sub, false); err != nil {

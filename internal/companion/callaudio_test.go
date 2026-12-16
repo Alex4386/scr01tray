@@ -168,14 +168,13 @@ func newEngine(t *testing.T, armedAtStart bool, seed *pb.Call, options ...func(*
 		Root:        func(context.Context) bool { return e.root.Load() },
 		StartHelper: e.helper.start,
 		Every:       time.Hour,
+		// Set before the first pass, which comes after only firstPass.
+		Call: seed,
 	}
 	for _, option := range options {
 		option(&cfg)
 	}
 	e.audio = NewCallAudio(cfg)
-	if seed != nil {
-		e.audio.SetCall(seed)
-	}
 	t.Cleanup(e.audio.Stop)
 	return e
 }

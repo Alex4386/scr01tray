@@ -114,6 +114,9 @@ type SIP struct {
 	dropped   atomic.Int64
 	// firewallMu orders the firewall syncs; never held with mu.
 	firewallMu sync.Mutex
+	// firewallSyncs counts the firewall syncs still running; Stop waits for them,
+	// so the rules and sip-firewall.json are settled when it returns.
+	firewallSyncs sync.WaitGroup
 
 	mu            sync.Mutex
 	settings      *pb.SipSettings
@@ -253,6 +256,8 @@ func (s *SIP) Stop() {
 	}
 	close(s.stop)
 	<-s.stopped
+	// Each sync ends within its own 30-second shell deadline.
+	s.firewallSyncs.Wait()
 }
 
 // do runs f on the loop goroutine.

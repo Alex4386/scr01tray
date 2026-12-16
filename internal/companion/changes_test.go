@@ -52,7 +52,9 @@ func TestStatusChangeReachesTheStreamAtOnce(t *testing.T) {
 	if err != nil || next.Status.GetBattery().GetLevel() != 49 {
 		t.Fatalf("next %v %v", next, err)
 	}
-	if waited := time.Since(start); waited > 2*settle {
+	// A wake takes about settle; the ticker would take statusEvery. Half of that
+	// tells them apart and leaves room for a slow runner.
+	if waited := time.Since(start); waited > statusEvery/2 {
 		t.Errorf("took %v: the change did not wake the stream", waited)
 	}
 }
